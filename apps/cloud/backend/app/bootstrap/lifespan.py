@@ -12,6 +12,7 @@ from app.mcp.server import 启动MCP会话管理器, 停止MCP会话管理器
 from app.modules.friend_links.daily import 启动友链每日任务, 停止友链每日任务
 from app.modules.files.trash import 启动文件回收站自动清理, 停止文件回收站自动清理
 from app.modules.system.service import 启动系统状态采样, 停止系统状态采样
+from app.modules.scheduled_tasks.scheduler import 启动定时任务, 停止定时任务
 from app.modules.users.seed import 首次创建用户
 from app.shared.db.session import async_session_factory, engine
 from app.shared.storage.client import 确保存储桶存在
@@ -33,9 +34,11 @@ async def lifespan(_app):
     await 启动文件回收站自动清理()
     await 启动MCP会话管理器()
     启动友链每日任务()
+    启动定时任务()
 
     yield
 
+    await 停止定时任务()
     await 停止友链每日任务()
     await 停止MCP会话管理器()
     await 停止文件回收站自动清理()

@@ -2336,6 +2336,118 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/scheduled-tasks/runtimes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u8FD0\u884C\u65F6_api_v1_scheduled_tasks_runtimes_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u4EFB\u52A1_api_v1_scheduled_tasks_get']
+    put?: never
+    post: operations['\u521B\u5EFA\u4EFB\u52A1_api_v1_scheduled_tasks_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/{task_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put: operations['\u66F4\u65B0\u4EFB\u52A1_api_v1_scheduled_tasks__task_id__put']
+    post?: never
+    delete: operations['\u5220\u9664\u4EFB\u52A1_api_v1_scheduled_tasks__task_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/{task_id}/run': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u624B\u52A8\u6267\u884C_api_v1_scheduled_tasks__task_id__run_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/runs/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8FD0\u884C\u5386\u53F2_api_v1_scheduled_tasks_runs_history_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/runs/{run_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8FD0\u884C\u65E5\u5FD7_api_v1_scheduled_tasks_runs__run_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/runs/{run_id}/cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u53D6\u6D88\u8FD0\u884C_api_v1_scheduled_tasks_runs__run_id__cancel_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/banner-images': {
     parameters: {
       query?: never
@@ -3580,6 +3692,71 @@ export interface components {
     }
     app__modules__notifications__schemas__________7: {
       results: components['schemas']['app__modules__notifications__schemas_______'][]
+    }
+    'app__modules__scheduled_tasks__schemas______-Input': {
+      name: string
+      runtime?: 'python' | 'node' | 'shell'
+      script: string
+      cron?: string
+      timezone?: string
+      enabled?: boolean
+      timeout_seconds?: number
+      environment?: {
+        [key: string]: string
+      } | null
+      notify_on?: 'never' | 'failure' | 'always'
+      channel_ids?: string[]
+    }
+    app__modules__scheduled_tasks__schemas________2: {
+      id: string
+      name: string
+      runtime: string
+      script: string
+      cron: string
+      timezone: string
+      enabled: boolean
+      timeout_seconds: number
+      environment_keys: string[]
+      notify_on: string
+      channel_ids: string[]
+      next_run_at: string | null
+      created_at: string
+      updated_at: string
+    }
+    app__modules__scheduled_tasks__schemas________3: {
+      id: string
+      task_id: string | null
+      task_name: string
+      trigger: string
+      status: string
+      output_truncated: boolean
+      exit_code: number | null
+      error: string | null
+      cancel_requested: boolean
+      notification_results: {
+        [key: string]: unknown
+      }[]
+      created_at: string
+      started_at: string | null
+      finished_at: string | null
+    }
+    app__modules__scheduled_tasks__schemas________4: {
+      id: string
+      task_id: string | null
+      task_name: string
+      trigger: string
+      status: string
+      output_truncated: boolean
+      exit_code: number | null
+      error: string | null
+      cancel_requested: boolean
+      notification_results: {
+        [key: string]: unknown
+      }[]
+      created_at: string
+      started_at: string | null
+      finished_at: string | null
+      output: string
     }
     app__modules__system__schemas_______: {
       total_articles: number
@@ -9116,6 +9293,253 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__notifications__schemas__________7']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u8FD0\u884C\u65F6_api_v1_scheduled_tasks_runtimes_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  '\u5217\u51FA\u4EFB\u52A1_api_v1_scheduled_tasks_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________2'][]
+        }
+      }
+    }
+  }
+  '\u521B\u5EFA\u4EFB\u52A1_api_v1_scheduled_tasks_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__scheduled_tasks__schemas______-Input']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________2']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u4EFB\u52A1_api_v1_scheduled_tasks__task_id__put': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__scheduled_tasks__schemas______-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________2']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u4EFB\u52A1_api_v1_scheduled_tasks__task_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u624B\u52A8\u6267\u884C_api_v1_scheduled_tasks__task_id__run_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8FD0\u884C\u5386\u53F2_api_v1_scheduled_tasks_runs_history_get': {
+    parameters: {
+      query?: {
+        task_id?: string | null
+        page?: number
+        page_size?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8FD0\u884C\u65E5\u5FD7_api_v1_scheduled_tasks_runs__run_id__get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u53D6\u6D88\u8FD0\u884C_api_v1_scheduled_tasks_runs__run_id__cancel_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__scheduled_tasks__schemas________3']
         }
       }
       422: {

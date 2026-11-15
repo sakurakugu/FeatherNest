@@ -1,9 +1,15 @@
 import type { AppModule } from '@feathernest/app-core'
-import { Bell, ChatDotRound, Link, Message, Monitor, Setting } from '@element-plus/icons-vue'
+import { Bell, ChatDotRound, Clock, Link, Message, Monitor, Setting } from '@element-plus/icons-vue'
 
 export default {
   id: '管理',
   routes: [
+    {
+      path: 'scheduled-tasks',
+      name: 'ScheduledTasksManage',
+      component: () => import('./dashboard/pages/定时任务页面.vue'),
+      meta: { title: '定时任务' },
+    },
     {
       path: 'stats/blog',
       name: 'DashboardBlogStats',
@@ -54,6 +60,7 @@ export default {
     },
   ],
   navigation: [
+    { routeName: 'ScheduledTasksManage', label: '定时任务', icon: Clock, order: 18 },
     { routeName: 'SystemStatus', label: '系统状态', icon: Monitor, order: 17 },
     { routeName: 'DashboardSettings', label: '系统设置', icon: Setting, order: 6 },
     { routeName: 'AnnouncementsManage', label: '公告管理', icon: Bell, order: 5 },

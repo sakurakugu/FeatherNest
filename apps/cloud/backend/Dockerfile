@@ -10,12 +10,12 @@ RUN set -eux; \
 	echo "deb http://mirrors.tencentyun.com/debian ${VERSION_CODENAME} main contrib non-free non-free-firmware" > /etc/apt/sources.list; \
 	echo "deb http://mirrors.tencentyun.com/debian ${VERSION_CODENAME}-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list; \
 	echo "deb http://mirrors.tencentyun.com/debian-security ${VERSION_CODENAME}-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list; \
-	if ! (apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev); then \
+	if ! (apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev nodejs bash); then \
 		echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian ${VERSION_CODENAME} main contrib non-free non-free-firmware" > /etc/apt/sources.list; \
 		echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian ${VERSION_CODENAME}-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list; \
 		echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian-security ${VERSION_CODENAME}-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list; \
 		apt-get update; \
-		apt-get install -y --no-install-recommends gcc libpq-dev; \
+		apt-get install -y --no-install-recommends gcc libpq-dev nodejs bash; \
 	fi; \
 	rm -rf /var/lib/apt/lists/*
 
