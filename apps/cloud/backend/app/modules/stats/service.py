@@ -31,6 +31,9 @@ from app.modules.todos.models import Todo, TodoCompletionEvent
 _BLOG_STATS_CACHE_KEY = "stats:blog"
 _BLOG_STATS_CACHE_TTL = 300
 
+# 仪表盘访问趋势的统计天数（含当天）
+_访问趋势天数 = 365
+
 
 def 迭代日期(start_date: date, end_date: date) -> list[date]:
     """生成闭区间日期列表。"""
@@ -222,7 +225,7 @@ async def 获取仪表盘统计(db: AsyncSession, user: 用户) -> 仪表盘统�
     total_todos = (await db.execute(select(func.count()).where(Todo.user_id == user.id))).scalar() or 0
 
     today = datetime.now(timezone.utc).date()
-    start_date = today - timedelta(days=6)
+    start_date = today - timedelta(days=_访问趋势天数 - 1)
     start_at = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
     recent = await db.execute(
         select(

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ChatDotRound, RefreshRight } from '@element-plus/icons-vue'
+import { ChatDotRound } from '@element-plus/icons-vue'
 import { 解析当前API基地址 } from '@feathernest/api'
-import { PageSectionShell } from '@feathernest/ui'
+import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import {
   ElAlert,
   ElButton,
@@ -165,6 +165,7 @@ async function loadSettings() {
 }
 
 async function loadLogs() {
+  const 开始时刻 = performance.now()
   logsLoading.value = true
   try {
     const data = await 获取AI调用日志(logPage.value, logPageSize.value)
@@ -173,6 +174,7 @@ async function loadLogs() {
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '调用日志加载失败'))
   } finally {
+    await 补足刷新时长(开始时刻)
     logsLoading.value = false
   }
 }
@@ -279,10 +281,12 @@ async function generateMCPToken() {
 }
 
 async function refreshAll() {
+  const 开始时刻 = performance.now()
   loading.value = true
   try {
     await Promise.all([loadSettings(), loadLogs()])
   } finally {
+    await 补足刷新时长(开始时刻)
     loading.value = false
   }
 }
@@ -302,10 +306,7 @@ onMounted(refreshAll)
         <ElTag :type="statusTagType" effect="dark">{{ form.enabled ? '已启用' : '已关闭' }}</ElTag>
       </template>
       <template #header-extra>
-        <ElButton :loading="loading" @click="refreshAll">
-          <RefreshRight />
-          <span>刷新</span>
-        </ElButton>
+        <RefreshButton :loading="loading" @click="refreshAll" />
       </template>
 
       <ElAlert
@@ -511,7 +512,7 @@ onMounted(refreshAll)
         <template #header>
           <div class="card-header">
             <span>调用日志</span>
-            <ElButton :loading="logsLoading" @click="loadLogs">刷新日志</ElButton>
+            <RefreshButton :loading="logsLoading" label="刷新日志" @click="loadLogs" />
           </div>
         </template>
         <ElTable v-loading="logsLoading" :data="logs" row-key="id">

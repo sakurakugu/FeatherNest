@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Loading } from '@element-plus/icons-vue'
 import { ElIcon } from 'element-plus'
-import { computed, useAttrs, useSlots } from 'vue'
+import { type Component, computed, useAttrs, useSlots } from 'vue'
 
 defineOptions({
   inheritAttrs: false,
@@ -11,12 +11,15 @@ const props = withDefaults(defineProps<{
   active?: boolean
   disabled?: boolean
   loading?: boolean
+  /** 加载时显示的图标，默认转圈圆环；刷新类按钮可传单箭头图标保持一致 */
+  loadingIcon?: Component
   size?: 'md' | 'compact' | 'sm'
   variant?: 'icon' | 'text' | 'secondary' | 'primary'
 }>(), {
   active: false,
   disabled: false,
   loading: false,
+  loadingIcon: undefined,
   size: 'md',
   variant: 'icon',
 })
@@ -55,7 +58,7 @@ const buttonType = computed<'button' | 'submit' | 'reset'>(() => {
   >
     <span v-if="hasIcon" class="widget-button__icon-shell">
       <ElIcon v-if="loading" class="widget-button__icon widget-button__icon--spin">
-        <Loading />
+        <component :is="loadingIcon ?? Loading" />
       </ElIcon>
       <slot v-else name="icon" />
     </span>

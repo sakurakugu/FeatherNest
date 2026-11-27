@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Message, Plus, RefreshRight } from '@element-plus/icons-vue'
+import { Message, Plus } from '@element-plus/icons-vue'
 import { 解析当前API基地址 } from '@feathernest/api'
-import { PageSectionShell } from '@feathernest/ui'
+import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import {
   ElAlert,
   ElButton,
@@ -111,6 +111,7 @@ function formatDate(value: string | null): string {
 }
 
 async function reload() {
+  const 开始时刻 = performance.now()
   loading.value = true
   try {
     const [channelData, tokenData, friendLinkData] = await Promise.all([获取推送渠道(), 获取推送令牌(), 获取友链推送渠道()])
@@ -122,6 +123,7 @@ async function reload() {
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '推送配置加载失败'))
   } finally {
+    await 补足刷新时长(开始时刻)
     loading.value = false
   }
 }
@@ -354,7 +356,7 @@ onMounted(reload)
   <div class="push-page">
     <PageSectionShell title="推送管理" :icon="Message" title-tag="h2">
       <template #header-extra>
-        <ElButton :loading="loading" @click="reload"><RefreshRight /><span>刷新</span></ElButton>
+        <RefreshButton :loading="loading" @click="reload" />
       </template>
 
       <ElAlert

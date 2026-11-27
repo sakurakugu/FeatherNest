@@ -88,6 +88,11 @@ async function handleCreateTodo() {
   }
 }
 
+/** 手动刷新待办，保证刷新图标至少转一圈 */
+function handleRefreshTodos() {
+  return loadTodos({ 补足转圈: true })
+}
+
 async function syncWidgetWindowHeight() {
   await nextTick()
   const element = widgetContentElement.value
@@ -214,7 +219,7 @@ watch(
           :ordered-todos="orderedTodos"
           :format-end-date="formatEndDate"
           :is-overdue="isOverdue"
-          @refresh="loadTodos"
+          @refresh="handleRefreshTodos"
           @toggle-add-panel="toggleSection('add')"
           @toggle-complete="handleToggleComplete"
           @toggle-pin="handleTogglePin"

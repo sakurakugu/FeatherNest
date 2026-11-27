@@ -1,6 +1,7 @@
 import { 获取公开小工具摘要 } from '@/shared/widget-summary'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { type Todo, 使用待办存储 } from '@feathernest/domain/todos'
+import { 补足刷新时长 } from '@feathernest/ui'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 
@@ -69,7 +70,8 @@ export function 使用小工具待办() {
     return Boolean(value && value < new Date().toISOString().slice(0, 10))
   }
 
-  async function 加载待办() {
+  async function 加载待办(options: { 补足转圈?: boolean } = {}) {
+    const 开始时刻 = performance.now()
     loading.value = true
     try {
       if (auth.isAuthenticated) {
@@ -82,6 +84,8 @@ export function 使用小工具待办() {
       console.error('加载待办失败', error)
       ElMessage.error('加载待办失败')
     } finally {
+      // 手动刷新时至少转一圈，首次加载不额外拖延
+      if (options.补足转圈) await 补足刷新时长(开始时刻)
       loadedOnce.value = true
       loading.value = false
     }

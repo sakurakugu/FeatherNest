@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ElButton, ElCheckbox, ElEmpty, ElTag } from 'element-plus'
+import { RefreshButton } from '@feathernest/ui'
 import type { ArticleImageRecord } from '../../types'
 
 type 文章图片列表项 = ArticleImageRecord & {
@@ -47,9 +48,12 @@ const emit = defineEmits<{
         {{ mobileSummary }}
       </div>
       <div v-if="expanded" class="article-image-panel__actions">
-        <ElButton size="small" :disabled="!currentArticleId || loading" @click="emit('refresh')">
-          刷新
-        </ElButton>
+        <RefreshButton
+          size="small"
+          :loading="loading"
+          :disabled="!currentArticleId"
+          @click="emit('refresh')"
+        />
         <ElButton
           size="small"
           :disabled="unusedCount === 0 || deleting"

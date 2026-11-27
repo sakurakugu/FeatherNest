@@ -18,6 +18,7 @@ import {
   ElTableColumn,
   ElTag,
 } from 'element-plus'
+import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import { 获取API错误消息 } from '../../../../shared/api'
 import { 获取推送渠道 } from '../../api'
 import type { PushChannel } from '../../types'
@@ -89,6 +90,7 @@ async function 刷新历史() {
 }
 async function 刷新() {
   if (加载中.value) return
+  const 开始时刻 = performance.now()
   加载中.value = true
   try {
     const [tasks, runtimes, channels] = await Promise.all([
@@ -103,6 +105,7 @@ async function 刷新() {
   } catch (error) {
     报错(error)
   } finally {
+    await 补足刷新时长(开始时刻)
     加载中.value = false
   }
 }
@@ -258,8 +261,8 @@ onBeforeUnmount(停止轮询)
         <p>编写服务器脚本，按计划执行并查看结果。</p>
       </div>
       <div class="actions">
-        <el-button :loading="加载中" @click="刷新">刷新</el-button
-        ><el-button type="primary" @click="编辑()">新建任务</el-button>
+        <RefreshButton :loading="加载中" @click="刷新" />
+        <el-button type="primary" @click="编辑()">新建任务</el-button>
       </div>
     </header>
     <div class="runtime-bar">

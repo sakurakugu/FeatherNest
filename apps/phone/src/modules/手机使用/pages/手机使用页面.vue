@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { 使用手机使用统计存储 } from '@feathernest/domain/phone-usage'
-import { PageSectionShell, SegmentedSwitch } from '@feathernest/ui'
+import { PageSectionShell, RefreshButton, SegmentedSwitch, 补足刷新时长 } from '@feathernest/ui'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onMounted, ref } from 'vue'
 
@@ -401,7 +401,13 @@ function handleChangeUsagePeriodMode(value: string | number) {
   }
 }
 
+/** 手动刷新时按钮自己的转圈状态，与后台补采进度合并展示 */
+const 刷新中 = ref(false)
+
 async function handleRefresh() {
+  if (刷新中.value) return
+  const 开始时刻 = performance.now()
+  刷新中.value = true
   try {
     await phoneUsage.补采屏幕使用事件()
     if (!phoneUsage.元数据.是否已授权使用情况访问) {
@@ -411,6 +417,9 @@ async function handleRefresh() {
     ElMessage.success('手机使用统计已刷新')
   } catch {
     ElMessage.error(phoneUsage.最后错误 || '刷新手机使用统计失败')
+  } finally {
+    await 补足刷新时长(开始时刻)
+    刷新中.value = false
   }
 }
 
@@ -433,14 +442,12 @@ onMounted(() => {
       :show-back="true"
     >
       <template #header-extra>
-        <button
-          class="refresh-button"
-          type="button"
-          :disabled="phoneUsage.正在补采"
+        <RefreshButton
+          size="small"
+          :loading="刷新中 || phoneUsage.正在补采"
+          :label="刷新中 || phoneUsage.正在补采 ? '刷新中' : '刷新'"
           @click="handleRefresh"
-        >
-          {{ phoneUsage.正在补采 ? '刷新中' : '刷新' }}
-        </button>
+        />
       </template>
     </PageSectionShell>
 
@@ -627,23 +634,6 @@ onMounted(() => {
 .phone-usage-header :deep(.page-section-shell__back svg) {
   width: 17px;
   height: 17px;
-}
-
-.refresh-button {
-  flex: 0 0 auto;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--theme-card-border);
-  border-radius: 10px;
-  color: var(--theme-accent-strong);
-  background: var(--theme-panel-soft);
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-
-.refresh-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .permission-panel {

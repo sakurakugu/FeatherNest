@@ -24,11 +24,10 @@ import {
   Cpu,
   FirstAidKit,
   Monitor,
-  RefreshRight,
   Timer,
   WarningFilled,
 } from '@element-plus/icons-vue'
-import { PageSectionShell } from '@feathernest/ui'
+import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import { 获取系统状态 } from '../../api'
 import type { SystemRequestAggregate, SystemRequestEvent, SystemStatus } from '../../types'
 import type { HealthComponentStatus } from '../../../../modules/系统/types'
@@ -328,6 +327,8 @@ async function loadSystemStatus(options: { silent?: boolean } = {}) {
       ElMessage.error(errorMessage.value)
     }
   } finally {
+    // 手动刷新时至少转一圈，自动轮询不额外拖延
+    if (!options.silent) await 补足刷新时长(startAt)
     refreshing.value = false
     loading.value = false
   }
@@ -413,10 +414,7 @@ onUnmounted(() => {
             />
             <span>秒</span>
           </label>
-          <ElButton type="primary" :loading="refreshing" @click="refreshNow">
-            <ElIcon><RefreshRight /></ElIcon>
-            <span>立即刷新</span>
-          </ElButton>
+          <RefreshButton type="primary" :loading="refreshing" label="立即刷新" @click="refreshNow" />
         </div>
       </template>
 

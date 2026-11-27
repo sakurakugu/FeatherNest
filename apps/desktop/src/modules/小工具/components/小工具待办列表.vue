@@ -34,7 +34,12 @@ const shouldShowEmpty = computed(() => props.loadedOnce && props.orderedTodos.le
         <ElTag class="widget-count-tag" effect="plain">{{ orderedTodos.length }}</ElTag>
       </div>
       <div class="panel-header__right">
-        <WidgetButton title="刷新待办" :loading="loading" @click="$emit('refresh')">
+        <WidgetButton
+          title="刷新待办"
+          :loading="loading"
+          :loading-icon="Refresh"
+          @click="$emit('refresh')"
+        >
           <template #icon>
             <Refresh />
           </template>

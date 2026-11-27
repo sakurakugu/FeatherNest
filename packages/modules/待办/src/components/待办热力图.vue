@@ -413,7 +413,8 @@ function isSelected(id: string): boolean {
 .todo-heatmap {
   padding: 20px;
   border-radius: 8px;
-  border: 1px solid var(--el-border-color);
+  /* 与管理页其余面板保持同一条边框线，未在管理页内使用时回退到 Element 浅色边框 */
+  border: 1px solid var(--manager-line, var(--el-border-color-lighter));
   background: var(--el-bg-color);
   min-height: 200px;
   --heatmap-empty-odd: #ebedf0;

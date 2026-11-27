@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Delete, RefreshRight, User } from '@element-plus/icons-vue'
+import { Delete, User } from '@element-plus/icons-vue'
 import {
   ElAlert,
   ElButton,
@@ -25,7 +25,7 @@ import {
 } from '@feathernest/domain/auth'
 import type { DeviceSessionInfo } from '@feathernest/domain/auth'
 import { 获取API错误消息 } from '@feathernest/api'
-import { PageSectionShell } from '@feathernest/ui'
+import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import AccountProfilePanel from './账号资料面板.vue'
 
 type DeviceSessionTableItem = DeviceSessionInfo & {
@@ -75,6 +75,7 @@ function formatDeviceTypeLabel(deviceType: DeviceSessionInfo['device_type']): st
 
 async function loadSessions(options: { silent?: boolean } = {}) {
   const { silent = false } = options
+  const 开始时刻 = performance.now()
   if (silent) {
     refreshing.value = true
   } else {
@@ -91,6 +92,7 @@ async function loadSessions(options: { silent?: boolean } = {}) {
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '加载设备会话失败'))
   } finally {
+    await 补足刷新时长(开始时刻)
     loading.value = false
     refreshing.value = false
   }
@@ -143,10 +145,7 @@ onMounted(async () => {
       :to="backTo"
     >
       <template #header-extra>
-        <ElButton :loading="refreshing" @click="loadSessions({ silent: true })">
-          <ElIcon><RefreshRight /></ElIcon>
-          <span>刷新</span>
-        </ElButton>
+        <RefreshButton :loading="refreshing" @click="loadSessions({ silent: true })" />
       </template>
 
       <ElSkeleton :loading="loading" animated>
@@ -168,7 +167,9 @@ onMounted(async () => {
                 >
                   <template #reference>
                     <ElButton type="danger" plain :loading="revokingAll">
-                      <ElIcon><Delete /></ElIcon>
+                      <template #icon>
+                        <ElIcon><Delete /></ElIcon>
+                      </template>
                       <span>踢掉全部原生设备</span>
                     </ElButton>
                   </template>
@@ -242,7 +243,9 @@ onMounted(async () => {
                         text
                         :loading="revokingSessionId === row.id"
                       >
-                        <ElIcon><Delete /></ElIcon>
+                        <template #icon>
+                          <ElIcon><Delete /></ElIcon>
+                        </template>
                         <span>吊销</span>
                       </ElButton>
                     </template>

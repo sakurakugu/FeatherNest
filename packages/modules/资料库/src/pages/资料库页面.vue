@@ -1559,7 +1559,9 @@ watch(showDialog, (visible) => {
                   {{ 当前上传目录标签 }}
                 </button>
                 <ElButton :loading="uploadLoading" @click="openUploadPicker">
-                  <ElIcon><Upload /></ElIcon>
+                  <template #icon>
+                    <ElIcon><Upload /></ElIcon>
+                  </template>
                   <span>上传附件</span>
                 </ElButton>
                 <input

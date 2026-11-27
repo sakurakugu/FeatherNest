@@ -8,7 +8,7 @@ import {
   Select,
 } from '@element-plus/icons-vue'
 import api, { 获取API错误消息 } from '@feathernest/api'
-import { PageSectionShell } from '@feathernest/ui'
+import { PageSectionShell, 补足刷新时长 } from '@feathernest/ui'
 import { Columns2, Eye, FilePenLine } from '@lucide/vue'
 import { diffLines, diffWordsWithSpace } from 'diff'
 import {
@@ -1060,6 +1060,7 @@ function 收集已使用文章图片路径(content: string, coverUrl: string): S
 
 async function 同步文章图片(articleId: string) {
   const 当前加载序号 = ++文章图片加载序号
+  const 开始时刻 = performance.now()
 
   if (!articleId) {
     articleImagesLoading.value = false
@@ -1082,6 +1083,8 @@ async function 同步文章图片(articleId: string) {
     清空文章图片状态()
     ElMessage.error(获取API错误消息(error, '加载文章图片失败'))
   } finally {
+    // 手动刷新图片列表时至少转一圈，后续请求已接管时不必再等
+    if (当前加载序号 === 文章图片加载序号) await 补足刷新时长(开始时刻)
     if (当前加载序号 === 文章图片加载序号) {
       articleImagesLoading.value = false
     }

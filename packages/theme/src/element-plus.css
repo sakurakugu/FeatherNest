@@ -12,6 +12,17 @@ html:root[data-theme="dark"] {
   --el-color-primary-dark-8: var(--theme-primary-dark-8);
 }
 
+/* 刷新类按钮：加载中让刷新图标自身旋转，避免和组件库加载图标同时出现两个图标。 */
+.el-button .el-icon.is-refreshing {
+  animation: el-button-refresh-spin 0.7s linear infinite;
+}
+
+@keyframes el-button-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* 组件库模拟滚动条与原生滚动条保持一致。 */
 .el-scrollbar__bar.is-vertical {
   right: 0;

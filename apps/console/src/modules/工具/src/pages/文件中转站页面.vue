@@ -4,10 +4,10 @@ import {
   CopyDocument,
   Delete,
   Download,
-  RefreshRight,
   Upload,
 } from '@element-plus/icons-vue'
 import { 解析当前API基地址 } from '@feathernest/api'
+import { RefreshButton } from '@feathernest/ui'
 import { ElButton, ElCard, ElEmpty, ElInput, ElMessage, ElProgress, ElTag } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -650,7 +650,7 @@ onBeforeUnmount(() => {
               @update:model-value="更新房间ID"
             >
               <template #append>
-                <ElButton :icon="RefreshRight" title="刷新房间码" @click="刷新房间ID" />
+                <RefreshButton label="" title="刷新房间码" @click="刷新房间ID" />
               </template>
             </ElInput>
           </label>
