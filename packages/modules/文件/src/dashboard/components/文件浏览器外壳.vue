@@ -18,11 +18,7 @@ const emit = defineEmits<{
   <div class="page-body">
     <ElSkeleton :loading="loading" animated class="page-skeleton">
       <ElCard shadow="never" class="explorer-shell">
-        <div
-          :ref="设置布局容器引用"
-          class="explorer-layout"
-          :style="布局样式"
-        >
+        <div :ref="设置布局容器引用" class="explorer-layout" :style="布局样式">
           <slot name="sidebar" />
 
           <button
@@ -56,23 +52,26 @@ const emit = defineEmits<{
 }
 
 .explorer-shell {
-  border-radius: 18px;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+  background: var(--manager-bg);
 }
 
 .explorer-shell :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
-  padding: 4px 24px 12px;
   height: 100%;
   overflow: hidden;
+  padding: 0;
   box-sizing: border-box;
 }
 
 .explorer-layout {
   display: grid;
-  grid-template-columns: clamp(220px, var(--explorer-sidebar-width), 520px) 20px minmax(0, 1fr);
+  grid-template-columns: clamp(200px, var(--explorer-sidebar-width), 420px) 12px minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   flex: 1;
@@ -81,7 +80,7 @@ const emit = defineEmits<{
 
 .explorer-resizer {
   position: relative;
-  width: 20px;
+  width: 12px;
   padding: 0;
   border: none;
   background: transparent;
@@ -97,52 +96,41 @@ const emit = defineEmits<{
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: var(--el-border-color);
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  background: var(--manager-line);
+  transition: background-color 0.16s ease;
 }
 
 .explorer-resizer__handle {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 6px;
-  height: 128px;
+  width: 3px;
+  height: 96px;
   border-radius: 999px;
   transform: translate(-50%, -50%);
-  background: linear-gradient(
-    180deg,
-    rgb(var(--el-color-primary-rgb) / 0.18),
-    rgb(var(--el-color-primary-rgb) / 0.5),
-    rgb(var(--el-color-primary-rgb) / 0.18)
-  );
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  background: var(--el-color-primary);
+  opacity: 0;
+  transition: opacity 0.16s ease;
 }
 
 .explorer-resizer:hover::before,
 .explorer-resizer.is-dragging::before {
-  background: rgb(var(--el-color-primary-rgb) / 0.56);
-  box-shadow: 0 0 0 1px rgb(var(--el-color-primary-rgb) / 0.12);
+  background: color-mix(in srgb, var(--el-color-primary) 45%, var(--manager-line));
 }
 
 .explorer-resizer:hover .explorer-resizer__handle,
 .explorer-resizer.is-dragging .explorer-resizer__handle {
-  transform: translate(-50%, -50%) scaleX(1.1);
+  opacity: 0.55;
 }
 
 @media (max-width: 960px) {
   .explorer-layout {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(220px, 280px) minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 240px) minmax(0, 1fr);
   }
 
   .explorer-resizer {
     display: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .explorer-shell :deep(.el-card__body) {
-    padding: 4px 16px 10px;
   }
 }
 </style>

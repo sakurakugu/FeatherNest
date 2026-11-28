@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -96,9 +96,25 @@ async def 测试AI配置(
 async def 获取AI调用日志(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    sort_by: Literal[
+        "created_at",
+        "provider",
+        "model",
+        "status",
+        "duration_ms",
+        "message_count",
+        "total_tokens",
+    ] = Query(default="created_at"),
+    sort_order: Literal["asc", "desc"] = Query(default="desc"),
     current_user: 用户 = Depends(要求当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> AI调用日志列表:
     """获取 AI 调用日志。"""
-    return await 列出AI调用日志(db, page=page, page_size=page_size)
+    return await 列出AI调用日志(
+        db,
+        page=page,
+        page_size=page_size,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
 

@@ -2,10 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   ElButton,
-  ElCard,
-  ElCol,
   ElDatePicker,
-  ElEmpty,
   ElForm,
   ElFormItem,
   ElIcon,
@@ -16,17 +13,20 @@ import {
   ElPagination,
   ElPopconfirm,
   ElProgress,
-  ElRow,
   ElSelect,
   ElSkeleton,
   ElSwitch,
-  ElTable,
-  ElTableColumn,
-  ElTag,
 } from 'element-plus'
-import { ArrowLeft, ArrowRight, CreditCard, Plus } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Delete, Plus } from '@element-plus/icons-vue'
 import { 获取API错误消息 } from '@feathernest/api'
-import { BaseDialog, PageSectionShell, SegmentedSwitch, 使用路由搜索同步 } from '@feathernest/ui'
+import {
+  BaseDialog,
+  PencilEditIcon,
+  SegmentedSwitch,
+  SortDirectionIcon,
+  使用路由搜索同步,
+} from '@feathernest/ui'
+import '@feathernest/ui/styles/manager.css'
 import {
   创建账单账户,
   创建账单分类,
@@ -62,14 +62,16 @@ import type {
   BillTemplateRecord,
 } from '../types'
 
-
-const props = withDefaults(defineProps<{
-  showBack?: boolean
-  backTo?: string
-}>(), {
-  showBack: false,
-  backTo: '/',
-})
+const props = withDefaults(
+  defineProps<{
+    showBack?: boolean
+    backTo?: string
+  }>(),
+  {
+    showBack: false,
+    backTo: '/',
+  },
+)
 
 interface BillRecordFormState {
   type: BillRecordType
@@ -124,6 +126,8 @@ const categories = ref<BillCategoryRecord[]>([])
 const templates = ref<BillTemplateRecord[]>([])
 const records = ref<BillRecordRecord[]>([])
 const summary = ref<BillMonthSummary>(createEmptySummary(month.value))
+const recordGridColumns =
+  'minmax(145px, 1fr) 84px 110px minmax(130px, 1fr) 110px minmax(170px, 1.3fr) 64px'
 const pagination = ref({
   page: 1,
   pageSize: 20,
@@ -136,6 +140,10 @@ const filters = ref({
   category_id: '',
   keyword: '',
 })
+type BillRecordSortField =
+  'occurred_at' | 'type' | 'amount_cent' | 'account' | 'category' | 'merchant'
+const 记录排序字段 = ref<BillRecordSortField | ''>('')
+const 记录排序方向 = ref<'asc' | 'desc'>('desc')
 const 路由搜索词 = computed({
   get: () => filters.value.keyword,
   set: (value: string) => {
@@ -203,12 +211,6 @@ const recordTypeLabelMap: Record<BillRecordType, string> = {
   transfer: '转账',
 }
 
-const recordTypeTagMap: Record<BillRecordType, 'danger' | 'success' | 'warning'> = {
-  expense: 'danger',
-  income: 'success',
-  transfer: 'warning',
-}
-
 const accountTypeOptions: Array<{ label: string; value: BillAccountType }> = [
   { label: '现金', value: 'cash' },
   { label: '借记卡', value: 'debit_card' },
@@ -262,8 +264,12 @@ const filteredCategoryOptions = computed(() => {
   return categories.value
 })
 
-const incomeCategoryTotals = computed(() => summary.value.category_totals.filter((item) => item.type === 'income'))
-const expenseCategoryTotals = computed(() => summary.value.category_totals.filter((item) => item.type === 'expense'))
+const incomeCategoryTotals = computed(() =>
+  summary.value.category_totals.filter((item) => item.type === 'income'),
+)
+const expenseCategoryTotals = computed(() =>
+  summary.value.category_totals.filter((item) => item.type === 'expense'),
+)
 
 const summaryCards = computed(() => [
   {
@@ -333,7 +339,9 @@ watch(
     }
 
     templateForm.value.target_account_id = ''
-    if (!availableTemplateCategories.value.some((item) => item.id === templateForm.value.category_id)) {
+    if (
+      !availableTemplateCategories.value.some((item) => item.id === templateForm.value.category_id)
+    ) {
       templateForm.value.category_id = availableTemplateCategories.value[0]?.id ?? ''
     }
   },
@@ -505,10 +513,6 @@ function formatRecordType(value: BillRecordType): string {
   return recordTypeLabelMap[value]
 }
 
-function formatRecordTypeTag(value: BillRecordType): 'danger' | 'success' | 'warning' {
-  return recordTypeTagMap[value]
-}
-
 function formatTemplateSchedule(template: BillTemplateRecord): string {
   return `每月 ${template.day_of_month} 号 · ${template.is_active ? '启用中' : '已停用'}`
 }
@@ -548,7 +552,39 @@ function buildRecordQuery(page = 1) {
     account_id: filters.value.account_id || undefined,
     category_id: filters.value.category_id || undefined,
     keyword: filters.value.keyword.trim() || undefined,
+    sort_by: 记录排序字段.value || undefined,
+    sort_order: 记录排序字段.value ? 记录排序方向.value : undefined,
   }
+}
+
+function 记录排序图标(field: BillRecordSortField) {
+  return 记录排序字段.value === field ? 记录排序方向.value : ''
+}
+
+function 切换记录排序(field: BillRecordSortField) {
+  if (记录排序字段.value !== field) {
+    记录排序字段.value = field
+    记录排序方向.value = 'asc'
+  } else if (记录排序方向.value === 'asc') {
+    记录排序方向.value = 'desc'
+  } else {
+    记录排序字段.value = ''
+    记录排序方向.value = 'desc'
+  }
+  void loadRecords(1)
+}
+
+function 记录排序已启用() {
+  return Boolean(记录排序字段.value)
+}
+
+function 重置记录排序() {
+  if (!记录排序字段.value) {
+    return
+  }
+  记录排序字段.value = ''
+  记录排序方向.value = 'desc'
+  void loadRecords(1)
 }
 
 function resetRecordFormDefaults() {
@@ -606,18 +642,11 @@ async function loadRecords(page = 1) {
 }
 
 async function reloadSummaryAndRecords(page = pagination.value.page) {
-  await Promise.all([
-    loadSummary(),
-    loadRecords(page),
-  ])
+  await Promise.all([loadSummary(), loadRecords(page)])
 }
 
 async function reloadAll(page = pagination.value.page) {
-  await Promise.all([
-    loadCollections(),
-    loadSummary(),
-    loadRecords(page),
-  ])
+  await Promise.all([loadCollections(), loadSummary(), loadRecords(page)])
 }
 
 function openCreateRecordDialog() {
@@ -725,7 +754,8 @@ async function saveRecord(keepDialogOpen = false) {
   const payload: BillRecordPayload = {
     type: recordForm.value.type,
     account_id: recordForm.value.account_id,
-    target_account_id: recordForm.value.type === 'transfer' ? recordForm.value.target_account_id || null : null,
+    target_account_id:
+      recordForm.value.type === 'transfer' ? recordForm.value.target_account_id || null : null,
     category_id: recordForm.value.type === 'transfer' ? null : recordForm.value.category_id || null,
     amount_cent: yuanToCent(Math.abs(recordForm.value.amount_yuan)),
     merchant: trimToNull(recordForm.value.merchant),
@@ -848,8 +878,10 @@ async function saveTemplate() {
     title: templateForm.value.title.trim(),
     type: templateForm.value.type,
     account_id: templateForm.value.account_id,
-    target_account_id: templateForm.value.type === 'transfer' ? templateForm.value.target_account_id || null : null,
-    category_id: templateForm.value.type === 'transfer' ? null : templateForm.value.category_id || null,
+    target_account_id:
+      templateForm.value.type === 'transfer' ? templateForm.value.target_account_id || null : null,
+    category_id:
+      templateForm.value.type === 'transfer' ? null : templateForm.value.category_id || null,
     amount_cent: yuanToCent(Math.abs(templateForm.value.amount_yuan)),
     merchant: trimToNull(templateForm.value.merchant),
     note: trimToNull(templateForm.value.note),
@@ -879,7 +911,10 @@ async function handleDeleteRecord(id: string) {
   try {
     await 删除账单记录(id)
     ElMessage.success('账单已删除')
-    const nextPage = records.value.length === 1 && pagination.value.page > 1 ? pagination.value.page - 1 : pagination.value.page
+    const nextPage =
+      records.value.length === 1 && pagination.value.page > 1
+        ? pagination.value.page - 1
+        : pagination.value.page
     await reloadAll(nextPage)
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '删除账单失败'))
@@ -920,7 +955,9 @@ async function handleGenerateTemplates() {
   templateGenerating.value = true
   try {
     const result = await 生成账单模板(month.value)
-    ElMessage.success(`已补齐 ${result.month} 固定账单：新增 ${result.created_count} 条，跳过 ${result.skipped_count} 条`)
+    ElMessage.success(
+      `已补齐 ${result.month} 固定账单：新增 ${result.created_count} 条，跳过 ${result.skipped_count} 条`,
+    )
     await reloadAll()
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '补齐固定账单失败'))
@@ -940,299 +977,483 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="bills-page">
-    <PageSectionShell
-      title="账单管理"
-      :icon="CreditCard"
-      title-tag="h2"
-      :show-back="props.showBack"
-      :to="props.backTo"
-    >
-      <template #header-extra>
-        <div class="page-actions">
-          <ElButton @click="openCreateAccountDialog">新建账户</ElButton>
-          <ElButton @click="openCreateCategoryDialog">新建分类</ElButton>
-          <ElButton @click="openCreateTemplateDialog">新建固定账单</ElButton>
-          <ElButton type="primary" @click="openCreateRecordDialog">
-            <ElIcon><Plus /></ElIcon>
-            <span>记一笔</span>
-          </ElButton>
-        </div>
-      </template>
-
-      <ElSkeleton :loading="pageLoading" animated>
-      <div class="month-toolbar">
-        <ElButton text @click="shiftMonth(-1)">
-          <ElIcon><ArrowLeft /></ElIcon>
+  <div class="manager-page bills-page">
+    <header class="manager-head">
+      <div>
+        <h1>账单管理</h1>
+        <p>
+          {{ month }} · {{ accounts.length }} 个账户 · {{ categories.length }} 个分类 · 本月
+          {{ summary.record_count }} 笔
+        </p>
+      </div>
+      <div class="manager-head-actions">
+        <ElButton @click="openCreateAccountDialog">新建账户</ElButton>
+        <ElButton @click="openCreateCategoryDialog">新建分类</ElButton>
+        <ElButton @click="openCreateTemplateDialog">新建固定账单</ElButton>
+        <ElButton type="primary" @click="openCreateRecordDialog">
+          <ElIcon><Plus /></ElIcon>
+          <span>记一笔</span>
         </ElButton>
+      </div>
+    </header>
+
+    <div class="manager-toolbar bill-toolbar">
+      <div class="month-nav">
+        <button type="button" class="month-nav__button" aria-label="上个月" @click="shiftMonth(-1)">
+          <ElIcon><ArrowLeft /></ElIcon>
+        </button>
         <ElDatePicker
           v-model="month"
           type="month"
           value-format="YYYY-MM"
           placeholder="选择月份"
+          class="month-picker"
           @change="handleMonthChange"
         />
-        <ElButton :loading="templateGenerating" @click="handleGenerateTemplates">补齐固定账单</ElButton>
-        <ElButton text @click="shiftMonth(1)">
+        <button type="button" class="month-nav__button" aria-label="下个月" @click="shiftMonth(1)">
           <ElIcon><ArrowRight /></ElIcon>
+        </button>
+      </div>
+      <div class="manager-filters">
+        <ElButton :loading="templateGenerating" @click="handleGenerateTemplates">
+          补齐固定账单
         </ElButton>
       </div>
+    </div>
 
-      <ElRow :gutter="16" class="summary-grid">
-        <ElCol v-for="card in summaryCards" :key="card.key" :xs="24" :sm="12" :xl="6" class="summary-grid__item">
-          <ElCard class="summary-card">
-            <div class="summary-card__title">{{ card.title }}</div>
-            <div class="summary-card__value">{{ card.value }}</div>
-            <div class="summary-card__desc">{{ card.description }}</div>
-          </ElCard>
-        </ElCol>
-      </ElRow>
+    <div class="manager-list-body bills-body">
+      <ElSkeleton :loading="pageLoading" animated>
+        <div class="bills-content">
+          <div class="summary-grid">
+            <article
+              v-for="card in summaryCards"
+              :key="card.key"
+              class="bill-metric"
+              :class="`is-${card.key}`"
+            >
+              <span class="bill-metric__title"><i />{{ card.title }}</span>
+              <strong>{{ card.value }}</strong>
+              <small>{{ card.description }}</small>
+            </article>
+          </div>
 
-      <ElRow :gutter="16" class="content-grid">
-        <ElCol :xs="24" :xl="16">
-          <ElCard class="panel-card" shadow="never">
-            <template #header>
-              <div class="panel-header">
+          <div class="content-grid">
+            <section class="manager-panel records-panel">
+              <header class="panel-head">
                 <span>账单流水</span>
-              </div>
-            </template>
-
-            <div class="filters">
-              <ElSelect v-model="filters.type" clearable placeholder="全部类型" class="filter-item" @change="handleFilterChange">
-                <ElOption label="支出" value="expense" />
-                <ElOption label="收入" value="income" />
-                <ElOption label="转账" value="transfer" />
-              </ElSelect>
-              <ElSelect v-model="filters.account_id" clearable placeholder="全部账户" class="filter-item" @change="handleFilterChange">
-                <ElOption v-for="account in accounts" :key="account.id" :label="account.name" :value="account.id" />
-              </ElSelect>
-              <ElSelect v-model="filters.category_id" clearable placeholder="全部分类" class="filter-item" @change="handleFilterChange">
-                <ElOption v-for="category in filteredCategoryOptions" :key="category.id" :label="category.name" :value="category.id" />
-              </ElSelect>
-              <ElInput
-                v-model="filters.keyword"
-                class="filter-item filter-keyword"
-                placeholder="搜索商户或备注"
-                clearable
-                @keyup.enter="handleFilterChange"
-                @clear="handleFilterChange"
-              />
-              <ElButton @click="handleFilterChange">筛选</ElButton>
-            </div>
-
-            <ElTable v-loading="tableLoading" :data="records" border stripe class="records-table">
-              <ElTableColumn label="时间" min-width="170">
-                <template #default="{ row }">
-                  {{ formatDateTime(row.occurred_at) }}
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="类型" width="88">
-                <template #default="{ row }">
-                  <div class="record-type-cell">
-                    <ElTag :type="formatRecordTypeTag(row.type)" size="small">{{ formatRecordType(row.type) }}</ElTag>
-                    <ElTag v-if="row.template_id" size="small" effect="plain">固定</ElTag>
-                  </div>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="金额" width="128">
-                <template #default="{ row }">
-                  <span :class="['amount-text', `is-${row.type}`]">{{ formatCurrency(row.amount_cent) }}</span>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="账户" min-width="140">
-                <template #default="{ row }">
-                  <div>{{ row.account.name }}</div>
-                  <div v-if="row.target_account" class="sub-text">转入 {{ row.target_account.name }}</div>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="分类" min-width="120">
-                <template #default="{ row }">
-                  <span v-if="row.category">{{ row.category.name }}</span>
-                  <span v-else class="sub-text">转账</span>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="商户/备注" min-width="180">
-                <template #default="{ row }">
-                  <div>{{ row.merchant || '未填写商户' }}</div>
-                  <div v-if="row.template_title" class="sub-text">固定模板：{{ row.template_title }}</div>
-                  <div v-if="row.note" class="sub-text">{{ row.note }}</div>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="操作" width="120" fixed="right">
-                <template #default="{ row }">
-                  <div class="table-actions">
-                    <ElButton text @click="openEditRecordDialog(row as BillRecordRecord)">编辑</ElButton>
-                    <ElPopconfirm title="确定删除这条账单？" @confirm="handleDeleteRecord(row.id)">
-                      <template #reference>
-                        <ElButton text type="danger">删除</ElButton>
-                      </template>
-                    </ElPopconfirm>
-                  </div>
-                </template>
-              </ElTableColumn>
-            </ElTable>
-
-            <div v-if="pagination.pages > 1" class="pagination-wrap">
-              <ElPagination
-                :current-page="pagination.page"
-                :page-count="pagination.pages"
-                layout="prev, pager, next"
-                @update:current-page="loadRecords"
-              />
-            </div>
-          </ElCard>
-        </ElCol>
-
-        <ElCol :xs="24" :xl="8">
-          <ElCard class="panel-card" shadow="never">
-            <template #header>
-              <div class="panel-header">
-                <span>账户余额</span>
-              </div>
-            </template>
-
-            <div v-if="accounts.length" class="stack-list">
-              <div v-for="account in accounts" :key="account.id" class="stack-item">
-                <div class="stack-item__main">
-                  <div class="stack-item__title">
-                    <span>{{ account.name }}</span>
-                    <ElTag size="small" effect="plain">{{ formatAccountType(account.type) }}</ElTag>
-                  </div>
-                  <div class="stack-item__value">{{ formatCurrency(account.current_balance_cent) }}</div>
-                  <div v-if="account.note" class="sub-text">{{ account.note }}</div>
+                <div class="panel-head-actions">
+                  <span class="manager-muted"
+                    >{{ summary.month }} · {{ pagination.total }} 条记录</span
+                  >
+                  <ElButton v-if="记录排序已启用()" text size="small" @click="重置记录排序">
+                    默认排序
+                  </ElButton>
                 </div>
-                <div class="stack-item__actions">
-                  <ElButton text @click="openEditAccountDialog(account)">编辑</ElButton>
-                  <ElPopconfirm title="确定删除这个账户？" @confirm="handleDeleteAccount(account.id)">
-                    <template #reference>
-                      <ElButton text type="danger">删除</ElButton>
-                    </template>
-                  </ElPopconfirm>
-                </div>
-              </div>
-            </div>
-            <ElEmpty v-else description="暂无账户" />
-          </ElCard>
+              </header>
 
-          <ElCard class="panel-card" shadow="never">
-            <template #header>
-              <div class="panel-header">
-                <span>分类排行</span>
+              <div class="record-filters">
+                <ElSelect
+                  v-model="filters.type"
+                  clearable
+                  placeholder="全部类型"
+                  class="manager-select filter-item"
+                  @change="handleFilterChange"
+                >
+                  <ElOption label="支出" value="expense" />
+                  <ElOption label="收入" value="income" />
+                  <ElOption label="转账" value="transfer" />
+                </ElSelect>
+                <ElSelect
+                  v-model="filters.account_id"
+                  clearable
+                  placeholder="全部账户"
+                  class="manager-select filter-item"
+                  @change="handleFilterChange"
+                >
+                  <ElOption
+                    v-for="account in accounts"
+                    :key="account.id"
+                    :label="account.name"
+                    :value="account.id"
+                  />
+                </ElSelect>
+                <ElSelect
+                  v-model="filters.category_id"
+                  clearable
+                  placeholder="全部分类"
+                  class="manager-select filter-item"
+                  @change="handleFilterChange"
+                >
+                  <ElOption
+                    v-for="category in filteredCategoryOptions"
+                    :key="category.id"
+                    :label="category.name"
+                    :value="category.id"
+                  />
+                </ElSelect>
+                <ElInput
+                  v-model="filters.keyword"
+                  class="filter-keyword"
+                  placeholder="搜索商户或备注"
+                  clearable
+                  @keyup.enter="handleFilterChange"
+                  @clear="handleFilterChange"
+                />
               </div>
-            </template>
 
-            <div v-if="summary.category_totals.length" class="category-section">
-              <div v-if="expenseCategoryTotals.length" class="category-block">
-                <div class="category-block__title">支出分类</div>
-                <div v-for="item in expenseCategoryTotals" :key="item.category_id" class="category-total-item">
-                  <div class="category-total-item__head">
-                    <div class="category-total-item__name">
-                      <span class="category-color-dot" :style="{ backgroundColor: item.color }" />
-                      <span>{{ item.name }}</span>
+              <div class="records-scroll">
+                <div v-if="!records.length" class="manager-empty">当前条件下没有账单</div>
+                <div v-else class="manager-table records-table">
+                  <div
+                    class="manager-row manager-row-head"
+                    :style="{ '--manager-grid-columns': recordGridColumns }"
+                  >
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'occurred_at' }"
+                      @click="切换记录排序('occurred_at')"
+                    >
+                      <span>时间</span>
+                      <ElIcon
+                        ><SortDirectionIcon :direction="记录排序图标('occurred_at')"
+                      /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'type' }"
+                      @click="切换记录排序('type')"
+                    >
+                      <span>类型</span>
+                      <ElIcon><SortDirectionIcon :direction="记录排序图标('type')" /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'amount_cent' }"
+                      @click="切换记录排序('amount_cent')"
+                    >
+                      <span>金额</span>
+                      <ElIcon
+                        ><SortDirectionIcon :direction="记录排序图标('amount_cent')"
+                      /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'account' }"
+                      @click="切换记录排序('account')"
+                    >
+                      <span>账户</span>
+                      <ElIcon><SortDirectionIcon :direction="记录排序图标('account')" /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'category' }"
+                      @click="切换记录排序('category')"
+                    >
+                      <span>分类</span>
+                      <ElIcon><SortDirectionIcon :direction="记录排序图标('category')" /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="manager-sort-heading"
+                      :class="{ 'is-active': 记录排序字段 === 'merchant' }"
+                      @click="切换记录排序('merchant')"
+                    >
+                      <span>商户 / 备注</span>
+                      <ElIcon><SortDirectionIcon :direction="记录排序图标('merchant')" /></ElIcon>
+                    </button>
+                    <div class="manager-fixed-actions"><span>操作</span></div>
+                  </div>
+
+                  <div
+                    v-for="record in records"
+                    :key="record.id"
+                    class="manager-row"
+                    :style="{ '--manager-grid-columns': recordGridColumns }"
+                  >
+                    <span class="manager-date">{{ formatDateTime(record.occurred_at) }}</span>
+                    <div class="record-type-cell">
+                      <span class="record-tag" :class="`is-${record.type}`">
+                        {{ formatRecordType(record.type) }}
+                      </span>
+                      <span v-if="record.template_id" class="manager-muted">固定</span>
                     </div>
-                    <span>{{ formatCurrency(item.amount_cent) }}</span>
-                  </div>
-                  <ElProgress :percentage="getCategoryRatio(item.amount_cent, summary.expense_cent)" :show-text="false" :stroke-width="8" />
-                </div>
-              </div>
-
-              <div v-if="incomeCategoryTotals.length" class="category-block">
-                <div class="category-block__title">收入分类</div>
-                <div v-for="item in incomeCategoryTotals" :key="item.category_id" class="category-total-item">
-                  <div class="category-total-item__head">
-                    <div class="category-total-item__name">
-                      <span class="category-color-dot" :style="{ backgroundColor: item.color }" />
-                      <span>{{ item.name }}</span>
+                    <span class="amount-text" :class="`is-${record.type}`">
+                      {{ formatCurrency(record.amount_cent) }}
+                    </span>
+                    <div class="meta-stack">
+                      <span>{{ record.account.name }}</span>
+                      <span v-if="record.target_account" class="manager-muted">
+                        转入 {{ record.target_account.name }}
+                      </span>
                     </div>
-                    <span>{{ formatCurrency(item.amount_cent) }}</span>
-                  </div>
-                  <ElProgress :percentage="getCategoryRatio(item.amount_cent, summary.income_cent)" :show-text="false" :stroke-width="8" />
-                </div>
-              </div>
-            </div>
-            <ElEmpty v-else description="本月还没有分类汇总" />
-          </ElCard>
-
-          <ElCard class="panel-card" shadow="never">
-            <template #header>
-              <div class="panel-header">
-                <span>固定账单</span>
-                <ElButton text @click="openCreateTemplateDialog">新增</ElButton>
-              </div>
-            </template>
-
-            <div v-if="templates.length" class="stack-list">
-              <div v-for="template in templates" :key="template.id" class="stack-item">
-                <div class="stack-item__main">
-                  <div class="stack-item__title">
-                    <span>{{ template.title }}</span>
-                    <ElTag :type="recordTypeTagMap[template.type]" size="small">{{ formatRecordType(template.type) }}</ElTag>
-                    <ElTag v-if="!template.is_active" size="small" effect="plain">已停用</ElTag>
-                  </div>
-                  <div class="stack-item__value">{{ formatCurrency(template.amount_cent) }}</div>
-                  <div class="sub-text">{{ formatTemplateSchedule(template) }}</div>
-                  <div class="sub-text">{{ formatTemplateAccountLine(template) }}</div>
-                  <div v-if="template.merchant" class="sub-text">商户：{{ template.merchant }}</div>
-                  <div v-if="template.note" class="sub-text">{{ template.note }}</div>
-                </div>
-                <div class="stack-item__actions">
-                  <ElButton text @click="openEditTemplateDialog(template)">编辑</ElButton>
-                  <ElPopconfirm title="确定删除这个固定账单模板？" @confirm="handleDeleteTemplate(template.id)">
-                    <template #reference>
-                      <ElButton text type="danger">删除</ElButton>
-                    </template>
-                  </ElPopconfirm>
-                </div>
-              </div>
-            </div>
-            <ElEmpty v-else description="暂无固定账单模板" />
-          </ElCard>
-
-          <ElCard class="panel-card" shadow="never">
-            <template #header>
-              <div class="panel-header">
-                <span>分类管理</span>
-              </div>
-            </template>
-
-            <div v-if="categories.length" class="stack-list">
-              <div v-for="category in categories" :key="category.id" class="stack-item">
-                <div class="stack-item__main">
-                  <div class="stack-item__title">
-                    <div class="category-title">
-                      <span class="category-color-dot" :style="{ backgroundColor: category.color }" />
-                      <span>{{ category.name }}</span>
+                    <span class="manager-muted">{{ record.category?.name || '转账' }}</span>
+                    <div class="meta-stack">
+                      <span class="manager-truncate">{{ record.merchant || '未填写商户' }}</span>
+                      <span v-if="record.template_title" class="manager-muted">
+                        固定模板：{{ record.template_title }}
+                      </span>
+                      <span v-if="record.note" class="manager-muted manager-truncate">
+                        {{ record.note }}
+                      </span>
                     </div>
-                    <ElTag size="small" :type="category.type === 'expense' ? 'danger' : 'success'" effect="plain">
-                      {{ category.type === 'expense' ? '支出' : '收入' }}
-                    </ElTag>
+                    <div class="manager-fixed-actions">
+                      <div class="manager-ops">
+                        <button
+                          type="button"
+                          title="编辑账单"
+                          @click="openEditRecordDialog(record)"
+                        >
+                          <ElIcon><PencilEditIcon /></ElIcon>
+                        </button>
+                        <ElPopconfirm
+                          title="确定删除这条账单？"
+                          @confirm="handleDeleteRecord(record.id)"
+                        >
+                          <template #reference>
+                            <button type="button" class="manager-delete" title="删除账单">
+                              <ElIcon><Delete /></ElIcon>
+                            </button>
+                          </template>
+                        </ElPopconfirm>
+                      </div>
+                    </div>
                   </div>
-                  <div class="sub-text">排序 {{ category.sort_order }} · 图标 {{ category.icon }}</div>
-                </div>
-                <div class="stack-item__actions">
-                  <ElButton text @click="openEditCategoryDialog(category)">编辑</ElButton>
-                  <ElPopconfirm title="确定删除这个分类？" @confirm="handleDeleteCategory(category.id)">
-                    <template #reference>
-                      <ElButton text type="danger">删除</ElButton>
-                    </template>
-                  </ElPopconfirm>
                 </div>
               </div>
+
+              <div v-if="pagination.pages > 1" class="pagination-row">
+                <ElPagination
+                  :current-page="pagination.page"
+                  :page-count="pagination.pages"
+                  layout="total, prev, pager, next"
+                  @update:current-page="loadRecords"
+                />
+              </div>
+            </section>
+
+            <div class="bills-side">
+              <section class="manager-panel side-panel">
+                <header class="panel-head">
+                  <span>账户余额</span>
+                  <span class="manager-muted">{{ accounts.length }} 个账户</span>
+                </header>
+                <div v-if="accounts.length" class="side-list">
+                  <div v-for="account in accounts" :key="account.id" class="side-row">
+                    <div class="side-row__main">
+                      <div class="side-row__title">
+                        <strong>{{ account.name }}</strong>
+                        <span class="soft-tag">{{ formatAccountType(account.type) }}</span>
+                      </div>
+                      <span class="side-row__value">{{
+                        formatCurrency(account.current_balance_cent)
+                      }}</span>
+                      <span v-if="account.note" class="manager-muted">{{ account.note }}</span>
+                    </div>
+                    <div class="side-ops">
+                      <button
+                        type="button"
+                        title="编辑账户"
+                        @click="openEditAccountDialog(account)"
+                      >
+                        <ElIcon><PencilEditIcon /></ElIcon>
+                      </button>
+                      <ElPopconfirm
+                        title="确定删除这个账户？"
+                        @confirm="handleDeleteAccount(account.id)"
+                      >
+                        <template #reference>
+                          <button type="button" class="manager-delete" title="删除账户">
+                            <ElIcon><Delete /></ElIcon>
+                          </button>
+                        </template>
+                      </ElPopconfirm>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="manager-empty side-empty">暂无账户</div>
+              </section>
+
+              <section class="manager-panel side-panel">
+                <header class="panel-head">
+                  <span>分类排行</span>
+                  <span class="manager-muted">{{ summary.month }}</span>
+                </header>
+                <div v-if="summary.category_totals.length" class="category-section">
+                  <div v-if="expenseCategoryTotals.length" class="category-block">
+                    <div class="category-block__title">支出分类</div>
+                    <div
+                      v-for="item in expenseCategoryTotals"
+                      :key="item.category_id"
+                      class="category-total-item"
+                    >
+                      <div class="category-total-item__head">
+                        <div class="category-total-item__name">
+                          <span
+                            class="category-color-dot"
+                            :style="{ backgroundColor: item.color }"
+                          />
+                          <span>{{ item.name }}</span>
+                        </div>
+                        <span>{{ formatCurrency(item.amount_cent) }}</span>
+                      </div>
+                      <ElProgress
+                        :percentage="getCategoryRatio(item.amount_cent, summary.expense_cent)"
+                        :show-text="false"
+                        :stroke-width="5"
+                      />
+                    </div>
+                  </div>
+
+                  <div v-if="incomeCategoryTotals.length" class="category-block">
+                    <div class="category-block__title">收入分类</div>
+                    <div
+                      v-for="item in incomeCategoryTotals"
+                      :key="item.category_id"
+                      class="category-total-item"
+                    >
+                      <div class="category-total-item__head">
+                        <div class="category-total-item__name">
+                          <span
+                            class="category-color-dot"
+                            :style="{ backgroundColor: item.color }"
+                          />
+                          <span>{{ item.name }}</span>
+                        </div>
+                        <span>{{ formatCurrency(item.amount_cent) }}</span>
+                      </div>
+                      <ElProgress
+                        :percentage="getCategoryRatio(item.amount_cent, summary.income_cent)"
+                        :show-text="false"
+                        :stroke-width="5"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="manager-empty side-empty">本月还没有分类汇总</div>
+              </section>
+
+              <section class="manager-panel side-panel">
+                <header class="panel-head">
+                  <span>固定账单</span>
+                  <span class="manager-muted">{{ templates.length }} 个模板</span>
+                </header>
+                <div v-if="templates.length" class="side-list">
+                  <div v-for="template in templates" :key="template.id" class="side-row">
+                    <div class="side-row__main">
+                      <div class="side-row__title">
+                        <strong>{{ template.title }}</strong>
+                        <span class="soft-tag" :class="`is-${template.type}`">
+                          {{ formatRecordType(template.type) }}
+                        </span>
+                        <span v-if="!template.is_active" class="soft-tag is-muted">已停用</span>
+                      </div>
+                      <span class="side-row__value">{{
+                        formatCurrency(template.amount_cent)
+                      }}</span>
+                      <span class="manager-muted">{{ formatTemplateSchedule(template) }}</span>
+                      <span class="manager-muted">{{ formatTemplateAccountLine(template) }}</span>
+                      <span v-if="template.merchant" class="manager-muted">
+                        商户：{{ template.merchant }}
+                      </span>
+                    </div>
+                    <div class="side-ops">
+                      <button
+                        type="button"
+                        title="编辑固定账单"
+                        @click="openEditTemplateDialog(template)"
+                      >
+                        <ElIcon><PencilEditIcon /></ElIcon>
+                      </button>
+                      <ElPopconfirm
+                        title="确定删除这个固定账单模板？"
+                        @confirm="handleDeleteTemplate(template.id)"
+                      >
+                        <template #reference>
+                          <button type="button" class="manager-delete" title="删除固定账单">
+                            <ElIcon><Delete /></ElIcon>
+                          </button>
+                        </template>
+                      </ElPopconfirm>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="manager-empty side-empty">暂无固定账单模板</div>
+              </section>
+
+              <section class="manager-panel side-panel">
+                <header class="panel-head">
+                  <span>分类管理</span>
+                  <span class="manager-muted">{{ categories.length }} 个分类</span>
+                </header>
+                <div v-if="categories.length" class="side-list">
+                  <div v-for="category in categories" :key="category.id" class="side-row">
+                    <div class="side-row__main">
+                      <div class="side-row__title">
+                        <span
+                          class="category-color-dot"
+                          :style="{ backgroundColor: category.color }"
+                        />
+                        <strong>{{ category.name }}</strong>
+                        <span
+                          class="soft-tag"
+                          :class="category.type === 'expense' ? 'is-expense' : 'is-income'"
+                        >
+                          {{ category.type === 'expense' ? '支出' : '收入' }}
+                        </span>
+                      </div>
+                      <span class="manager-muted"
+                        >排序 {{ category.sort_order }} · 图标 {{ category.icon }}</span
+                      >
+                    </div>
+                    <div class="side-ops">
+                      <button
+                        type="button"
+                        title="编辑分类"
+                        @click="openEditCategoryDialog(category)"
+                      >
+                        <ElIcon><PencilEditIcon /></ElIcon>
+                      </button>
+                      <ElPopconfirm
+                        title="确定删除这个分类？"
+                        @confirm="handleDeleteCategory(category.id)"
+                      >
+                        <template #reference>
+                          <button type="button" class="manager-delete" title="删除分类">
+                            <ElIcon><Delete /></ElIcon>
+                          </button>
+                        </template>
+                      </ElPopconfirm>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="manager-empty side-empty">暂无分类</div>
+              </section>
             </div>
-            <ElEmpty v-else description="暂无分类" />
-          </ElCard>
-        </ElCol>
-      </ElRow>
+          </div>
+        </div>
       </ElSkeleton>
-    </PageSectionShell>
+    </div>
 
     <BaseDialog
       v-model="showRecordDialog"
-      :title="editingRecordId ? '编辑账单' : '新增账单'"
       width="560px"
+      class="manager-dialog"
       @opened="focusRecordAmountInput"
     >
-      <ElForm label-position="top" @submit.prevent="saveRecord">
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ editingRecordId ? '编辑账单' : '新增账单' }}</strong>
+          <span>记录一笔收入、支出或账户转账</span>
+        </div>
+      </template>
+
+      <ElForm class="manager-dialog-form" label-position="top" @submit.prevent="saveRecord">
         <ElFormItem label="类型">
           <SegmentedSwitch
             v-model="recordForm.type"
@@ -1247,80 +1468,141 @@ onMounted(async () => {
             v-model="recordForm.amount_yuan"
             :step="0.01"
             :precision="2"
-            style="width: 100%"
+            class="full-width"
           />
         </ElFormItem>
         <ElFormItem label="账户">
-          <ElSelect v-model="recordForm.account_id" style="width: 100%">
-            <ElOption v-for="account in accounts" :key="account.id" :label="account.name" :value="account.id" />
+          <ElSelect v-model="recordForm.account_id" class="full-width">
+            <ElOption
+              v-for="account in accounts"
+              :key="account.id"
+              :label="account.name"
+              :value="account.id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-if="recordForm.type === 'transfer'" label="转入账户">
-          <ElSelect v-model="recordForm.target_account_id" style="width: 100%">
-            <ElOption v-for="account in accounts" :key="account.id" :label="account.name" :value="account.id" :disabled="account.id === recordForm.account_id" />
+          <ElSelect v-model="recordForm.target_account_id" class="full-width">
+            <ElOption
+              v-for="account in accounts"
+              :key="account.id"
+              :label="account.name"
+              :value="account.id"
+              :disabled="account.id === recordForm.account_id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-else label="分类">
-          <ElSelect v-model="recordForm.category_id" style="width: 100%">
-            <ElOption v-for="category in availableRecordCategories" :key="category.id" :label="category.name" :value="category.id" />
+          <ElSelect v-model="recordForm.category_id" class="full-width">
+            <ElOption
+              v-for="category in availableRecordCategories"
+              :key="category.id"
+              :label="category.name"
+              :value="category.id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="商户">
-          <ElInput v-model="recordForm.merchant" placeholder="可选，如超市、咖啡店" maxlength="120" />
+          <ElInput
+            v-model="recordForm.merchant"
+            placeholder="可选，如超市、咖啡店"
+            maxlength="120"
+          />
         </ElFormItem>
         <ElFormItem label="备注">
           <ElInput v-model="recordForm.note" type="textarea" :rows="3" placeholder="可选备注" />
         </ElFormItem>
         <ElFormItem label="记账时间">
-          <ElDatePicker v-model="recordForm.occurred_at" type="datetime" style="width: 100%" placeholder="选择时间" />
+          <ElDatePicker
+            v-model="recordForm.occurred_at"
+            type="datetime"
+            class="full-width"
+            placeholder="选择时间"
+          />
         </ElFormItem>
       </ElForm>
+
       <template #footer>
-        <ElButton @click="showRecordDialog = false">取消</ElButton>
-        <ElButton v-if="!editingRecordId" :disabled="recordSaving" @click="saveRecord(true)">再创</ElButton>
-        <ElButton type="primary" :loading="recordSaving" @click="saveRecord()">
-          {{ editingRecordId ? '保存' : '创建' }}
-        </ElButton>
+        <div class="manager-dialog-footer">
+          <span>金额按类型自动处理正负号</span>
+          <ElButton @click="showRecordDialog = false">取消</ElButton>
+          <ElButton v-if="!editingRecordId" :disabled="recordSaving" @click="saveRecord(true)">
+            再创
+          </ElButton>
+          <ElButton type="primary" :loading="recordSaving" @click="saveRecord()">
+            {{ editingRecordId ? '保存' : '创建' }}
+          </ElButton>
+        </div>
       </template>
     </BaseDialog>
 
     <BaseDialog
       v-model="showAccountDialog"
-      :title="editingAccountId ? '编辑账户' : '新增账户'"
       width="460px"
+      class="manager-dialog"
       @opened="focusAccountNameInput"
     >
-      <ElForm label-position="top" @submit.prevent="saveAccount">
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ editingAccountId ? '编辑账户' : '新增账户' }}</strong>
+          <span>账户余额会随账单自动变化</span>
+        </div>
+      </template>
+
+      <ElForm class="manager-dialog-form" label-position="top" @submit.prevent="saveAccount">
         <ElFormItem label="账户名称">
           <ElInput ref="accountNameInputRef" v-model="accountForm.name" maxlength="60" />
         </ElFormItem>
         <ElFormItem label="账户类型">
-          <ElSelect v-model="accountForm.type" style="width: 100%">
-            <ElOption v-for="option in accountTypeOptions" :key="option.value" :label="option.label" :value="option.value" />
+          <ElSelect v-model="accountForm.type" class="full-width">
+            <ElOption
+              v-for="option in accountTypeOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="期初余额">
-          <ElInputNumber v-model="accountForm.initial_balance_yuan" :step="0.01" :precision="2" style="width: 100%" />
+          <ElInputNumber
+            v-model="accountForm.initial_balance_yuan"
+            :step="0.01"
+            :precision="2"
+            class="full-width"
+          />
         </ElFormItem>
         <ElFormItem label="备注">
           <ElInput v-model="accountForm.note" type="textarea" :rows="3" maxlength="300" />
         </ElFormItem>
       </ElForm>
+
       <template #footer>
-        <ElButton @click="showAccountDialog = false">取消</ElButton>
-        <ElButton type="primary" :loading="accountSaving" @click="saveAccount">
-          {{ editingAccountId ? '保存' : '创建' }}
-        </ElButton>
+        <div class="manager-dialog-footer">
+          <span>删除账户前请先处理关联账单</span>
+          <ElButton @click="showAccountDialog = false">取消</ElButton>
+          <ElButton type="primary" :loading="accountSaving" @click="saveAccount">
+            {{ editingAccountId ? '保存' : '创建' }}
+          </ElButton>
+        </div>
       </template>
     </BaseDialog>
 
     <BaseDialog
       v-model="showCategoryDialog"
-      :title="editingCategoryId ? '编辑分类' : '新增分类'"
       width="460px"
+      class="manager-dialog"
       @opened="focusCategoryNameInput"
     >
-      <ElForm label-position="top" @submit.prevent="saveCategory">
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ editingCategoryId ? '编辑分类' : '新增分类' }}</strong>
+          <span>分类用于月度汇总与排行</span>
+        </div>
+      </template>
+
+      <ElForm class="manager-dialog-form" label-position="top" @submit.prevent="saveCategory">
         <ElFormItem label="分类类型">
           <SegmentedSwitch
             v-model="categoryForm.type"
@@ -1333,10 +1615,17 @@ onMounted(async () => {
           <ElInput ref="categoryNameInputRef" v-model="categoryForm.name" maxlength="40" />
         </ElFormItem>
         <ElFormItem label="颜色">
-          <ElInput v-model="categoryForm.color" maxlength="32" placeholder="#94a3b8 / rgb(148, 163, 184) / hsl(215, 20%, 65%)">
+          <ElInput
+            v-model="categoryForm.color"
+            maxlength="32"
+            placeholder="#94a3b8 / rgb(148, 163, 184) / hsl(215, 20%, 65%)"
+          >
             <template #append>
               <span class="category-preview-inline">
-                <span class="category-color-dot category-color-dot--preview" :style="{ backgroundColor: getPreviewColor(categoryForm.color) }" />
+                <span
+                  class="category-color-dot category-color-dot--preview"
+                  :style="{ backgroundColor: getPreviewColor(categoryForm.color) }"
+                />
                 <span>{{ getPreviewColor(categoryForm.color) }}</span>
               </span>
             </template>
@@ -1350,26 +1639,47 @@ onMounted(async () => {
           </ElInput>
         </ElFormItem>
         <ElFormItem label="排序">
-          <ElInputNumber v-model="categoryForm.sort_order" :min="-999" :max="999" style="width: 100%" />
+          <ElInputNumber
+            v-model="categoryForm.sort_order"
+            :min="-999"
+            :max="999"
+            class="full-width"
+          />
         </ElFormItem>
       </ElForm>
+
       <template #footer>
-        <ElButton @click="showCategoryDialog = false">取消</ElButton>
-        <ElButton type="primary" :loading="categorySaving" @click="saveCategory">
-          {{ editingCategoryId ? '保存' : '创建' }}
-        </ElButton>
+        <div class="manager-dialog-footer">
+          <span>排序值越小越靠前</span>
+          <ElButton @click="showCategoryDialog = false">取消</ElButton>
+          <ElButton type="primary" :loading="categorySaving" @click="saveCategory">
+            {{ editingCategoryId ? '保存' : '创建' }}
+          </ElButton>
+        </div>
       </template>
     </BaseDialog>
 
     <BaseDialog
       v-model="showTemplateDialog"
-      :title="editingTemplateId ? '编辑固定账单' : '新增固定账单'"
       width="560px"
+      class="manager-dialog"
       @opened="focusTemplateAmountInput"
     >
-      <ElForm label-position="top" @submit.prevent="saveTemplate">
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ editingTemplateId ? '编辑固定账单' : '新增固定账单' }}</strong>
+          <span>按月自动生成固定收支记录</span>
+        </div>
+      </template>
+
+      <ElForm class="manager-dialog-form" label-position="top" @submit.prevent="saveTemplate">
         <ElFormItem label="模板标题">
-          <ElInput v-model="templateForm.title" maxlength="80" placeholder="例如：房租、工资、信用卡还款" />
+          <ElInput
+            v-model="templateForm.title"
+            maxlength="80"
+            placeholder="例如：房租、工资、信用卡还款"
+          />
         </ElFormItem>
         <ElFormItem label="类型">
           <SegmentedSwitch
@@ -1385,16 +1695,21 @@ onMounted(async () => {
             v-model="templateForm.amount_yuan"
             :step="0.01"
             :precision="2"
-            style="width: 100%"
+            class="full-width"
           />
         </ElFormItem>
         <ElFormItem label="账户">
-          <ElSelect v-model="templateForm.account_id" style="width: 100%">
-            <ElOption v-for="account in accounts" :key="account.id" :label="account.name" :value="account.id" />
+          <ElSelect v-model="templateForm.account_id" class="full-width">
+            <ElOption
+              v-for="account in accounts"
+              :key="account.id"
+              :label="account.name"
+              :value="account.id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-if="templateForm.type === 'transfer'" label="转入账户">
-          <ElSelect v-model="templateForm.target_account_id" style="width: 100%">
+          <ElSelect v-model="templateForm.target_account_id" class="full-width">
             <ElOption
               v-for="account in accounts"
               :key="account.id"
@@ -1405,15 +1720,29 @@ onMounted(async () => {
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-else label="分类">
-          <ElSelect v-model="templateForm.category_id" style="width: 100%">
-            <ElOption v-for="category in availableTemplateCategories" :key="category.id" :label="category.name" :value="category.id" />
+          <ElSelect v-model="templateForm.category_id" class="full-width">
+            <ElOption
+              v-for="category in availableTemplateCategories"
+              :key="category.id"
+              :label="category.name"
+              :value="category.id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="每月出账日">
-          <ElInputNumber v-model="templateForm.day_of_month" :min="1" :max="31" style="width: 100%" />
+          <ElInputNumber
+            v-model="templateForm.day_of_month"
+            :min="1"
+            :max="31"
+            class="full-width"
+          />
         </ElFormItem>
         <ElFormItem label="商户">
-          <ElInput v-model="templateForm.merchant" maxlength="120" placeholder="可选，如房东、公司、平台名" />
+          <ElInput
+            v-model="templateForm.merchant"
+            maxlength="120"
+            placeholder="可选，如房东、公司、平台名"
+          />
         </ElFormItem>
         <ElFormItem label="备注">
           <ElInput v-model="templateForm.note" type="textarea" :rows="3" placeholder="可选备注" />
@@ -1422,11 +1751,15 @@ onMounted(async () => {
           <ElSwitch v-model="templateForm.is_active" active-text="启用" inactive-text="停用" />
         </ElFormItem>
       </ElForm>
+
       <template #footer>
-        <ElButton @click="showTemplateDialog = false">取消</ElButton>
-        <ElButton type="primary" :loading="templateSaving" @click="saveTemplate">
-          {{ editingTemplateId ? '保存' : '创建' }}
-        </ElButton>
+        <div class="manager-dialog-footer">
+          <span>可在账页手动补齐当月固定账单</span>
+          <ElButton @click="showTemplateDialog = false">取消</ElButton>
+          <ElButton type="primary" :loading="templateSaving" @click="saveTemplate">
+            {{ editingTemplateId ? '保存' : '创建' }}
+          </ElButton>
+        </div>
       </template>
     </BaseDialog>
   </div>
@@ -1436,263 +1769,531 @@ onMounted(async () => {
 @import '@feathernest/ui/styles/media.css';
 
 .bills-page {
-  height: 100%;
-  overflow-y: auto;
-  padding: 24px;
-  box-sizing: border-box;
+  min-width: 0;
 }
 
-.page-actions {
-  display: flex;
+.bills-page .manager-head-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
 }
 
-.month-toolbar {
+.bill-toolbar {
+  align-items: center;
+}
+
+.month-nav {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 3px;
+}
+
+.month-nav__button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--manager-line);
+  border-radius: 5px;
+  background: var(--manager-bg);
+  color: var(--manager-muted);
+  cursor: pointer;
+}
+
+.month-nav__button:hover {
+  border-color: var(--el-border-color-dark, #d4d7de);
+  color: var(--manager-ink);
+}
+
+.month-picker {
+  width: 142px;
+}
+
+.month-picker :deep(.el-input__wrapper) {
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.bills-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 24px;
+  scrollbar-gutter: stable;
+}
+
+.bills-content {
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
 }
 
 .summary-grid {
-  row-gap: 16px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.summary-card {
-  height: 100%;
+.bill-metric {
+  min-width: 0;
+  padding: 13px 15px 14px;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
 }
 
-.summary-card__title {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+.bill-metric__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--manager-muted);
+  font-size: 11px;
 }
 
-.summary-card__value {
-  margin-top: 12px;
-  font-size: 30px;
-  font-weight: 700;
+.bill-metric__title i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--manager-muted);
+}
+
+.bill-metric strong {
+  display: block;
+  margin-top: 9px;
+  overflow: hidden;
+  color: var(--manager-ink);
+  font-size: 22px;
+  font-weight: 600;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.summary-card__desc {
-  margin-top: 8px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+.bill-metric small {
+  display: block;
+  margin-top: 5px;
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.bill-metric.is-income .bill-metric__title i {
+  background: var(--manager-success);
+}
+
+.bill-metric.is-expense .bill-metric__title i {
+  background: var(--manager-danger);
+}
+
+.bill-metric.is-net .bill-metric__title i {
+  background: var(--el-color-primary);
 }
 
 .content-grid {
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.9fr);
+  align-items: start;
+  gap: 14px;
 }
 
-.panel-card {
-  margin-bottom: 16px;
+.manager-panel {
+  min-width: 0;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
 }
 
-.panel-header {
+.records-panel,
+.side-panel {
+  padding: 14px 16px;
+}
+
+.panel-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  font-weight: 600;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--manager-line);
 }
 
-.filters {
+.panel-head > span:first-child {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.panel-head-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-left: auto;
+  min-width: 0;
 }
 
-.filter-item {
-  width: 160px;
+.panel-head-actions > .manager-muted {
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+}
+
+.panel-head > span:last-child {
+  margin-left: auto;
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+}
+
+.panel-head-actions :deep(.el-button) {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  font-size: 10.5px;
+}
+
+.record-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 11px 0 9px;
+}
+
+.manager-select {
+  width: 124px;
+}
+
+.manager-select :deep(.el-select__wrapper) {
+  min-height: 29px;
+  border-radius: 5px;
+  font-size: 11.5px;
 }
 
 .filter-keyword {
-  width: 220px;
+  flex: 1;
+  min-width: 170px;
+}
+
+.filter-keyword :deep(.el-input__wrapper) {
+  min-height: 29px;
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.records-scroll {
+  max-height: 480px;
+  overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 .records-table {
-  width: 100%;
-}
-
-.table-actions {
-  display: flex;
-  gap: 4px;
+  min-width: 920px;
 }
 
 .record-type-cell {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+}
+
+.record-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--manager-line);
+  border-radius: 4px;
+  color: var(--manager-ink-2);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.record-tag.is-expense,
+.soft-tag.is-expense {
+  border-color: color-mix(in srgb, var(--el-color-danger) 28%, transparent);
+  color: var(--el-color-danger);
+}
+
+.record-tag.is-income,
+.soft-tag.is-income {
+  border-color: color-mix(in srgb, var(--manager-success) 30%, transparent);
+  color: var(--manager-success);
+}
+
+.record-tag.is-transfer,
+.soft-tag.is-transfer {
+  border-color: color-mix(in srgb, var(--manager-warning) 30%, transparent);
+  color: var(--manager-warning);
 }
 
 .amount-text {
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .amount-text.is-expense {
-  color: #ef4444;
+  color: var(--el-color-danger);
 }
 
 .amount-text.is-income {
-  color: #16a34a;
+  color: var(--manager-success);
 }
 
 .amount-text.is-transfer {
-  color: #d97706;
+  color: var(--manager-warning);
 }
 
-.sub-text {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  line-height: 1.6;
+.meta-stack {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
-.pagination-wrap {
+.meta-stack > span:first-child {
+  color: var(--manager-ink-2);
+  font-size: 11.5px;
+}
+
+.pagination-row {
   display: flex;
-  justify-content: center;
-  margin-top: 16px;
+  justify-content: flex-end;
+  padding-top: 12px;
 }
 
-.stack-list {
+.bills-side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
-.stack-item {
+.side-list {
+  max-height: 238px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.side-row {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--el-fill-color-lighter);
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--manager-line-soft);
 }
 
-.stack-item__main {
+.side-row:last-child {
+  border-bottom: 0;
+}
+
+.side-row__main {
+  display: grid;
+  gap: 3px;
   flex: 1;
   min-width: 0;
 }
 
-.stack-item__title {
+.side-row__title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 5px;
+  min-width: 0;
+}
+
+.side-row__title strong {
+  overflow: hidden;
+  color: var(--manager-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-row__value {
+  color: var(--manager-ink);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.stack-item__value {
-  font-size: 18px;
-  font-weight: 700;
+.soft-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 19px;
+  padding: 0 5px;
+  border: 1px solid var(--manager-line);
+  border-radius: 4px;
+  color: var(--manager-muted);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
-.stack-item__actions {
+.soft-tag.is-muted {
+  color: var(--manager-placeholder);
+}
+
+.side-ops {
   display: flex;
-  gap: 4px;
-  flex-shrink: 0;
+  align-items: center;
+  flex: none;
+  gap: 1px;
+}
+
+.side-ops button,
+.manager-ops button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--manager-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.side-ops button:hover,
+.manager-ops button:hover {
+  background: var(--manager-hover);
+  color: var(--el-color-primary);
+}
+
+.side-ops button.manager-delete:hover {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+
+.side-empty {
+  padding: 34px 0 30px;
 }
 
 .category-section {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
+  padding-top: 11px;
 }
 
 .category-block {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .category-block__title {
-  font-weight: 600;
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
 }
 
 .category-total-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .category-total-item__head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--manager-ink-2);
+  font-size: 11px;
 }
 
 .category-total-item__name,
 .category-title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .category-color-dot {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
+  flex: none;
   border-radius: 999px;
-  flex-shrink: 0;
 }
 
 .category-color-dot--preview {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border: 1px solid var(--el-border-color);
 }
 
 .category-preview-inline {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   color: var(--el-text-color-regular);
+  font-size: 11px;
 }
 
-@media (--mobile-viewport) {
-  .summary-grid {
-    row-gap: 12px;
+.full-width {
+  width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .content-grid {
+    grid-template-columns: 1fr;
   }
 
-  .bills-page :deep(.page-section-shell__header) {
+  .bills-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .bills-page .manager-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .bills-page .manager-head-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .bill-toolbar {
+    align-items: stretch;
     flex-direction: column;
   }
 
-  .page-actions {
-    justify-content: flex-start;
-  }
-
-  .month-toolbar {
+  .month-nav {
     width: 100%;
   }
 
-  .month-toolbar :deep(.el-date-editor) {
+  .month-picker {
     flex: 1;
+    width: auto;
   }
 
-  .filter-item,
+  .bills-side {
+    grid-template-columns: 1fr;
+  }
+
+  .record-filters {
+    align-items: stretch;
+  }
+
+  .manager-select,
   .filter-keyword {
     width: 100%;
   }
 
-  .stack-item {
-    flex-direction: column;
-  }
-
-  .stack-item__actions {
-    width: 100%;
-    justify-content: flex-end;
+  .records-panel,
+  .side-panel {
+    padding: 12px;
   }
 }
 </style>
-

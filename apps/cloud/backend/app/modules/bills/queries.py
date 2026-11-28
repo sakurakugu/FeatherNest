@@ -141,6 +141,8 @@ async def list_bill_records(
     account_id: UUID | None,
     category_id: UUID | None,
     keyword: str | None,
+    sort_by: str,
+    sort_order: str,
 ) -> PaginatedResponse:
     """分页获取当前用户的账单流水。"""
     await 确保默认账单设置(db, user)
@@ -169,8 +171,22 @@ async def list_bill_records(
             )
 
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    sort_columns = {
+        "occurred_at": BillRecord.occurred_at,
+        "type": BillRecord.type,
+        "amount_cent": BillRecord.amount_cent,
+        "account": select(BillAccount.name)
+        .where(BillAccount.id == BillRecord.account_id)
+        .scalar_subquery(),
+        "category": select(BillCategory.name)
+        .where(BillCategory.id == BillRecord.category_id)
+        .scalar_subquery(),
+        "merchant": func.coalesce(BillRecord.merchant, BillRecord.note, ""),
+    }
+    sort_column = sort_columns[sort_by]
+    order = sort_column.asc().nulls_last() if sort_order == "asc" else sort_column.desc().nulls_last()
     result = await db.execute(
-        query.order_by(BillRecord.occurred_at.desc(), BillRecord.created_at.desc())
+        query.order_by(order, BillRecord.occurred_at.desc(), BillRecord.created_at.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

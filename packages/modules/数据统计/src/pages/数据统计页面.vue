@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import '@feathernest/ui/styles/manager.css'
 import { 获取API错误消息 } from '@feathernest/api'
-import { 获取博客统计, 获取仪表盘统计, type BlogStats, type DashboardStats } from '@feathernest/domain/system'
+import {
+  获取博客统计,
+  获取仪表盘统计,
+  type BlogStats,
+  type DashboardStats,
+} from '@feathernest/domain/system'
 import { 使用待办存储 } from '@feathernest/domain/todos'
 import { TodoHeatmap } from '@feathernest/module-todos'
 import { RefreshButton, 格式化短日期, 格式化完整时间, 补足刷新时长 } from '@feathernest/ui'
@@ -77,9 +82,7 @@ const 今天日期键 = computed(() => 本地日期键(new Date().toISOString())
    ========================================================================== */
 const 趋势数据 = computed(() => stats.value?.recent_views ?? [])
 
-const 近七天访问 = computed(() =>
-  趋势数据.value.slice(-7).reduce((合计, 项) => 合计 + 项.count, 0),
-)
+const 近七天访问 = computed(() => 趋势数据.value.slice(-7).reduce((合计, 项) => 合计 + 项.count, 0))
 
 const 访问合计 = computed(() => 趋势数据.value.reduce((合计, 项) => 合计 + 项.count, 0))
 
@@ -101,15 +104,16 @@ const 未完成待办 = computed(() =>
   todos.value.filter((项) => !项.is_deleted && 项.status === 'todo'),
 )
 
-const 逾期待办数 = computed(() =>
-  未完成待办.value.filter((项) => {
-    const 到期键 = 本地日期键(项.end_date)
-    return 到期键 !== '' && 到期键 < 今天日期键.value
-  }).length,
+const 逾期待办数 = computed(
+  () =>
+    未完成待办.value.filter((项) => {
+      const 到期键 = 本地日期键(项.end_date)
+      return 到期键 !== '' && 到期键 < 今天日期键.value
+    }).length,
 )
 
-const 今日到期待办数 = computed(() =>
-  未完成待办.value.filter((项) => 本地日期键(项.end_date) === 今天日期键.value).length,
+const 今日到期待办数 = computed(
+  () => 未完成待办.value.filter((项) => 本地日期键(项.end_date) === 今天日期键.value).length,
 )
 
 const 已完成待办数 = computed(
@@ -268,7 +272,9 @@ onMounted(() => {
             <header>
               <span>内容</span>
               <div class="manager-panel-actions">
-                <span class="manager-muted">最近发布 {{ 格式化短日期(blogStats?.last_published_at) }}</span>
+                <span class="manager-muted"
+                  >最近发布 {{ 格式化短日期(blogStats?.last_published_at) }}</span
+                >
               </div>
             </header>
 
@@ -362,7 +368,9 @@ onMounted(() => {
           <header>
             <span>最近 {{ 趋势天数 }} 天文章访问趋势</span>
             <div class="manager-panel-actions">
-              <span class="manager-muted">合计 {{ 格式化数字(访问合计) }} 次 · 日均 {{ 格式化数字(访问日均) }} 次</span>
+              <span class="manager-muted"
+                >合计 {{ 格式化数字(访问合计) }} 次 · 日均 {{ 格式化数字(访问日均) }} 次</span
+              >
               <span class="trend-hint">左右滑动查看</span>
             </div>
           </header>
@@ -437,11 +445,11 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-bottom: 24px;
+  padding: 14px 0 24px;
 }
 
 .stats-page :deep(.el-skeleton) {
-  padding-top: 18px;
+  padding-top: 0;
 }
 
 .stats-page .stats-alert {

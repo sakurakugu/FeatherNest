@@ -36,6 +36,19 @@ export interface ScriptRun {
   finished_at: string | null
 }
 
+export type ScriptRunSortField =
+  'task_name' | 'trigger' | 'status' | 'started_at' | 'finished_at' | 'exit_code'
+
+export interface ScriptRunHistoryQuery {
+  taskId?: string
+  page: number
+  sortBy?: ScriptRunSortField
+  sortOrder?: 'asc' | 'desc'
+  keyword?: string
+  trigger?: 'manual' | 'schedule'
+  status?: string
+}
+
 const base = '/scheduled-tasks'
 export const 获取脚本任务 = async () => (await api.get<ScriptTask[]>(base)).data
 export const 获取脚本运行时 = async () =>
@@ -47,10 +60,23 @@ export const 保存脚本任务 = async (id: string | null, payload: ScriptTaskP
 export const 删除脚本任务 = async (id: string) => api.delete(`${base}/${id}`)
 export const 执行脚本任务 = async (id: string) =>
   (await api.post<ScriptRun>(`${base}/${id}/run`)).data
-export const 获取脚本历史 = async (taskId: string | undefined, page: number) =>
+export const 获取脚本历史 = async (query: ScriptRunHistoryQuery) =>
   (
-    await api.get<{ items: ScriptRun[]; total: number }>(`${base}/runs/history`, {
-      params: { task_id: taskId, page, page_size: 20 },
+    await api.get<{
+      items: ScriptRun[]
+      total: number
+      counts?: { all: number; manual: number; schedule: number }
+    }>(`${base}/runs/history`, {
+      params: {
+        task_id: query.taskId,
+        page: query.page,
+        page_size: 20,
+        sort_by: query.sortBy || undefined,
+        sort_order: query.sortOrder || undefined,
+        keyword: query.keyword || undefined,
+        trigger: query.trigger || undefined,
+        status: query.status || undefined,
+      },
     })
   ).data
 export const 获取脚本日志 = async (id: string) =>

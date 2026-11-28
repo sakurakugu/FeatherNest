@@ -23,14 +23,14 @@ defineProps<{
 .explorer-footer {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
   flex-wrap: wrap;
   flex-shrink: 0;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--manager-line);
+  color: var(--manager-muted);
+  font-size: 10.5px;
 }
 
 .explorer-footer__text {
@@ -38,16 +38,16 @@ defineProps<{
 }
 
 .explorer-footer__status {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  min-height: 20px;
+  min-width: 18px;
+  min-height: 18px;
+  margin-left: auto;
 }
 
 .explorer-footer__spinner {
-  font-size: 14px;
   color: var(--el-color-primary);
+  font-size: 13px;
 }
 </style>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -192,6 +193,15 @@ async def 获取账单记录列表(
     account_id: UUID | None = Query(None, description="账户 ID"),
     category_id: UUID | None = Query(None, description="分类 ID"),
     keyword: str | None = Query(None, description="商户或备注关键词"),
+    sort_by: Literal[
+        "occurred_at",
+        "type",
+        "amount_cent",
+        "account",
+        "category",
+        "merchant",
+    ] = Query("occurred_at"),
+    sort_order: Literal["asc", "desc"] = Query("desc"),
     user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ):
@@ -206,6 +216,8 @@ async def 获取账单记录列表(
         account_id=account_id,
         category_id=category_id,
         keyword=keyword,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
 
 

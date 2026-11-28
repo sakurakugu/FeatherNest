@@ -671,15 +671,33 @@ async def 解析聊天请求(
     return AI聊天请求.model_validate(json_body or {}), attachment_count
 
 
-async def 列出AI调用日志(db: AsyncSession, *, page: int, page_size: int) -> AI调用日志列表:
+async def 列出AI调用日志(
+    db: AsyncSession,
+    *,
+    page: int,
+    page_size: int,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+) -> AI调用日志列表:
     """分页列出 AI 调用日志。"""
     page = max(page, 1)
     page_size = min(max(page_size, 1), 100)
+    排序字段 = {
+        "created_at": AI调用日志.created_at,
+        "provider": AI调用日志.provider,
+        "model": AI调用日志.model,
+        "status": AI调用日志.status,
+        "duration_ms": AI调用日志.duration_ms,
+        "message_count": AI调用日志.message_count,
+        "total_tokens": AI调用日志.total_tokens,
+    }
+    排序列 = 排序字段.get(sort_by, AI调用日志.created_at)
+    排序 = 排序列.asc() if sort_order == "asc" else 排序列.desc()
     total_result = await db.execute(select(func.count()).select_from(AI调用日志))
     total = int(total_result.scalar_one() or 0)
     query: Select[tuple[AI调用日志]] = (
         select(AI调用日志)
-        .order_by(AI调用日志.created_at.desc())
+        .order_by(排序, AI调用日志.id.asc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

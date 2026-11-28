@@ -2,13 +2,8 @@
 import type { ComponentPublicInstance } from 'vue'
 import { ElButton, ElEmpty } from 'element-plus'
 import FilesResourceRow from './文件资源行.vue'
-import {
-  获取资源时间,
-} from '../../core/shared'
-import type {
-  文件展示项,
-  资源展示项,
-} from '../../core/shared'
+import { 获取资源时间 } from '../../core/shared'
+import type { 文件展示项, 资源展示项 } from '../../core/shared'
 import {
   获取图片缩略图链接,
   格式化大小,
@@ -30,6 +25,7 @@ import {
 } from '../../core/resource'
 
 defineProps<{
+  显示多选: boolean
   当前页资源总数: number
   当前空状态描述: string
   当前渲染资源列表: 资源展示项[]
@@ -46,13 +42,16 @@ defineProps<{
   是否资源处于右侧编辑态: (resource: 资源展示项) => boolean
   是否资源是右侧新建文件夹草稿: (resource: 资源展示项) => boolean
   是否资源正在右侧重命名: (resource: 资源展示项) => boolean
-  设置右侧新建文件夹输入框引用: (element: globalThis.Element | ComponentPublicInstance | null) => void
+  设置右侧新建文件夹输入框引用: (
+    element: globalThis.Element | ComponentPublicInstance | null,
+  ) => void
   设置列表重命名输入框引用: (element: globalThis.Element | ComponentPublicInstance | null) => void
   设置加载更多哨兵引用: (element: globalThis.Element | ComponentPublicInstance | null) => void
 }>()
 
 const emit = defineEmits<{
   'select-change': [payload: { resource: 资源展示项; selected: boolean }]
+  'long-press': [resource: 资源展示项]
   'folder-click': [folderId: string]
   contextmenu: [payload: { resource: 资源展示项; mouseEvent: globalThis.MouseEvent }]
   dragstart: [payload: { resource: 资源展示项; dragEvent: globalThis.DragEvent }]
@@ -83,8 +82,11 @@ const emit = defineEmits<{
         v-for="resource in 当前渲染资源列表"
         :key="`${resource.type}-${resource.id}`"
         :resource="resource"
+        :show-selector="显示多选"
         :selected="是否资源已选中(resource)"
-        :is-folder="是否文件夹资源(resource) || (是否回收站资源(resource) && resource.item.type === 'folder')"
+        :is-folder="
+          是否文件夹资源(resource) || (是否回收站资源(resource) && resource.item.type === 'folder')
+        "
         :is-editing="是否资源处于右侧编辑态(resource)"
         :is-creating-draft="是否资源是右侧新建文件夹草稿(resource)"
         :is-renaming="是否资源正在右侧重命名(resource)"
@@ -98,7 +100,9 @@ const emit = defineEmits<{
         :resource-path="获取资源路径(resource, 是否全局搜索模式)"
         :primary-tag="获取资源主标签(resource)"
         :purpose-tag="获取资源用途标签(resource)"
-        :file-size-text="获取资源文件大小(resource) > 0 ? 格式化大小(获取资源文件大小(resource)) : ''"
+        :file-size-text="
+          获取资源文件大小(resource) > 0 ? 格式化大小(获取资源文件大小(resource)) : ''
+        "
         :file-mime-type="获取资源媒体类型(resource)"
         :time-text="格式化时间(获取资源时间(resource))"
         :file-icon="获取资源图标(resource)"
@@ -111,11 +115,16 @@ const emit = defineEmits<{
         :set-creating-input-ref="设置右侧新建文件夹输入框引用"
         :set-renaming-input-ref="设置列表重命名输入框引用"
         @select-change="emit('select-change', { resource, selected: $event })"
+        @long-press="emit('long-press', $event)"
         @row-click="是否文件夹资源(resource) ? emit('folder-click', resource.item.id) : null"
         @contextmenu="emit('contextmenu', { resource, mouseEvent: $event })"
         @dragstart="emit('dragstart', { resource, dragEvent: $event })"
         @dragend="emit('dragend')"
-        @drop-folder="是否文件夹资源(resource) ? emit('drop-to-folder', { folderId: resource.item.id, dragEvent: $event }) : null"
+        @drop-folder="
+          是否文件夹资源(resource)
+            ? emit('drop-to-folder', { folderId: resource.item.id, dragEvent: $event })
+            : null
+        "
         @open-preview="是否文件资源(resource) ? emit('open-preview', resource.item) : null"
         @open-file="是否文件资源(resource) ? emit('open-file', resource.item.url) : null"
         @restore="emit('restore', resource)"
@@ -146,27 +155,27 @@ const emit = defineEmits<{
 
 <style scoped>
 .resource-section {
-  margin-top: 24px;
+  margin-top: 10px;
+  border-top: 1px solid var(--manager-line);
 }
 
 .resource-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
 .resource-list__load-more {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 8px 0 4px;
   flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0 8px;
 }
 
 .resource-list__load-more-text {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  color: var(--manager-muted);
+  font-size: 11px;
 }
 
 .empty-state {
@@ -178,8 +187,11 @@ const emit = defineEmits<{
 
 .empty-state--inner {
   min-height: 160px;
-  border: 1px dashed var(--el-border-color);
-  border-radius: 16px;
-  background: var(--el-fill-color-lighter);
+  color: var(--manager-muted);
+}
+
+.empty-state--inner :deep(.el-empty__description p) {
+  color: var(--manager-muted);
+  font-size: 12px;
 }
 </style>

@@ -16,10 +16,7 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div
-      class="explorer-content"
-      :class="{ 'explorer-content--with-selection': 已选中资源 }"
-    >
+    <div class="explorer-content" :class="{ 'explorer-content--with-selection': 已选中资源 }">
       <slot />
     </div>
   </section>
@@ -29,11 +26,10 @@ const emit = defineEmits<{
 .explorer-main {
   display: flex;
   flex-direction: column;
-  padding-top: 12px;
-  padding-left: 20px;
-  overflow: hidden;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  padding: 14px 16px 0 12px;
 }
 
 .explorer-toolbar {
@@ -47,13 +43,14 @@ const emit = defineEmits<{
   align-items: center;
   gap: 6px;
   min-width: 0;
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .breadcrumb-trail :deep(.el-breadcrumb) {
   display: flex;
   align-items: center;
   min-width: 0;
+  font-size: 11.5px;
   line-height: 1;
 }
 
@@ -65,22 +62,28 @@ const emit = defineEmits<{
 .breadcrumb-trail :deep(.el-breadcrumb__inner) {
   display: inline-flex;
   align-items: center;
+  color: var(--manager-muted);
   line-height: 1;
+}
+
+.breadcrumb-trail :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: var(--manager-ink);
 }
 
 .breadcrumb-trail :deep(.el-breadcrumb__separator) {
   display: inline-flex;
   align-items: center;
+  color: var(--manager-placeholder);
   line-height: 1;
 }
 
 .breadcrumb-trail :deep(.breadcrumb-button) {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 24px;
   padding: 0 2px;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -89,7 +92,7 @@ const emit = defineEmits<{
 }
 
 .breadcrumb-trail :deep(.breadcrumb-button:hover) {
-  color: var(--el-color-primary);
+  color: var(--manager-ink);
 }
 
 .explorer-content {
@@ -97,6 +100,7 @@ const emit = defineEmits<{
   min-height: 0;
   overflow: auto;
   padding-right: 4px;
+  scrollbar-gutter: stable;
 }
 
 .explorer-content--with-selection {
@@ -105,8 +109,7 @@ const emit = defineEmits<{
 
 @media (max-width: 960px) {
   .explorer-main {
-    padding-left: 0;
-    padding-top: 20px;
+    padding: 12px 12px 0;
   }
 }
 

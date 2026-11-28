@@ -1,20 +1,6 @@
 <script setup lang="ts">
-import { Delete, User } from '@element-plus/icons-vue'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElEmpty,
-  ElIcon,
-  ElMessage,
-  ElPopconfirm,
-  ElSkeleton,
-  ElSpace,
-  ElTable,
-  ElTableColumn,
-  ElTag,
-  ElText,
-} from 'element-plus'
+import { ArrowLeftBold, Delete } from '@element-plus/icons-vue'
+import { ElButton, ElIcon, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import {
@@ -27,22 +13,27 @@ import {
 } from '@feathernest/domain/auth'
 import type { LoginSessionInfo } from '@feathernest/domain/auth'
 import { 获取API错误消息 } from '@feathernest/api'
-import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
+import { AppIconButton, RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
+import '@feathernest/ui/styles/manager.css'
 import AccountProfilePanel from './账号资料面板.vue'
 
 type SessionTableItem = LoginSessionInfo
 
-const props = withDefaults(defineProps<{
-  infoTitle?: string
-  showBack?: boolean
-  backTo?: string
-  sessionEndRedirect?: RouteLocationRaw
-}>(), {
-  infoTitle: '这里同时管理浏览器 Cookie 登录与原生设备令牌会话。浏览器会话按当前账号的登录记录展示。',
-  showBack: false,
-  backTo: '/',
-  sessionEndRedirect: () => ({ path: '/' }),
-})
+const props = withDefaults(
+  defineProps<{
+    infoTitle?: string
+    showBack?: boolean
+    backTo?: string
+    sessionEndRedirect?: RouteLocationRaw
+  }>(),
+  {
+    infoTitle:
+      '这里同时管理浏览器 Cookie 登录与原生设备令牌会话。浏览器会话按当前账号的登录记录展示。',
+    showBack: false,
+    backTo: '/',
+    sessionEndRedirect: () => ({ path: '/' }),
+  },
+)
 
 const profilePanel = ref<InstanceType<typeof AccountProfilePanel> | null>(null)
 
@@ -53,6 +44,10 @@ const refreshing = ref(false)
 const revokingSessionId = ref<string | null>(null)
 const revokingAll = ref(false)
 const sessions = ref<SessionTableItem[]>([])
+const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
+type SessionSortField = 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
+const 会话排序字段 = ref<SessionSortField | ''>('')
+const 会话排序方向 = ref<'asc' | 'desc'>('desc')
 
 const activeSessions = computed(() => sessions.value.filter(isActive))
 const emit = defineEmits<{ 'active-device-count-change': [count: number] }>()
@@ -63,6 +58,86 @@ function formatDateTime(value: string | null): string {
   }
   return new Date(value).toLocaleString('zh-CN', { hour12: false })
 }
+
+function 切换会话排序(field: SessionSortField) {
+  if (会话排序字段.value !== field) {
+    会话排序字段.value = field
+    会话排序方向.value = 'asc'
+  } else if (会话排序方向.value === 'asc') {
+    会话排序方向.value = 'desc'
+  } else {
+    会话排序字段.value = ''
+    会话排序方向.value = 'desc'
+  }
+}
+
+function 重置会话排序() {
+  会话排序字段.value = ''
+  会话排序方向.value = 'desc'
+}
+
+function 会话排序已启用() {
+  return Boolean(会话排序字段.value)
+}
+
+function 重置当前会话排序() {
+  if (!会话排序字段.value) {
+    return
+  }
+  重置会话排序()
+}
+
+function 会话排序图标(field: SessionSortField) {
+  if (会话排序字段.value !== field) {
+    return ''
+  }
+  return 会话排序方向.value
+}
+
+function 比较会话文本(left: string, right: string) {
+  return left.localeCompare(right, 'zh-CN')
+}
+
+function 比较会话时间(left: string, right: string) {
+  const leftTime = new Date(left).getTime()
+  const rightTime = new Date(right).getTime()
+  return leftTime - rightTime
+}
+
+const 排序后会话列表 = computed(() => {
+  if (!会话排序字段.value) {
+    return sessions.value
+  }
+  const direction = 会话排序方向.value === 'asc' ? 1 : -1
+  return [...sessions.value].sort((left, right) => {
+    let result = 0
+    switch (会话排序字段.value) {
+      case 'device_name':
+        result = 比较会话文本(left.device_name, right.device_name)
+        break
+      case 'scope':
+        result = 比较会话文本(formatScopeLabel(left), formatScopeLabel(right))
+        break
+      case 'platform':
+        result = 比较会话文本(left.platform || '', right.platform || '')
+        break
+      case 'last_used_at':
+        if (!left.last_used_at && !right.last_used_at) break
+        if (!left.last_used_at) return 1
+        if (!right.last_used_at) return -1
+        result = 比较会话时间(left.last_used_at, right.last_used_at)
+        break
+      case 'expires_at':
+        result = 比较会话时间(left.expires_at, right.expires_at)
+        break
+    }
+    return (
+      result * direction ||
+      比较会话文本(left.device_name, right.device_name) * direction ||
+      left.id.localeCompare(right.id)
+    )
+  })
+})
 
 function formatDeviceTypeLabel(deviceType: SessionTableItem['device_type']): string {
   if (deviceType === 'browser') {
@@ -116,10 +191,6 @@ function canRevoke(session: SessionTableItem): boolean {
   return session.kind === 'browser' || !session.revoked_at
 }
 
-function asSession(row: unknown): SessionTableItem {
-  return row as SessionTableItem
-}
-
 async function loadSessions(options: { silent?: boolean } = {}) {
   const { silent = false } = options
   const 开始时刻 = performance.now()
@@ -139,6 +210,12 @@ async function loadSessions(options: { silent?: boolean } = {}) {
     await 补足刷新时长(开始时刻)
     loading.value = false
     refreshing.value = false
+  }
+}
+
+function handleBack() {
+  if (props.showBack) {
+    void router.push(props.backTo)
   }
 }
 
@@ -195,29 +272,35 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page-container">
-    <PageSectionShell
-      title="账号与安全"
-      :icon="User"
-      title-tag="h2"
-      :show-back="showBack"
-      :to="backTo"
-    >
-      <template #header-extra>
+  <div class="manager-page account-manager">
+    <header class="manager-head">
+      <div class="account-head-main">
+        <AppIconButton v-if="showBack" class="account-back" label="返回上一层" @click="handleBack">
+          <ArrowLeftBold />
+        </AppIconButton>
+        <div>
+          <h1>账号与安全</h1>
+          <p>资料、密码与登录会话 · 当前活跃 {{ activeSessions.length }} 个会话</p>
+        </div>
+      </div>
+      <div class="manager-head-actions">
         <RefreshButton :loading="refreshing" @click="loadSessions({ silent: true })" />
-      </template>
+      </div>
+    </header>
 
-      <ElSkeleton :loading="loading" animated>
-        <ElSpace direction="vertical" fill :size="16">
+    <div class="account-body">
+      <ElSkeleton :loading="loading" animated class="account-skeleton">
+        <div class="account-content">
           <AccountProfilePanel ref="profilePanel" :session-end-redirect="sessionEndRedirect" />
 
-          <ElCard>
-            <template #header>
-              <div class="card-header">
-                <div class="card-header-title">
-                  <span>登录会话</span>
-                  <ElText type="info">当前活跃 {{ activeSessions.length }} 个会话</ElText>
-                </div>
+          <section class="manager-panel sessions-panel">
+            <header class="sessions-header">
+              <span>登录会话</span>
+              <div class="sessions-actions">
+                <span class="state-chip"> <i />当前活跃 {{ activeSessions.length }} 个 </span>
+                <ElButton v-if="会话排序已启用()" text size="small" @click="重置当前会话排序">
+                  默认排序
+                </ElButton>
                 <ElPopconfirm
                   v-if="activeSessions.length > 0"
                   title="确认退出其他全部登录会话？当前会话会保留。"
@@ -225,154 +308,369 @@ onMounted(async () => {
                   @confirm="handleRevokeAll"
                 >
                   <template #reference>
-                    <ElButton type="danger" plain :loading="revokingAll">
-                      <template #icon>
-                        <ElIcon><Delete /></ElIcon>
-                      </template>
+                    <ElButton type="danger" plain size="small" :loading="revokingAll">
+                      <ElIcon><Delete /></ElIcon>
                       <span>退出其他全部登录</span>
                     </ElButton>
                   </template>
                 </ElPopconfirm>
               </div>
-            </template>
+            </header>
 
-            <ElAlert
-              type="info"
-              :closable="false"
-              :title="infoTitle"
-              class="sessions-tip"
-            />
+            <p class="sessions-tip">{{ infoTitle }}</p>
 
-            <ElEmpty v-if="sessions.length === 0" description="暂无登录会话记录" />
+            <div class="sessions-scroll">
+              <div v-if="!sessions.length" class="manager-empty">暂无登录会话记录</div>
+              <div v-else class="manager-table sessions-table">
+                <div
+                  class="manager-row manager-row-head"
+                  :style="{ '--manager-grid-columns': sessionGridColumns }"
+                >
+                  <button
+                    type="button"
+                    class="manager-sort-heading"
+                    :class="{ 'is-active': 会话排序字段 === 'device_name' }"
+                    @click="切换会话排序('device_name')"
+                  >
+                    <span>设备</span>
+                    <ElIcon><SortDirectionIcon :direction="会话排序图标('device_name')" /></ElIcon>
+                  </button>
+                  <button
+                    type="button"
+                    class="manager-sort-heading"
+                    :class="{ 'is-active': 会话排序字段 === 'scope' }"
+                    @click="切换会话排序('scope')"
+                  >
+                    <span>权限范围</span>
+                    <ElIcon><SortDirectionIcon :direction="会话排序图标('scope')" /></ElIcon>
+                  </button>
+                  <button
+                    type="button"
+                    class="manager-sort-heading"
+                    :class="{ 'is-active': 会话排序字段 === 'platform' }"
+                    @click="切换会话排序('platform')"
+                  >
+                    <span>平台信息</span>
+                    <ElIcon><SortDirectionIcon :direction="会话排序图标('platform')" /></ElIcon>
+                  </button>
+                  <button
+                    type="button"
+                    class="manager-sort-heading"
+                    :class="{ 'is-active': 会话排序字段 === 'last_used_at' }"
+                    @click="切换会话排序('last_used_at')"
+                  >
+                    <span>最近活跃</span>
+                    <ElIcon><SortDirectionIcon :direction="会话排序图标('last_used_at')" /></ElIcon>
+                  </button>
+                  <button
+                    type="button"
+                    class="manager-sort-heading"
+                    :class="{ 'is-active': 会话排序字段 === 'expires_at' }"
+                    @click="切换会话排序('expires_at')"
+                  >
+                    <span>过期时间</span>
+                    <ElIcon><SortDirectionIcon :direction="会话排序图标('expires_at')" /></ElIcon>
+                  </button>
+                  <div class="manager-fixed-actions"><span>操作</span></div>
+                </div>
 
-            <ElTable v-else :data="sessions" border stripe class="sessions-table">
-              <ElTableColumn label="设备" min-width="220">
-                <template #default="{ row }">
+                <div
+                  v-for="session in 排序后会话列表"
+                  :key="session.id"
+                  class="manager-row"
+                  :style="{ '--manager-grid-columns': sessionGridColumns }"
+                >
                   <div class="device-cell">
                     <div class="device-name-row">
-                      <strong>{{ row.device_name }}</strong>
-                      <ElTag v-if="row.is_current" type="success" size="small">当前会话</ElTag>
-                      <ElTag v-if="isRevoked(asSession(row))" type="info" size="small">已吊销</ElTag>
-                      <ElTag v-else-if="isExpired(asSession(row))" type="warning" size="small">已过期</ElTag>
+                      <strong class="manager-truncate">{{ session.device_name }}</strong>
+                      <span v-if="session.is_current" class="soft-tag is-success">当前</span>
+                      <span v-if="isRevoked(session)" class="soft-tag is-muted">已吊销</span>
+                      <span v-else-if="isExpired(session)" class="soft-tag is-warning">已过期</span>
                     </div>
-                    <ElText type="info">{{ formatDeviceTypeLabel(row.device_type) }}</ElText>
+                    <span class="device-meta">{{
+                      formatDeviceTypeLabel(session.device_type)
+                    }}</span>
                   </div>
-                </template>
-              </ElTableColumn>
 
-              <ElTableColumn label="权限范围" min-width="160">
-                <template #default="{ row }">
-                  <ElTag :type="row.kind === 'browser' ? 'info' : 'primary'" effect="plain">
-                    {{ formatScopeLabel(asSession(row)) }}
-                  </ElTag>
-                </template>
-              </ElTableColumn>
-
-              <ElTableColumn label="平台信息" min-width="180">
-                <template #default="{ row }">
-                  <div class="meta-stack">
-                    <span>{{ row.platform || '未记录平台' }}</span>
-                    <ElText type="info">{{ formatPlatformDetail(asSession(row)) }}</ElText>
-                  </div>
-                </template>
-              </ElTableColumn>
-
-              <ElTableColumn label="最近活跃" min-width="180">
-                <template #default="{ row }">
-                  {{ formatDateTime(row.last_used_at) }}
-                </template>
-              </ElTableColumn>
-
-              <ElTableColumn label="过期时间" min-width="180">
-                <template #default="{ row }">
-                  {{ formatDateTime(row.expires_at) }}
-                </template>
-              </ElTableColumn>
-
-              <ElTableColumn label="操作" width="120" fixed="right">
-                <template #default="{ row }">
-                  <ElPopconfirm
-                    v-if="canRevoke(asSession(row))"
-                    :title="row.is_current ? '确认退出当前登录？' : '确认退出该登录会话？'"
-                    width="240"
-                    @confirm="handleRevoke(asSession(row))"
+                  <span
+                    class="soft-tag"
+                    :class="session.kind === 'browser' ? 'is-muted' : 'is-primary'"
                   >
-                    <template #reference>
-                      <ElButton
-                        type="danger"
-                        text
-                        :loading="revokingSessionId === row.id"
+                    {{ formatScopeLabel(session) }}
+                  </span>
+
+                  <div class="platform-line">
+                    <span class="manager-truncate">{{ session.platform || '未记录平台' }}</span>
+                    <span class="manager-muted">· {{ formatPlatformDetail(session) }}</span>
+                  </div>
+
+                  <span class="manager-date">{{ formatDateTime(session.last_used_at) }}</span>
+                  <span class="manager-date">{{ formatDateTime(session.expires_at) }}</span>
+
+                  <div class="manager-fixed-actions">
+                    <div class="manager-ops">
+                      <ElPopconfirm
+                        v-if="canRevoke(session)"
+                        :title="session.is_current ? '确认退出当前登录？' : '确认退出该登录会话？'"
+                        width="240"
+                        @confirm="handleRevoke(session)"
                       >
-                        <template #icon>
-                          <ElIcon><Delete /></ElIcon>
+                        <template #reference>
+                          <button
+                            type="button"
+                            class="manager-delete"
+                            :title="session.is_current ? '退出当前登录' : '吊销该会话'"
+                            :disabled="revokingSessionId === session.id"
+                          >
+                            <ElIcon><Delete /></ElIcon>
+                          </button>
                         </template>
-                        <span>{{ row.is_current ? '退出' : '吊销' }}</span>
-                      </ElButton>
-                    </template>
-                  </ElPopconfirm>
-                  <ElText v-else type="info">已失效</ElText>
-                </template>
-              </ElTableColumn>
-            </ElTable>
-          </ElCard>
-        </ElSpace>
+                      </ElPopconfirm>
+                      <span v-else class="manager-muted">已失效</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
       </ElSkeleton>
-    </PageSectionShell>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.page-container {
-  height: 100%;
-  overflow-y: auto;
-  padding: 24px;
-  box-sizing: border-box;
+.account-manager {
+  min-width: 0;
 }
 
-.card-header {
+.account-head-main {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
 }
 
-.card-header-title {
+.account-back {
+  flex: none;
+  margin-top: -2px;
+}
+
+.account-head-main > div {
+  min-width: 0;
+}
+
+.account-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 0 24px;
+  scrollbar-gutter: stable;
+}
+
+.account-skeleton {
+  width: 100%;
+}
+
+.account-content {
+  display: grid;
+  gap: 14px;
+}
+
+.manager-panel {
+  min-width: 0;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+}
+
+.sessions-panel {
+  padding: 14px 16px 8px;
+}
+
+.sessions-header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--manager-line);
+}
+
+.sessions-header > span:first-child {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.sessions-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.sessions-actions :deep(.el-button) {
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--manager-line);
+  border-radius: 999px;
+  color: var(--manager-ink-2);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.state-chip i {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--manager-muted);
+}
+
+.state-chip.is-success {
+  color: var(--manager-success);
+}
+
+.state-chip.is-success i {
+  background: var(--manager-success);
 }
 
 .sessions-tip {
-  margin-bottom: 12px;
+  margin: 9px 0 0;
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.sessions-scroll {
+  max-height: 440px;
+  overflow: auto;
+  margin-top: 4px;
+  scrollbar-gutter: stable;
 }
 
 .sessions-table {
-  width: 100%;
+  min-width: 900px;
 }
 
 .device-cell {
   display: grid;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
 .device-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
 }
 
-.meta-stack {
-  display: grid;
+.device-name-row strong {
+  overflow: hidden;
+  color: var(--manager-ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-meta {
+  overflow: hidden;
+  color: var(--manager-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soft-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--manager-line);
+  border-radius: 4px;
+  color: var(--manager-ink-2);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.soft-tag.is-success {
+  border-color: color-mix(in srgb, var(--manager-success) 28%, transparent);
+  color: var(--manager-success);
+}
+
+.soft-tag.is-warning {
+  border-color: color-mix(in srgb, var(--manager-warning) 30%, transparent);
+  color: var(--manager-warning);
+}
+
+.soft-tag.is-muted {
+  color: var(--manager-muted);
+}
+
+.soft-tag.is-primary {
+  border-color: color-mix(in srgb, var(--el-color-primary) 26%, transparent);
+  color: var(--el-color-primary);
+}
+
+.platform-line {
+  display: flex;
+  align-items: center;
   gap: 4px;
+  min-width: 0;
+  color: var(--manager-ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
-@media (max-width: 767px) {
-  .page-container :deep(.page-header-shell__header) {
+.platform-line > span:last-child {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .manager-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .account-head-main {
     align-items: flex-start;
-    flex-direction: column;
+    width: 100%;
+  }
+
+  .account-head-main h1 {
+    font-size: 20px;
+  }
+
+  .account-manager .manager-head-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .sessions-panel {
+    padding: 12px;
+  }
+
+  .sessions-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .sessions-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
   }
 }
 </style>

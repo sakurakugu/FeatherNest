@@ -102,11 +102,18 @@ export async function 测试AI配置(message: string): Promise<AITestResponse> {
   return data
 }
 
-export async function 获取AI调用日志(page: number, pageSize: number): Promise<AICallLogListResponse> {
+export async function 获取AI调用日志(
+  page: number,
+  pageSize: number,
+  sortBy: string,
+  sortOrder: 'asc' | 'desc',
+): Promise<AICallLogListResponse> {
   const { data } = await api.get<AICallLogListResponse>('/ai/logs', {
     params: {
       page,
       page_size: pageSize,
+      sort_by: sortBy,
+      sort_order: sortOrder,
     },
   })
   return data

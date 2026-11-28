@@ -150,4 +150,6 @@ export interface BillRecordQuery {
   account_id?: string
   category_id?: string
   keyword?: string
+  sort_by?: 'occurred_at' | 'type' | 'amount_cent' | 'account' | 'category' | 'merchant'
+  sort_order?: 'asc' | 'desc'
 }

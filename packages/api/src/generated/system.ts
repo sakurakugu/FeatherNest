@@ -1536,6 +1536,38 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/media/sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u6587\u5A31\u6570\u636E\u6E90\u8BBE\u7F6E_api_v1_media_sources_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['\u66F4\u65B0\u6587\u5A31\u6570\u636E\u6E90\u914D\u7F6E_api_v1_media_sources_patch']
+    trace?: never
+  }
+  '/media/sources/{provider}/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u6D4B\u8BD5\u6587\u5A31\u6570\u636E\u6E90\u8FDE\u63A5_api_v1_media_sources__provider__test_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/media/import': {
     parameters: {
       query?: never
@@ -3020,11 +3052,6 @@ export interface components {
     } & {
       [key: string]: unknown
     }
-    '_________-Input': {
-      device_name?: string
-      client_version?: string | null
-      platform?: string | null
-    }
     __________: {
       id: string
       kind?: 'browser'
@@ -3281,6 +3308,11 @@ export interface components {
       expires_at: string
       session: components['schemas']['app__modules__auth__device_schemas__________2']
       user: components['schemas']['app__modules__users__schemas______-Output']
+    }
+    'app__modules__auth__device_schemas___________-Input': {
+      device_name?: string
+      client_version?: string | null
+      platform?: string | null
     }
     app__modules__auth__device_schemas_____________2: {
       token: string
@@ -3580,6 +3612,50 @@ export interface components {
     }
     app__modules__media__schemas____________4: {
       items: components['schemas']['app__modules__media__schemas__________6'][]
+    }
+    app__modules__media__source_schemas_____________1: {
+      tmdb_enabled?: boolean | null
+      tmdb_token?: string | null
+      rawg_enabled?: boolean | null
+      rawg_api_key?: string | null
+      igdb_enabled?: boolean | null
+      igdb_client_id?: string | null
+      igdb_access_token?: string | null
+      proxy_url?: string | null
+      request_timeout_seconds?: number | null
+      image_max_bytes?: number | null
+      cache_ttl_seconds?: number | null
+    }
+    app__modules__media__source_schemas_____________2: {
+      tmdb_token?: string | null
+      rawg_api_key?: string | null
+      igdb_client_id?: string | null
+      igdb_access_token?: string | null
+      proxy_url?: string | null
+      request_timeout_seconds?: number | null
+    }
+    app__modules__media__source_schemas_____________3: {
+      tmdb_enabled?: boolean
+      tmdb_configured?: boolean
+      tmdb_token_updated_at?: string | null
+      rawg_enabled?: boolean
+      rawg_configured?: boolean
+      rawg_api_key_updated_at?: string | null
+      igdb_enabled?: boolean
+      igdb_client_id?: string
+      igdb_configured?: boolean
+      igdb_access_token_updated_at?: string | null
+      proxy_url?: string
+      request_timeout_seconds?: number
+      image_max_bytes?: number
+      cache_ttl_seconds?: number
+      updated_at?: string | null
+    }
+    app__modules__media__source_schemas_____________4: {
+      provider: string
+      ok: boolean
+      message: string
+      latency_ms: number
     }
     'app__modules__moments__schemas______-Output': {
       id: string
@@ -4116,7 +4192,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['_________-Input']
+        'application/json': components['schemas']['app__modules__auth__device_schemas___________-Input']
       }
     }
     responses: {
@@ -4397,6 +4473,15 @@ export interface operations {
       query?: {
         page?: number
         page_size?: number
+        sort_by?:
+          | 'created_at'
+          | 'provider'
+          | 'model'
+          | 'status'
+          | 'duration_ms'
+          | 'message_count'
+          | 'total_tokens'
+        sort_order?: 'asc' | 'desc'
       }
       header?: never
       path?: never
@@ -7359,6 +7444,90 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__media__schemas__________6']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u6587\u5A31\u6570\u636E\u6E90\u8BBE\u7F6E_api_v1_media_sources_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__media__source_schemas_____________3']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u6587\u5A31\u6570\u636E\u6E90\u914D\u7F6E_api_v1_media_sources_patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__media__source_schemas_____________1']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__media__source_schemas_____________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6D4B\u8BD5\u6587\u5A31\u6570\u636E\u6E90\u8FDE\u63A5_api_v1_media_sources__provider__test_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        provider: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json':
+          components['schemas']['app__modules__media__source_schemas_____________2'] | null
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__media__source_schemas_____________4']
         }
       }
       422: {

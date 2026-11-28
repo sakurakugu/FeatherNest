@@ -2,16 +2,8 @@
 import type { Ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { TreeInstance } from 'element-plus'
-import {
-  ElIcon,
-  ElTree,
-} from 'element-plus'
-import {
-  Delete,
-  Folder,
-  FolderOpened,
-  Picture,
-} from '@element-plus/icons-vue'
+import { ElIcon, ElTree } from 'element-plus'
+import { Delete, Folder, FolderOpened, Picture } from '@element-plus/icons-vue'
 import type { 目录树节点 } from '../../core/shared'
 
 const props = defineProps<{
@@ -88,17 +80,30 @@ const emit = defineEmits<{
             @dragstart="emit('tree-folder-dragstart', data, $event)"
             @dragend="emit('drag-end')"
             @dragover.prevent
-            @drop="data.isArticleImages || data.isMomentImages || data.isMediaAssets || data.isTrash || data.isDraft || 重命名目录Id === data.id ? null : emit('drop-to-folder', data.isRoot ? null : data.id, $event)"
+            @drop="
+              data.isArticleImages ||
+              data.isMomentImages ||
+              data.isMediaAssets ||
+              data.isTrash ||
+              data.isDraft ||
+              重命名目录Id === data.id
+                ? null
+                : emit('drop-to-folder', data.isRoot ? null : data.id, $event)
+            "
           >
             <ElIcon class="tree-node__icon">
               <component
-                :is="data.isTrash
-                  ? Delete
-                  : (data.isArticleImages || data.isMomentImages || data.isMediaAssets
-                    ? Picture
-                    : (((data.isRoot && 当前目录Id === null) || data.id === 当前目录Id || (node.expanded && !node.isLeaf))
-                      ? FolderOpened
-                      : Folder))"
+                :is="
+                  data.isTrash
+                    ? Delete
+                    : data.isArticleImages || data.isMomentImages || data.isMediaAssets
+                      ? Picture
+                      : (data.isRoot && 当前目录Id === null) ||
+                          data.id === 当前目录Id ||
+                          (node.expanded && !node.isLeaf)
+                        ? FolderOpened
+                        : Folder
+                "
               />
             </ElIcon>
             <input
@@ -113,7 +118,7 @@ const emit = defineEmits<{
               @input="emit('update:new-folder-name', ($event.target as HTMLInputElement).value)"
               @keydown="emit('create-keydown', $event)"
               @blur="emit('create-blur')"
-            >
+            />
             <input
               v-else-if="重命名目录Id === data.id"
               :ref="重命名目录输入框"
@@ -125,7 +130,7 @@ const emit = defineEmits<{
               @input="emit('update:rename-folder-name', ($event.target as HTMLInputElement).value)"
               @keydown="emit('rename-keydown', $event)"
               @blur="emit('rename-blur')"
-            >
+            />
             <span v-else class="tree-node__label">{{ data.name }}</span>
           </div>
         </template>
@@ -136,12 +141,11 @@ const emit = defineEmits<{
 
 <style scoped>
 .explorer-sidebar {
-  min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-top: 12px;
-  padding-right: 20px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 12px 10px 16px;
 }
 
 .sidebar-card__header {
@@ -149,86 +153,112 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  margin-bottom: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--manager-line);
+}
+
+.sidebar-card__title {
+  margin: 0;
+  color: var(--manager-ink);
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .sidebar-card__actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-shrink: 0;
-}
-
-.sidebar-card__title {
-  margin: 0;
 }
 
 .sidebar-action-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--manager-muted);
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 
 .sidebar-action-button:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-primary);
+  background: var(--manager-hover);
+  color: var(--manager-ink);
 }
 
 .sidebar-action-button:focus-visible {
-  outline: 2px solid rgb(var(--el-color-primary-rgb) / 0.28);
-  outline-offset: 2px;
+  outline: 1px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 
 .sidebar-action-button:disabled {
-  opacity: 0.48;
+  opacity: 0.44;
   cursor: not-allowed;
 }
 
 .sidebar-action-button__icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 .explorer-tree {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+.explorer-tree :deep(.el-tree) {
+  background: transparent;
+  color: var(--manager-ink-2);
+  font-size: 11.5px;
+}
+
+.explorer-tree :deep(.el-tree-node__content) {
+  height: 28px;
+  border-radius: 4px;
+}
+
+.explorer-tree :deep(.el-tree-node__content:hover) {
+  background: var(--manager-hover);
+}
+
+.explorer-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--manager-active);
+  color: var(--manager-ink);
 }
 
 .tree-node {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 4px 0;
 }
 
 .tree-node--draft,
 .tree-node--editing {
-  padding-right: 6px;
+  padding-right: 4px;
 }
 
 .tree-node__icon {
-  color: var(--el-color-primary);
   flex-shrink: 0;
+  color: var(--manager-muted);
+  font-size: 13px;
 }
 
 .tree-node__label {
   min-width: 0;
   overflow: hidden;
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -238,22 +268,22 @@ const emit = defineEmits<{
   min-width: 0;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid rgb(var(--el-color-primary-rgb) / 0.32);
+  border: 1px solid var(--manager-line);
   border-radius: 4px;
-  background: var(--el-fill-color-blank);
-  color: var(--el-text-color-primary);
+  background: var(--manager-bg);
+  color: var(--manager-ink);
   font: inherit;
+  font-size: 11.5px;
   line-height: 22px;
 }
 
 .tree-node__input::placeholder {
-  color: var(--el-text-color-placeholder);
+  color: var(--manager-placeholder);
 }
 
 .tree-node__input:focus {
   outline: none;
-  border-color: rgb(var(--el-color-primary-rgb) / 0.78);
-  box-shadow: 0 0 0 1px rgb(var(--el-color-primary-rgb) / 0.16);
+  border-color: var(--el-color-primary);
 }
 
 .tree-node__input:disabled {
@@ -261,27 +291,10 @@ const emit = defineEmits<{
   cursor: progress;
 }
 
-:global(.dark) .sidebar-action-button:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-:global(.dark) .tree-node__input {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgb(var(--el-color-primary-rgb) / 0.34);
-  color: #fff;
-}
-
-:global(.dark) .tree-node__input:focus {
-  border-color: rgb(var(--el-color-primary-rgb) / 0.88);
-  box-shadow: 0 0 0 1px rgb(var(--el-color-primary-rgb) / 0.22);
-}
-
 @media (max-width: 960px) {
   .explorer-sidebar {
-    padding-right: 0;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--el-border-color-lighter);
+    padding: 12px 12px 10px;
+    border-bottom: 1px solid var(--manager-line);
   }
 }
 </style>

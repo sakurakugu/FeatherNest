@@ -3,18 +3,11 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
-  ElCard,
-  ElCol,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElEmpty,
   ElIcon,
   ElInputNumber,
   ElProgress,
-  ElRow,
   ElSkeleton,
   ElSwitch,
-  ElTag,
   ElMessage,
 } from 'element-plus'
 import {
@@ -27,7 +20,8 @@ import {
   Timer,
   WarningFilled,
 } from '@element-plus/icons-vue'
-import { PageSectionShell, RefreshButton, 补足刷新时长 } from '@feathernest/ui'
+import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
+import '@feathernest/ui/styles/manager.css'
 import { 获取系统状态 } from '../../api'
 import type { SystemRequestAggregate, SystemRequestEvent, SystemStatus } from '../../types'
 import type { HealthComponentStatus } from '../../../../modules/系统/types'
@@ -291,12 +285,6 @@ function formatDateTime(value: string | Date | null): string {
   }).format(date)
 }
 
-function dependencyStatusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (status === 'healthy') return 'success'
-  if (status === 'unhealthy') return 'danger'
-  return 'info'
-}
-
 function dependencyStatusLabel(status: string): string {
   if (status === 'healthy') return '正常'
   if (status === 'unhealthy') return '异常'
@@ -389,36 +377,42 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page-container">
-    <PageSectionShell title="系统状态" :icon="Monitor" title-tag="h2">
-      <template #title-extra>
-        <ElTag :type="overallStatus.tagType" effect="dark">{{ overallStatus.label }}</ElTag>
-      </template>
+  <div class="manager-page system-page">
+    <header class="manager-head">
+      <div class="system-head-main">
+        <h1>系统状态</h1>
+      </div>
+      <div class="manager-head-actions system-actions">
+        <label class="system-toggle">
+          <span>自动刷新</span>
+          <ElSwitch v-model="autoRefresh" />
+        </label>
+        <label class="system-toggle">
+          <span>间隔</span>
+          <ElInputNumber
+            v-model="samplingSeconds"
+            :min="MIN_SAMPLING_SECONDS"
+            :max="MAX_SAMPLING_SECONDS"
+            :step="1"
+            size="small"
+            :controls="false"
+            class="system-interval"
+          />
+          <span>秒</span>
+        </label>
+        <RefreshButton :loading="refreshing" label="刷新" @click="refreshNow" />
+      </div>
+    </header>
 
-      <template #header-extra>
-        <div class="page-actions">
-          <label class="page-action-item">
-            <span>自动刷新</span>
-            <ElSwitch v-model="autoRefresh" />
-          </label>
-          <label class="page-action-item">
-            <span>间隔</span>
-            <ElInputNumber
-              v-model="samplingSeconds"
-              :min="MIN_SAMPLING_SECONDS"
-              :max="MAX_SAMPLING_SECONDS"
-              :step="1"
-              size="small"
-              :controls="true"
-              style="width: 84px"
-            />
-            <span>秒</span>
-          </label>
-          <RefreshButton type="primary" :loading="refreshing" label="立即刷新" @click="refreshNow" />
-        </div>
-      </template>
+    <div class="system-subtitle">
+      <span class="system-subtitle-text">系统资源、依赖服务与运行摘要</span>
+      <span class="system-subtitle-time">
+        {{ lastRefreshAt ? '更新于 ' + formatDateTime(lastRefreshAt) : '正在加载' }}
+      </span>
+    </div>
 
-      <div class="alert-list">
+    <div class="system-body">
+      <div v-if="errorMessage || alertItems.length" class="system-alerts">
         <ElAlert
           v-if="errorMessage"
           title="刷新失败"
@@ -439,177 +433,219 @@ onUnmounted(() => {
       </div>
 
       <ElSkeleton :loading="loading" animated>
-        <ElCard class="summary-card">
-          <div class="summary-layout">
-            <div class="summary-main">
-              <div class="summary-caption">系统总览</div>
-              <div class="summary-status">
-                <ElIcon class="summary-status-icon">
+        <div class="system-stack">
+          <section class="manager-panel overview-panel">
+            <header>
+              <span>系统总览</span>
+            </header>
+
+            <div class="overview-body">
+              <div class="overview-lead">
+                <ElIcon class="overview-icon" :class="'is-' + overallStatus.tagType">
                   <component :is="overallStatus.icon" />
                 </ElIcon>
-                <div>
-                  <div class="summary-status-title">{{ overallStatus.label }}</div>
-                  <p class="summary-status-description">{{ overallStatus.description }}</p>
+                <div class="overview-copy">
+                  <strong>{{ overallStatus.label }}</strong>
+                  <p>{{ overallStatus.description }}</p>
                 </div>
               </div>
-              <div class="summary-tags">
-                <ElTag v-if="alertItems.length" type="warning" plain>{{ alertItems.length }} 条待处理提醒</ElTag>
-                <ElTag v-else type="success" plain>当前没有待处理告警</ElTag>
-                <ElTag v-if="sys.runtime.error_count" type="danger" plain>最近错误 {{ sys.runtime.error_count }}</ElTag>
-                <ElTag v-if="sys.runtime.slow_request_count" type="warning" plain>慢请求 {{ sys.runtime.slow_request_count }}</ElTag>
-              </div>
+
+              <dl class="overview-facts">
+                <div>
+                  <dt>最近刷新</dt>
+                  <dd>{{ formatDateTime(lastRefreshAt) }}</dd>
+                </div>
+                <div>
+                  <dt>健康检查</dt>
+                  <dd>{{ formatDateTime(sys.health.checked_at || null) }}</dd>
+                </div>
+                <div>
+                  <dt>请求耗时</dt>
+                  <dd>{{ requestDurationMs === null ? '未记录' : requestDurationMs + ' ms' }}</dd>
+                </div>
+                <div>
+                  <dt>自动刷新</dt>
+                  <dd>
+                    <template v-if="autoRefresh">
+                      {{
+                        pageHidden
+                          ? '已暂停 · ' + samplingSeconds + ' 秒'
+                          : '开启 · ' + samplingSeconds + ' 秒'
+                      }}
+                    </template>
+                    <template v-else>已关闭</template>
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            <ElDescriptions :column="2" border class="summary-details">
-              <ElDescriptionsItem label="最近刷新">
-                {{ formatDateTime(lastRefreshAt) }}
-              </ElDescriptionsItem>
-              <ElDescriptionsItem label="健康检查时间">
-                {{ formatDateTime(sys.health.checked_at || null) }}
-              </ElDescriptionsItem>
-              <ElDescriptionsItem label="请求耗时">
-                {{ requestDurationMs === null ? '未记录' : `${requestDurationMs} ms` }}
-              </ElDescriptionsItem>
-              <ElDescriptionsItem label="自动刷新">
-                {{ autoRefresh ? (pageHidden ? `已暂停 / 页面隐藏 / ${samplingSeconds} 秒` : `开启 / ${samplingSeconds} 秒`) : '已关闭' }}
-              </ElDescriptionsItem>
-            </ElDescriptions>
-          </div>
-        </ElCard>
+            <div class="overview-tags">
+              <span class="soft-chip" :class="alertItems.length ? 'is-warning' : 'is-success'">
+                {{ alertItems.length ? alertItems.length + ' 条待处理提醒' : '当前没有待处理告警' }}
+              </span>
+              <span v-if="sys.runtime.error_count" class="soft-chip is-danger">
+                最近错误 {{ sys.runtime.error_count }}
+              </span>
+              <span v-if="sys.runtime.slow_request_count" class="soft-chip is-warning">
+                慢请求 {{ sys.runtime.slow_request_count }}
+              </span>
+            </div>
+          </section>
 
-        <ElRow :gutter="16" class="metric-row">
-          <ElCol :xs="24" :sm="12" :xl="6">
-            <ElCard class="metric-card">
-              <template #header>
-                <span class="card-header">
-                  <ElIcon><Cpu /></ElIcon>
-                  <span>CPU</span>
-                </span>
-              </template>
-              <div class="system-metric">
+          <div class="metric-grid">
+            <section class="manager-panel metric-panel">
+              <div class="metric-head">
+                <span><ElIcon><Cpu /></ElIcon>CPU</span>
+                <span class="manager-muted">阈值 {{ CPU_ALERT_THRESHOLD }}%</span>
+              </div>
+              <div class="metric-main">
                 <ElProgress
                   type="circle"
                   :percentage="Number(sys.cpu_percent.toFixed(1))"
                   :color="statusColor(sys.cpu_percent)"
+                  :width="86"
+                  :stroke-width="6"
                 />
-                <p class="system-metric-text">{{ formatPercent(sys.cpu_percent) }}</p>
-                <p class="metric-hint">告警阈值：{{ CPU_ALERT_THRESHOLD }}%</p>
+                <strong>{{ formatPercent(sys.cpu_percent) }}</strong>
               </div>
-            </ElCard>
-          </ElCol>
-          <ElCol :xs="24" :sm="12" :xl="6">
-            <ElCard class="metric-card">
-              <template #header>
-                <span class="card-header">
-                  <ElIcon><Collection /></ElIcon>
-                  <span>内存</span>
-                </span>
-              </template>
-              <div class="system-metric">
+            </section>
+
+            <section class="manager-panel metric-panel">
+              <div class="metric-head">
+                <span><ElIcon><Collection /></ElIcon>内存</span>
+                <span class="manager-muted">阈值 {{ MEMORY_ALERT_THRESHOLD }}%</span>
+              </div>
+              <div class="metric-main">
                 <ElProgress
                   type="circle"
                   :percentage="Number(sys.memory_percent.toFixed(1))"
                   :color="statusColor(sys.memory_percent)"
+                  :width="86"
+                  :stroke-width="6"
                 />
-                <p class="system-metric-text">{{ formatNumber(sys.memory_used_gb) }} / {{ formatNumber(sys.memory_total_gb) }} GB</p>
-                <p class="metric-hint">告警阈值：{{ MEMORY_ALERT_THRESHOLD }}%</p>
+                <strong>
+                  {{ formatNumber(sys.memory_used_gb) }} / {{ formatNumber(sys.memory_total_gb) }} GB
+                </strong>
               </div>
-            </ElCard>
-          </ElCol>
-          <ElCol :xs="24" :sm="12" :xl="6">
-            <ElCard class="metric-card">
-              <template #header>
-                <span class="card-header">
-                  <ElIcon><FirstAidKit /></ElIcon>
-                  <span>磁盘</span>
-                </span>
-              </template>
-              <div class="system-metric">
+            </section>
+
+            <section class="manager-panel metric-panel">
+              <div class="metric-head">
+                <span><ElIcon><FirstAidKit /></ElIcon>磁盘</span>
+                <span class="manager-muted">阈值 {{ DISK_ALERT_THRESHOLD }}%</span>
+              </div>
+              <div class="metric-main">
                 <ElProgress
                   type="circle"
                   :percentage="Number(sys.disk_percent.toFixed(1))"
                   :color="statusColor(sys.disk_percent)"
+                  :width="86"
+                  :stroke-width="6"
                 />
-                <p class="system-metric-text">{{ formatNumber(sys.disk_used_gb) }} / {{ formatNumber(sys.disk_total_gb) }} GB</p>
-                <p class="metric-hint">告警阈值：{{ DISK_ALERT_THRESHOLD }}%</p>
+                <strong>
+                  {{ formatNumber(sys.disk_used_gb) }} / {{ formatNumber(sys.disk_total_gb) }} GB
+                </strong>
               </div>
-            </ElCard>
-          </ElCol>
-          <ElCol :xs="24" :sm="12" :xl="6">
-            <ElCard class="metric-card">
-              <template #header>
-                <span class="card-header">
-                  <ElIcon><Timer /></ElIcon>
-                  <span>运行时间</span>
+            </section>
+
+            <section class="manager-panel metric-panel">
+              <div class="metric-head">
+                <span><ElIcon><Timer /></ElIcon>运行时间</span>
+                <span class="manager-muted">Uptime</span>
+              </div>
+              <div class="uptime-main">
+                <strong>{{ formatUptime(sys.uptime_seconds) }}</strong>
+                <span class="manager-muted">系统启动后已连续运行</span>
+              </div>
+            </section>
+          </div>
+
+          <section class="manager-panel deps-panel">
+            <header>
+              <span>依赖服务</span>
+              <div class="panel-actions">
+                <span class="manager-muted">以最近一次健康检查为准</span>
+              </div>
+            </header>
+            <div class="dep-list">
+              <div v-for="dependency in dependencies" :key="dependency.key" class="dep-row">
+                <div class="dep-name">
+                  <i
+                    class="dot"
+                    :class="
+                      dependency.component.status === 'healthy'
+                        ? 'is-success'
+                        : dependency.component.status === 'unhealthy'
+                          ? 'is-danger'
+                          : 'is-muted'
+                    "
+                  />
+                  <strong>{{ dependency.label }}</strong>
+                </div>
+                <span class="dep-desc">{{ dependencyDescription(dependency.component) }}</span>
+                <span class="manager-muted dep-time">
+                  检查于 {{ formatDateTime(sys.health.checked_at || null) }}
                 </span>
-              </template>
-              <div class="uptime-metric">
-                <div class="uptime-value">{{ formatUptime(sys.uptime_seconds) }}</div>
-                <p class="metric-hint">系统启动后已连续运行</p>
+                <span
+                  class="state-chip"
+                  :class="
+                    dependency.component.status === 'healthy'
+                      ? 'is-success'
+                      : dependency.component.status === 'unhealthy'
+                        ? 'is-danger'
+                        : 'is-muted'
+                  "
+                >
+                  <i />{{ dependencyStatusLabel(dependency.component.status) }}
+                </span>
               </div>
-            </ElCard>
-          </ElCol>
-        </ElRow>
+            </div>
+          </section>
 
-        <div class="section-header">
-          <span>依赖服务状态</span>
-          <span class="section-header-subtitle">以最近一次健康检查结果为准</span>
-        </div>
-        <ElRow :gutter="16" class="service-row">
-          <ElCol v-for="dependency in dependencies" :key="dependency.key" :xs="24" :md="8">
-            <ElCard class="service-card">
-              <div class="service-card-header">
-                <div>
-                  <div class="service-card-title">{{ dependency.label }}</div>
-                  <div class="service-card-description">{{ dependencyDescription(dependency.component) }}</div>
+          <div class="runtime-grid">
+            <section class="manager-panel runtime-panel">
+              <header>
+                <span>最近错误</span>
+                <div class="panel-actions">
+                  <span class="soft-chip" :class="sys.runtime.error_count ? 'is-danger' : ''">
+                    {{ sys.runtime.error_count }} 条
+                  </span>
                 </div>
-                <ElTag :type="dependencyStatusType(dependency.component.status)" effect="dark">
-                  {{ dependencyStatusLabel(dependency.component.status) }}
-                </ElTag>
-              </div>
-              <div class="service-card-meta">检查时间：{{ formatDateTime(sys.health.checked_at || null) }}</div>
-            </ElCard>
-          </ElCol>
-        </ElRow>
+              </header>
+              <p class="panel-note">
+                展示最近出现的 5xx 错误，便于快速定位异常接口 · {{ runtimeWindowLabel }}
+              </p>
 
-        <div class="section-header">
-          <span>运行摘要</span>
-          <span class="section-header-subtitle">{{ runtimeWindowLabel }}</span>
-        </div>
-        <ElRow :gutter="16" class="runtime-row">
-          <ElCol :xs="24" :xl="12">
-            <ElCard class="runtime-card">
-              <div class="runtime-card-header">
-                <div>
-                  <div class="service-card-title">最近错误</div>
-                  <div class="service-card-description">展示最近出现的 5xx 错误，便于快速定位异常接口。</div>
-                </div>
-                <ElTag type="danger" effect="dark">{{ sys.runtime.error_count }} 条</ElTag>
-              </div>
               <template v-if="hasErrorRuntimeContent">
-                <div class="aggregate-panel">
-                  <div class="aggregate-title">错误接口 Top{{ sys.runtime.top_error_routes.length || 0 }}</div>
-                  <div v-if="hasErrorRouteAggregates" class="aggregate-list">
+                <div class="runtime-block">
+                  <div class="runtime-block-title">
+                    错误接口 Top{{ sys.runtime.top_error_routes.length || 0 }}
+                  </div>
+                  <div v-if="hasErrorRouteAggregates" class="runtime-list">
                     <div
                       v-for="item in sys.runtime.top_error_routes"
-                      :key="`error-top-${item.method}-${item.path}`"
-                      class="aggregate-item is-error"
+                      :key="'error-top-' + item.method + item.path"
+                      class="runtime-item is-error"
                     >
-                      <div class="aggregate-main">
-                        <div class="event-title">
-                          <ElTag size="small" effect="plain">{{ item.method }}</ElTag>
-                          <span class="event-path">{{ item.path }}</span>
+                      <div class="runtime-item-top">
+                        <div class="runtime-path">
+                          <span class="method">{{ item.method }}</span>
+                          <code>{{ item.path }}</code>
                         </div>
-                        <ElTag type="danger" size="small">{{ item.count }} 次</ElTag>
+                        <span class="runtime-count">{{ item.count }} 次</span>
                       </div>
-                      <div class="event-meta">
+                      <div class="runtime-meta">
                         <span>{{ formatAggregateSubtitle(item) }}</span>
                         <span>最近状态 {{ item.last_status_code }}</span>
                         <span>{{ formatDateTime(item.last_happened_at) }}</span>
                       </div>
-                      <div v-if="item.detail" class="detail-block">
-                        <div class="event-detail">
-                          {{ isDetailExpanded(buildAggregateDetailKey('error-top', item)) ? item.detail : getDetailPreview(item.detail) }}
+                      <div v-if="item.detail" class="runtime-detail">
+                        <div>
+                          {{
+                            isDetailExpanded(buildAggregateDetailKey('error-top', item))
+                              ? item.detail
+                              : getDetailPreview(item.detail)
+                          }}
                         </div>
                         <ElButton
                           v-if="shouldCollapseDetail(item.detail)"
@@ -619,35 +655,44 @@ onUnmounted(() => {
                           class="detail-toggle"
                           @click="toggleDetail(buildAggregateDetailKey('error-top', item))"
                         >
-                          {{ isDetailExpanded(buildAggregateDetailKey('error-top', item)) ? '收起详情' : '展开详情' }}
+                          {{
+                            isDetailExpanded(buildAggregateDetailKey('error-top', item))
+                              ? '收起详情'
+                              : '展开详情'
+                          }}
                         </ElButton>
                       </div>
                     </div>
                   </div>
-                  <ElEmpty v-else description="最近没有异常接口聚合" :image-size="56" />
+                  <div v-else class="runtime-empty">最近没有异常接口聚合</div>
                 </div>
-                <div v-if="hasRecentErrors">
-                  <div class="aggregate-title">最近明细</div>
-                  <div class="event-list">
+
+                <div v-if="hasRecentErrors" class="runtime-block">
+                  <div class="runtime-block-title">最近明细</div>
+                  <div class="runtime-list">
                     <div
                       v-for="item in sys.runtime.recent_errors"
-                      :key="`${item.happened_at}-${item.path}-${item.status_code}`"
-                      class="event-item is-error"
+                      :key="item.happened_at + item.path + item.status_code"
+                      class="runtime-item is-error"
                     >
-                      <div class="event-top">
-                        <div class="event-title">
-                          <ElTag size="small" effect="plain">{{ item.method }}</ElTag>
-                          <span class="event-path">{{ item.path }}</span>
+                      <div class="runtime-item-top">
+                        <div class="runtime-path">
+                          <span class="method">{{ item.method }}</span>
+                          <code>{{ item.path }}</code>
                         </div>
-                        <ElTag type="danger" size="small">{{ item.status_code }}</ElTag>
+                        <span class="runtime-code is-danger">{{ item.status_code }}</span>
                       </div>
-                      <div class="event-meta">
+                      <div class="runtime-meta">
                         <span>{{ formatDuration(item.duration_ms) }}</span>
                         <span>{{ formatDateTime(item.happened_at) }}</span>
                       </div>
-                      <div v-if="item.detail" class="detail-block">
-                        <div class="event-detail">
-                          {{ isDetailExpanded(buildEventDetailKey('error-detail', item)) ? item.detail : getDetailPreview(item.detail) }}
+                      <div v-if="item.detail" class="runtime-detail">
+                        <div>
+                          {{
+                            isDetailExpanded(buildEventDetailKey('error-detail', item))
+                              ? item.detail
+                              : getDetailPreview(item.detail)
+                          }}
                         </div>
                         <ElButton
                           v-if="shouldCollapseDetail(item.detail)"
@@ -657,56 +702,64 @@ onUnmounted(() => {
                           class="detail-toggle"
                           @click="toggleDetail(buildEventDetailKey('error-detail', item))"
                         >
-                          {{ isDetailExpanded(buildEventDetailKey('error-detail', item)) ? '收起详情' : '展开详情' }}
+                          {{
+                            isDetailExpanded(buildEventDetailKey('error-detail', item))
+                              ? '收起详情'
+                              : '展开详情'
+                          }}
                         </ElButton>
                       </div>
                     </div>
                   </div>
                 </div>
-                <ElEmpty v-else description="最近没有 5xx 错误" :image-size="72" />
               </template>
-              <ElEmpty v-else class="runtime-empty-state" :image-size="84">
-                <template #description>
-                  <p class="runtime-empty-text">最近没有异常请求</p>
-                </template>
-              </ElEmpty>
-            </ElCard>
-          </ElCol>
-          <ElCol :xs="24" :xl="12">
-            <ElCard class="runtime-card">
-              <div class="runtime-card-header">
-                <div>
-                  <div class="service-card-title">慢请求摘要</div>
-                  <div class="service-card-description">
-                    阈值 {{ formatDuration(sys.runtime.slow_request_threshold_ms) }}，用于观察接口抖动或性能退化。
-                  </div>
+              <div v-else class="runtime-empty">最近没有异常请求</div>
+            </section>
+
+            <section class="manager-panel runtime-panel">
+              <header>
+                <span>慢请求摘要</span>
+                <div class="panel-actions">
+                  <span class="soft-chip" :class="sys.runtime.slow_request_count ? 'is-warning' : ''">
+                    {{ sys.runtime.slow_request_count }} 条
+                  </span>
                 </div>
-                <ElTag type="warning" effect="dark">{{ sys.runtime.slow_request_count }} 条</ElTag>
-              </div>
+              </header>
+              <p class="panel-note">
+                阈值 {{ formatDuration(sys.runtime.slow_request_threshold_ms) }}，用于观察接口抖动或性能退化
+                · {{ runtimeWindowLabel }}
+              </p>
+
               <template v-if="hasSlowRuntimeContent">
-                <div class="aggregate-panel">
-                  <div class="aggregate-title">慢请求接口 Top{{ sys.runtime.top_slow_routes.length || 0 }}</div>
-                  <div v-if="hasSlowRouteAggregates" class="aggregate-list">
+                <div class="runtime-block">
+                  <div class="runtime-block-title">
+                    慢请求接口 Top{{ sys.runtime.top_slow_routes.length || 0 }}
+                  </div>
+                  <div v-if="hasSlowRouteAggregates" class="runtime-list">
                     <div
                       v-for="item in sys.runtime.top_slow_routes"
-                      :key="`slow-top-${item.method}-${item.path}`"
-                      class="aggregate-item is-warning"
+                      :key="'slow-top-' + item.method + item.path"
+                      class="runtime-item is-warning"
                     >
-                      <div class="aggregate-main">
-                        <div class="event-title">
-                          <ElTag size="small" effect="plain">{{ item.method }}</ElTag>
-                          <span class="event-path">{{ item.path }}</span>
+                      <div class="runtime-item-top">
+                        <div class="runtime-path">
+                          <span class="method">{{ item.method }}</span>
+                          <code>{{ item.path }}</code>
                         </div>
-                        <ElTag type="warning" size="small">{{ item.count }} 次</ElTag>
+                        <span class="runtime-count">{{ item.count }} 次</span>
                       </div>
-                      <div class="event-meta">
+                      <div class="runtime-meta">
                         <span>{{ formatAggregateSubtitle(item) }}</span>
                         <span>最近状态 {{ item.last_status_code }}</span>
                         <span>{{ formatDateTime(item.last_happened_at) }}</span>
                       </div>
-                      <div v-if="item.detail" class="detail-block">
-                        <div class="event-detail">
-                          {{ isDetailExpanded(buildAggregateDetailKey('slow-top', item)) ? item.detail : getDetailPreview(item.detail) }}
+                      <div v-if="item.detail" class="runtime-detail">
+                        <div>
+                          {{
+                            isDetailExpanded(buildAggregateDetailKey('slow-top', item))
+                              ? item.detail
+                              : getDetailPreview(item.detail)
+                          }}
                         </div>
                         <ElButton
                           v-if="shouldCollapseDetail(item.detail)"
@@ -716,35 +769,49 @@ onUnmounted(() => {
                           class="detail-toggle"
                           @click="toggleDetail(buildAggregateDetailKey('slow-top', item))"
                         >
-                          {{ isDetailExpanded(buildAggregateDetailKey('slow-top', item)) ? '收起详情' : '展开详情' }}
+                          {{
+                            isDetailExpanded(buildAggregateDetailKey('slow-top', item))
+                              ? '收起详情'
+                              : '展开详情'
+                          }}
                         </ElButton>
                       </div>
                     </div>
                   </div>
-                  <ElEmpty v-else description="最近没有慢请求聚合" :image-size="56" />
+                  <div v-else class="runtime-empty">最近没有慢请求聚合</div>
                 </div>
-                <div v-if="hasRecentSlowRequests">
-                  <div class="aggregate-title">最近明细</div>
-                  <div class="event-list">
+
+                <div v-if="hasRecentSlowRequests" class="runtime-block">
+                  <div class="runtime-block-title">最近明细</div>
+                  <div class="runtime-list">
                     <div
                       v-for="item in sys.runtime.recent_slow_requests"
-                      :key="`${item.happened_at}-${item.path}-${item.duration_ms}`"
-                      class="event-item is-warning"
+                      :key="item.happened_at + item.path + item.duration_ms"
+                      class="runtime-item is-warning"
                     >
-                      <div class="event-top">
-                        <div class="event-title">
-                          <ElTag size="small" effect="plain">{{ item.method }}</ElTag>
-                          <span class="event-path">{{ item.path }}</span>
+                      <div class="runtime-item-top">
+                        <div class="runtime-path">
+                          <span class="method">{{ item.method }}</span>
+                          <code>{{ item.path }}</code>
                         </div>
-                        <ElTag :type="item.status_code >= 500 ? 'danger' : 'warning'" size="small">{{ item.status_code }}</ElTag>
+                        <span
+                          class="runtime-code"
+                          :class="item.status_code >= 500 ? 'is-danger' : 'is-warning'"
+                        >
+                          {{ item.status_code }}
+                        </span>
                       </div>
-                      <div class="event-meta">
+                      <div class="runtime-meta">
                         <span>{{ formatDuration(item.duration_ms) }}</span>
                         <span>{{ formatDateTime(item.happened_at) }}</span>
                       </div>
-                      <div v-if="item.detail" class="detail-block">
-                        <div class="event-detail">
-                          {{ isDetailExpanded(buildEventDetailKey('slow-detail', item)) ? item.detail : getDetailPreview(item.detail) }}
+                      <div v-if="item.detail" class="runtime-detail">
+                        <div>
+                          {{
+                            isDetailExpanded(buildEventDetailKey('slow-detail', item))
+                              ? item.detail
+                              : getDetailPreview(item.detail)
+                          }}
                         </div>
                         <ElButton
                           v-if="shouldCollapseDetail(item.detail)"
@@ -754,395 +821,646 @@ onUnmounted(() => {
                           class="detail-toggle"
                           @click="toggleDetail(buildEventDetailKey('slow-detail', item))"
                         >
-                          {{ isDetailExpanded(buildEventDetailKey('slow-detail', item)) ? '收起详情' : '展开详情' }}
+                          {{
+                            isDetailExpanded(buildEventDetailKey('slow-detail', item))
+                              ? '收起详情'
+                              : '展开详情'
+                          }}
                         </ElButton>
                       </div>
                     </div>
                   </div>
                 </div>
-                <ElEmpty v-else description="最近没有慢请求" :image-size="72" />
               </template>
-              <ElEmpty v-else class="runtime-empty-state" :image-size="84">
-                <template #description>
-                  <p class="runtime-empty-text">最近没有慢请求</p>
-                </template>
-              </ElEmpty>
-            </ElCard>
-          </ElCol>
-        </ElRow>
+              <div v-else class="runtime-empty">最近没有慢请求</div>
+            </section>
+          </div>
+        </div>
       </ElSkeleton>
-    </PageSectionShell>
+    </div>
   </div>
 </template>
-
 <style scoped>
 @import '@feathernest/ui/styles/media.css';
 
-.page-container {
-  height: 100%;
-  overflow-y: auto;
-  padding: 24px;
-  box-sizing: border-box;
-  background:
-    radial-gradient(circle at top right, rgb(var(--el-color-primary-rgb) / 0.08), transparent 24%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 250, 252, 0.98));
-}
-
-.page-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.page-action-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--el-text-color-regular);
-  font-size: 14px;
-}
-
-.alert-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.summary-card {
-  margin-bottom: 16px;
-}
-
-.summary-layout {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.2fr) minmax(320px, 1fr);
-  gap: 20px;
-  align-items: center;
-}
-
-.summary-main {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.summary-caption {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.summary-status {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.summary-status-icon {
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  color: #fff;
-  background: var(--theme-accent-gradient);
-  box-shadow: 0 12px 28px rgb(var(--el-color-primary-rgb) / 0.22);
-}
-
-.summary-status-title {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.summary-status-description {
-  margin: 6px 0 0;
-  color: var(--el-text-color-secondary);
-  line-height: 1.6;
-}
-
-.summary-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.summary-details {
-  align-self: stretch;
-}
-
-.metric-row,
-.service-row,
-.runtime-row {
-  row-gap: 16px;
-}
-
-.metric-card {
-  height: 100%;
-}
-
-.card-header {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.system-metric,
-.uptime-metric {
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.system-metric-text {
-  margin: 12px 0 6px;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.metric-hint {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-}
-
-.uptime-value {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.3;
-  margin-bottom: 10px;
-}
-
-.section-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 8px 0 16px;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.section-header-subtitle {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.service-card {
-  height: 100%;
-}
-
-.runtime-card {
-  height: 100%;
-}
-
-.service-card-header {
-  display: flex;
+.system-page .manager-head {
+  flex-wrap: nowrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
 }
 
-.runtime-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.service-card-title {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.service-card-description {
-  margin-top: 8px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.6;
-}
-
-.service-card-meta {
-  margin-top: 20px;
-  padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-light);
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-}
-
-.aggregate-panel {
-  margin-bottom: 18px;
-}
-
-.runtime-empty-state {
-  padding: 12px 0;
-}
-
-.runtime-empty-text {
-  margin: 0;
-}
-
-.aggregate-title {
-  margin-bottom: 12px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.aggregate-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.aggregate-item {
-  border-radius: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--el-border-color-light);
-}
-
-.aggregate-item.is-error {
-  background-color: rgba(254, 242, 242, 0.72);
-  border-color: rgba(239, 68, 68, 0.16);
-}
-
-.aggregate-item.is-warning {
-  background-color: rgba(255, 251, 235, 0.72);
-  border-color: rgba(245, 158, 11, 0.16);
-}
-
-.aggregate-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.event-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.event-item {
-  border-radius: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--el-border-color-light);
-  background-color: rgba(248, 250, 252, 0.92);
-}
-
-.event-item.is-error {
-  background-color: rgba(254, 242, 242, 0.92);
-  border-color: rgba(239, 68, 68, 0.18);
-}
-
-.event-item.is-warning {
-  background-color: rgba(255, 251, 235, 0.92);
-  border-color: rgba(245, 158, 11, 0.18);
-}
-
-.event-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.event-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.system-head-main {
   min-width: 0;
 }
 
-.event-path {
-  font-family: Consolas, 'Courier New', monospace;
-  font-size: 13px;
+.system-subtitle {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  color: var(--manager-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.system-subtitle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.system-subtitle-time {
+  flex: none;
+  color: var(--manager-placeholder);
+}
+
+.system-page .system-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+
+.system-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.system-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--manager-muted);
+  font-size: 12px;
+}
+
+.system-interval {
+  width: 54px;
+}
+
+.system-interval :deep(.el-input__wrapper) {
+  padding: 0 6px;
+}
+
+.system-interval :deep(.el-input__inner) {
+  width: 100%;
+  padding: 0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.system-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.system-alerts :deep(.el-alert) {
+  padding: 8px 12px;
+}
+
+.system-alerts :deep(.el-alert__title) {
+  font-size: 12.5px;
+}
+
+.system-alerts :deep(.el-alert__description) {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.system-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 16px;
+}
+
+.manager-panel {
+  min-width: 0;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+}
+
+.manager-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--manager-line);
+}
+
+.manager-panel > header > span {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--manager-line);
+  border-radius: 999px;
+  color: var(--manager-ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.state-chip i {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--manager-muted);
+}
+
+.state-chip.is-success {
+  color: var(--manager-success);
+}
+
+.state-chip.is-success i {
+  background: var(--manager-success);
+}
+
+.state-chip.is-warning {
+  color: var(--manager-warning);
+}
+
+.state-chip.is-warning i {
+  background: var(--manager-warning);
+}
+
+.state-chip.is-danger {
+  color: var(--manager-danger);
+}
+
+.state-chip.is-danger i {
+  background: var(--manager-danger);
+}
+
+.state-chip.is-info,
+.state-chip.is-muted {
+  color: var(--manager-muted);
+}
+
+.soft-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--manager-line);
+  border-radius: 4px;
+  background: var(--manager-hover);
+  color: var(--manager-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.soft-chip.is-success {
+  color: var(--manager-success);
+}
+
+.soft-chip.is-warning {
+  color: var(--manager-warning);
+}
+
+.soft-chip.is-danger {
+  color: var(--manager-danger);
+}
+
+.overview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+  gap: 24px;
+  align-items: center;
+  padding: 14px 0 12px;
+}
+
+.overview-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.overview-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--manager-line);
+  border-radius: 10px;
+  color: var(--el-color-primary);
+  font-size: 20px;
+}
+
+.overview-icon.is-success {
+  color: var(--manager-success);
+}
+
+.overview-icon.is-warning {
+  color: var(--manager-warning);
+}
+
+.overview-icon.is-danger {
+  color: var(--manager-danger);
+}
+
+.overview-icon.is-info {
+  color: var(--manager-muted);
+}
+
+.overview-copy strong {
+  display: block;
+  color: var(--manager-ink);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.overview-copy p {
+  margin: 5px 0 0;
+  color: var(--manager-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.overview-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  margin: 0;
+}
+
+.overview-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--manager-line-soft);
+}
+
+.overview-facts dt {
+  flex: none;
+  color: var(--manager-placeholder);
+  font-size: 11.5px;
+}
+
+.overview-facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--manager-ink-2);
+  font-size: 11.5px;
+  text-align: right;
   word-break: break-all;
 }
 
-.event-meta {
-  margin-top: 10px;
+.overview-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  gap: 6px;
+  padding-top: 2px;
 }
 
-.detail-block {
-  margin-top: 10px;
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.metric-panel {
+  padding: 12px 14px 14px;
+}
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.metric-head > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.metric-head .el-icon {
+  color: var(--manager-muted);
+  font-size: 14px;
+}
+
+.metric-main {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
 }
 
-.event-detail {
-  color: var(--el-text-color-regular);
-  font-size: 13px;
+.metric-main strong {
+  color: var(--manager-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.uptime-main {
+  padding: 26px 0 20px;
+  text-align: center;
+}
+
+.uptime-main strong {
+  display: block;
+  color: var(--manager-ink);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.uptime-main span {
+  display: block;
+  margin-top: 6px;
+}
+.dep-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dep-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--manager-line-soft);
+  font-size: 12px;
+}
+
+.dep-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.dep-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dep-name strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--manager-muted);
+}
+
+.dot.is-success {
+  background: var(--manager-success);
+}
+
+.dot.is-danger {
+  background: var(--manager-danger);
+}
+
+.dot.is-muted {
+  background: var(--manager-muted);
+}
+
+.dep-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--manager-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dep-time {
+  white-space: nowrap;
+}
+
+.runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.panel-note {
+  margin: 8px 0 12px;
+  color: var(--manager-placeholder);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.runtime-block + .runtime-block {
+  margin-top: 14px;
+}
+
+.runtime-block-title {
+  margin-bottom: 8px;
+  color: var(--manager-placeholder);
+  font-size: 11px;
+}
+
+.runtime-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.runtime-item {
+  padding: 9px 11px;
+  border: 1px solid var(--manager-line);
+  border-left: 2px solid var(--manager-line);
+  border-radius: 5px;
+}
+
+.runtime-item.is-error {
+  border-left-color: var(--manager-danger);
+}
+
+.runtime-item.is-warning {
+  border-left-color: var(--manager-warning);
+}
+
+.runtime-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.runtime-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.method {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--manager-hover);
+  color: var(--manager-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.runtime-path code {
+  overflow: hidden;
+  color: var(--manager-ink-2);
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-count {
+  flex: none;
+  color: var(--manager-muted);
+  font-size: 11px;
+}
+
+.runtime-code {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.runtime-code.is-danger {
+  color: var(--manager-danger);
+}
+
+.runtime-code.is-warning {
+  color: var(--manager-warning);
+}
+
+.runtime-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--manager-placeholder);
+  font-size: 10.5px;
+}
+
+.runtime-detail {
+  margin-top: 6px;
+  color: var(--manager-ink-2);
+  font-size: 11px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .detail-toggle {
-  padding: 0;
-  min-height: auto;
+  margin-top: 2px;
+  font-size: 11px;
 }
 
-:deep(.el-card) {
-  border-radius: 16px;
-  border-color: rgba(15, 23, 42, 0.08);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+.runtime-empty {
+  padding: 24px 0;
+  color: var(--manager-placeholder);
+  font-size: 11.5px;
+  text-align: center;
 }
 
 @media (max-width: 1100px) {
-  .summary-layout {
-    grid-template-columns: 1fr;
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (--mobile-viewport) {
-  .page-container {
-    padding: 16px;
+@media (max-width: 960px) {
+  .runtime-grid {
+    grid-template-columns: 1fr;
   }
 
-  .page-container :deep(.page-header-shell__header) {
-    align-items: flex-start;
-    flex-direction: column;
+  .overview-body {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  .system-page {
+    padding: 20px 16px 0;
   }
 
-  .page-actions {
+  .dep-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name status'
+      'desc time';
+    row-gap: 6px;
+  }
+
+  .dep-name {
+    grid-area: name;
+  }
+
+  .dep-desc {
+    grid-area: desc;
+    white-space: normal;
+  }
+
+  .dep-time {
+    grid-area: time;
+    text-align: right;
+  }
+
+  .dep-row > .state-chip {
+    grid-area: status;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 430px) {
+  .system-page .manager-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .system-actions {
     width: 100%;
     justify-content: flex-start;
   }
-  .summary-status-title {
-    font-size: 24px;
+}
+
+@media (max-width: 520px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .summary-status {
-    align-items: flex-start;
-  }
-
-  .section-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .system-metric,
-  .uptime-metric {
-    min-height: 200px;
+  .overview-facts {
+    grid-template-columns: 1fr;
   }
 }
 </style>
-

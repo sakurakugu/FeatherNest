@@ -808,7 +808,9 @@
 .manager-dialog.el-dialog {
   padding: 0;
   overflow: hidden;
+  border: 1px solid var(--el-border-color);
   border-radius: 10px;
+  box-shadow: 0 18px 48px rgb(23 23 23 / 18%);
 }
 
 .manager-dialog.el-dialog .el-dialog__header {
@@ -826,6 +828,17 @@
 .manager-dialog.el-dialog .el-dialog__footer {
   padding: 12px 20px;
   border-top: 1px solid var(--el-border-color-lighter);
+}
+
+/* 必填星号放在标签右侧，避免左侧红点打断标签文字 */
+.manager-dialog .el-form-item.is-required:not(.is-no-asterisk) > .el-form-item__label::before {
+  content: none;
+}
+
+.manager-dialog .el-form-item.is-required:not(.is-no-asterisk) > .el-form-item__label::after {
+  content: '*';
+  margin-left: 4px;
+  color: var(--el-color-danger);
 }
 
 :is(.manager-page, .manager-dialog) .manager-dialog-header {
