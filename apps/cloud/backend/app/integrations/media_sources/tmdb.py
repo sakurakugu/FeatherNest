@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import Any
 
 from app.integrations.media_sources.base import 外部作品候选, 外部文娱数据源, 解析日期, 规范化文本
-from app.shared.kernel.config import settings
 
 
 class TMDB数据源(外部文娱数据源):
@@ -19,10 +18,10 @@ class TMDB数据源(外部文娱数据源):
     @property
     def available(self) -> bool:
         """是否配置 TMDB Token。"""
-        return bool(settings.MEDIA_TMDB_TOKEN.strip())
+        return bool(self.config.tmdb_enabled and self.config.tmdb_token.strip())
 
     def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {settings.MEDIA_TMDB_TOKEN.strip()}"}
+        return {"Authorization": f"Bearer {self.config.tmdb_token.strip()}"}
 
     async def search(self, keyword: str, media_type: str | None) -> list[外部作品候选]:
         """搜索 TMDB 影视作品。"""

@@ -7,6 +7,7 @@ import httpx
 from app.integrations.media_sources.anilist import AniList数据源
 from app.integrations.media_sources.bangumi import Bangumi数据源
 from app.integrations.media_sources.base import 外部文娱数据源
+from app.integrations.media_sources.config import 文娱数据源运行时配置
 from app.integrations.media_sources.google_books import GoogleBooks数据源
 from app.integrations.media_sources.igdb import IGDB数据源
 from app.integrations.media_sources.open_library import OpenLibrary数据源
@@ -28,15 +29,22 @@ from app.integrations.media_sources.vndb import VNDB数据源
 ]
 
 
-def 获取外部文娱数据源列表(client: httpx.AsyncClient) -> list[外部文娱数据源]:
+def 获取外部文娱数据源列表(
+    client: httpx.AsyncClient,
+    config: 文娱数据源运行时配置 | None = None,
+) -> list[外部文娱数据源]:
     """获取全部已注册外部文娱数据源。"""
-    return [source_type(client) for source_type in 数据源类型]
+    return [source_type(client, config) for source_type in 数据源类型]
 
 
-def 获取外部文娱数据源(client: httpx.AsyncClient, provider: str) -> 外部文娱数据源 | None:
+def 获取外部文娱数据源(
+    client: httpx.AsyncClient,
+    provider: str,
+    config: 文娱数据源运行时配置 | None = None,
+) -> 外部文娱数据源 | None:
     """按 provider 获取外部文娱数据源。"""
     normalized_provider = provider.strip().lower()
-    for source in 获取外部文娱数据源列表(client):
+    for source in 获取外部文娱数据源列表(client, config):
         if source.provider == normalized_provider:
             return source
     return None

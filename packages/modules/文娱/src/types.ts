@@ -169,3 +169,51 @@ export interface ExternalCoverImportPayload {
   license?: string | null
   set_primary?: boolean
 }
+
+export interface MediaSourceSettings {
+  tmdb_enabled: boolean
+  tmdb_configured: boolean
+  tmdb_token_updated_at: string | null
+  rawg_enabled: boolean
+  rawg_configured: boolean
+  rawg_api_key_updated_at: string | null
+  igdb_enabled: boolean
+  igdb_client_id: string
+  igdb_configured: boolean
+  igdb_access_token_updated_at: string | null
+  proxy_url: string
+  request_timeout_seconds: number
+  image_max_bytes: number
+  cache_ttl_seconds: number
+  updated_at: string | null
+}
+
+export interface MediaSourceSettingsUpdate {
+  tmdb_enabled?: boolean
+  tmdb_token?: string
+  rawg_enabled?: boolean
+  rawg_api_key?: string
+  igdb_enabled?: boolean
+  igdb_client_id?: string
+  igdb_access_token?: string
+  proxy_url?: string
+  request_timeout_seconds?: number
+  image_max_bytes?: number
+  cache_ttl_seconds?: number
+}
+
+export interface MediaSourceTestPayload {
+  tmdb_token?: string
+  rawg_api_key?: string
+  igdb_client_id?: string
+  igdb_access_token?: string
+  proxy_url?: string
+  request_timeout_seconds?: number
+}
+
+export interface MediaSourceTestResult {
+  provider: string
+  ok: boolean
+  message: string
+  latency_ms: number
+}

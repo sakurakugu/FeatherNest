@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, Field
 
+from app.integrations.media_sources.config import 文娱数据源运行时配置
 from app.modules.media.schemas import 文娱主分类
 
 
@@ -45,8 +46,13 @@ class 外部文娱数据源:
     provider: str
     use_proxy: bool = True
 
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        config: 文娱数据源运行时配置 | None = None,
+    ) -> None:
         self.client = client
+        self.config = config or 文娱数据源运行时配置()
 
     @property
     def available(self) -> bool:

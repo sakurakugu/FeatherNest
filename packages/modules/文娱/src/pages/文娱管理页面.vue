@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  Connection,
   Delete,
   Filter,
   Hide,
@@ -809,6 +810,10 @@ function 从记录填充表单(记录: MediaRecord) {
   当前外部封面ID.value = 记录.primary_cover_asset?.source_asset_id ?? ''
 }
 
+function 打开数据源配置() {
+  router.push({ name: 'DashboardMediaSources' })
+}
+
 function 打开新增() {
   重置表单()
   弹窗打开.value = true
@@ -1120,6 +1125,10 @@ onBeforeUnmount(() => {
         <p>{{ 页头统计 }}</p>
       </div>
       <div class="manager-head-actions">
+        <ElButton v-if="!回收站模式" class="manager-create" @click="打开数据源配置">
+          <ElIcon><Connection /></ElIcon>
+          <span>数据源配置</span>
+        </ElButton>
         <ElButton v-if="!回收站模式" type="primary" class="manager-create" @click="打开新增">
           <ElIcon><Plus /></ElIcon>
           <span>新增作品</span>

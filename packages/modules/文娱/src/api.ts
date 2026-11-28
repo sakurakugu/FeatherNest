@@ -11,6 +11,10 @@ import type {
   MediaListResponse,
   MediaPayload,
   MediaRecord,
+  MediaSourceSettings,
+  MediaSourceSettingsUpdate,
+  MediaSourceTestPayload,
+  MediaSourceTestResult,
 } from './types'
 
 function 构建列表参数(query: MediaListQuery = {}) {
@@ -161,5 +165,28 @@ export async function 上传文娱封面(mediaId: string, file: File): Promise<M
       'Content-Type': 'multipart/form-data',
     },
   })
+  return data
+}
+
+export async function 获取文娱数据源设置(): Promise<MediaSourceSettings> {
+  const { data } = await api.get<MediaSourceSettings>('/media/sources')
+  return data
+}
+
+export async function 更新文娱数据源设置(
+  payload: MediaSourceSettingsUpdate,
+): Promise<MediaSourceSettings> {
+  const { data } = await api.patch<MediaSourceSettings>('/media/sources', payload)
+  return data
+}
+
+export async function 测试文娱数据源(
+  provider: string,
+  payload: MediaSourceTestPayload = {},
+): Promise<MediaSourceTestResult> {
+  const { data } = await api.post<MediaSourceTestResult>(
+    `/media/sources/${provider}/test`,
+    payload,
+  )
   return data
 }

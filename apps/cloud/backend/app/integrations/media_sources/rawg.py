@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import Any
 
 from app.integrations.media_sources.base import 外部作品候选, 外部文娱数据源, 解析日期, 规范化文本
-from app.shared.kernel.config import settings
 
 
 class RAWG数据源(外部文娱数据源):
@@ -18,7 +17,7 @@ class RAWG数据源(外部文娱数据源):
     @property
     def available(self) -> bool:
         """是否配置 RAWG API key。"""
-        return bool(settings.MEDIA_RAWG_API_KEY.strip())
+        return bool(self.config.rawg_enabled and self.config.rawg_api_key.strip())
 
     async def search(self, keyword: str, media_type: str | None) -> list[外部作品候选]:
         """搜索游戏。"""
@@ -26,7 +25,7 @@ class RAWG数据源(外部文娱数据源):
             return []
         response = await self.client.get(
             f"{self.base_url}/games",
-            params={"key": settings.MEDIA_RAWG_API_KEY.strip(), "search": keyword, "page_size": 12},
+            params={"key": self.config.rawg_api_key.strip(), "search": keyword, "page_size": 12},
         )
         response.raise_for_status()
         data = response.json()
@@ -37,7 +36,7 @@ class RAWG数据源(外部文娱数据源):
         """读取游戏详情。"""
         response = await self.client.get(
             f"{self.base_url}/games/{external_id}",
-            params={"key": settings.MEDIA_RAWG_API_KEY.strip()},
+            params={"key": self.config.rawg_api_key.strip()},
         )
         response.raise_for_status()
         data = response.json()

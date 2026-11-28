@@ -27,6 +27,18 @@ from app.modules.media.schemas import (
     文娱筛选项,
     文娱资源信息,
 )
+from app.modules.media.source_schemas import (
+    文娱数据源设置信息,
+    文娱数据源设置更新,
+    文娱数据源测试结果,
+    文娱数据源测试请求,
+)
+from app.modules.media.source_service import (
+    读取文娱数据源运行时配置,
+    读取文娱数据源设置信息 as 读取文娱数据源设置信息_service,
+    更新文娱数据源设置 as 更新文娱数据源设置_service,
+    测试文娱数据源 as 测试文娱数据源_service,
+)
 from app.modules.media.service import (
     创建文娱 as 创建文娱_service,
     删除文娱 as 删除文娱_service,
@@ -148,10 +160,17 @@ async def 搜索外部文娱(
     media_type: str | None = Query(default=None),
     provider: str | None = Query(default=None),
     user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
 ):
     """搜索外部文娱候选。"""
     _ = user
-    return await 搜索外部文娱_service(keyword, media_type=media_type, provider=provider)
+    运行时配置 = await 读取文娱数据源运行时配置(db)
+    return await 搜索外部文娱_service(
+        keyword,
+        media_type=media_type,
+        provider=provider,
+        配置=运行时配置,
+    )
 
 
 @router.get("/external/{provider}/{external_id}", response_model=外部文娱候选)
@@ -159,10 +178,45 @@ async def 获取外部文娱详情(
     provider: str,
     external_id: str,
     user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
 ):
     """获取外部文娱详情。"""
     _ = user
-    return await 获取外部文娱详情_service(provider, external_id)
+    运行时配置 = await 读取文娱数据源运行时配置(db)
+    return await 获取外部文娱详情_service(provider, external_id, 配置=运行时配置)
+
+
+@router.get("/sources", response_model=文娱数据源设置信息)
+async def 获取文娱数据源设置(
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """获取文娱外部数据源配置。"""
+    _ = user
+    return await 读取文娱数据源设置信息_service(db)
+
+
+@router.patch("/sources", response_model=文娱数据源设置信息)
+async def 更新文娱数据源配置(
+    body: 文娱数据源设置更新,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """更新文娱外部数据源配置。"""
+    _ = user
+    return await 更新文娱数据源设置_service(db, body)
+
+
+@router.post("/sources/{provider}/test", response_model=文娱数据源测试结果)
+async def 测试文娱数据源连接(
+    provider: str,
+    body: 文娱数据源测试请求 | None = None,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """测试文娱外部数据源连通性。"""
+    _ = user
+    return await 测试文娱数据源_service(db, provider, body or 文娱数据源测试请求())
 
 
 @router.post("/import", response_model=文娱条目信息, status_code=status.HTTP_201_CREATED)
@@ -172,7 +226,8 @@ async def 从外部候选导入文娱(
     db: AsyncSession = Depends(get_db),
 ):
     """从外部候选导入文娱条目。"""
-    return await 从外部候选导入文娱_service(db, user, body)
+    运行时配置 = await 读取文娱数据源运行时配置(db)
+    return await 从外部候选导入文娱_service(db, user, body, 配置=运行时配置)
 
 
 @router.get("/public", response_model=文娱列表响应)
@@ -257,7 +312,8 @@ async def 从外部URL导入封面(
 ):
     """从外部 URL 导入封面。"""
     if localize:
-        return await 从外部URL导入封面_service(db, user, media_id, body)
+        运行时配置 = await 读取文娱数据源运行时配置(db)
+        return await 从外部URL导入封面_service(db, user, media_id, body, 配置=运行时配置)
     return await 创建外部封面引用_service(db, user, media_id, body)
 
 
@@ -296,3 +352,4 @@ async def 恢复文娱(
 ):
     """从回收站恢复文娱条目。"""
     return await 恢复文娱_service(db, user, media_id)
+

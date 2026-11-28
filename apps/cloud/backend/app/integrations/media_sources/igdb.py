@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.integrations.media_sources.base import 外部作品候选, 外部文娱数据源, 规范化文本
-from app.shared.kernel.config import settings
 
 
 class IGDB数据源(外部文娱数据源):
@@ -19,12 +18,16 @@ class IGDB数据源(外部文娱数据源):
     @property
     def available(self) -> bool:
         """是否配置 IGDB 凭据。"""
-        return bool(settings.MEDIA_IGDB_CLIENT_ID.strip() and settings.MEDIA_IGDB_ACCESS_TOKEN.strip())
+        return bool(
+            self.config.igdb_enabled
+            and self.config.igdb_client_id.strip()
+            and self.config.igdb_access_token.strip()
+        )
 
     def _headers(self) -> dict[str, str]:
         return {
-            "Client-ID": settings.MEDIA_IGDB_CLIENT_ID.strip(),
-            "Authorization": f"Bearer {settings.MEDIA_IGDB_ACCESS_TOKEN.strip()}",
+            "Client-ID": self.config.igdb_client_id.strip(),
+            "Authorization": f"Bearer {self.config.igdb_access_token.strip()}",
         }
 
     async def search(self, keyword: str, media_type: str | None) -> list[外部作品候选]:

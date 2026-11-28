@@ -14,6 +14,7 @@ import httpx
 from PIL import Image
 from starlette.datastructures import Headers
 
+from app.integrations.media_sources.config import 文娱数据源运行时配置
 from app.modules.media.external import _下载外部图片, 上传本地封面, 创建外部封面引用, 从外部URL导入封面
 from app.modules.media.schemas import 外部封面导入请求
 from app.modules.users.models import 用户
@@ -93,9 +94,11 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
                 "app.modules.media.external._创建直连外部HTTP客户端",
                 return_value=假外部图片客户端(假流式请求(response=假外部图片响应(direct_content))),
             ),
-            patch("app.modules.media.external.settings.MEDIA_EXTERNAL_HTTP_PROXY", "http://127.0.0.1:10809"),
         ):
-            content, content_type = await _下载外部图片("https://example.com/cover.png")
+            content, content_type = await _下载外部图片(
+                "https://example.com/cover.png",
+                文娱数据源运行时配置(proxy_url="http://127.0.0.1:10809"),
+            )
 
         self.assertEqual(content, direct_content)
         self.assertEqual(content_type, "image/png")
@@ -137,6 +140,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
                     source_provider="bangumi",
                     source_asset_id="123",
                 ),
+                配置=文娱数据源运行时配置(),
             )
 
         self.assertEqual(result.storage_key, "user/media/cover.avif")

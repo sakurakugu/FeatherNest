@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import get_redis
 from app.integrations.media_sources.base import 外部作品候选
+from app.integrations.media_sources.config import 文娱数据源运行时配置
 from app.integrations.media_sources.registry import 数据源类型
 from app.modules.files.upload_preparation import 是否为图片上传, 准备上传载荷
 from app.modules.media.models import 文娱资源, 文娱外部来源, 文娱条目
@@ -31,7 +32,6 @@ from app.modules.media.schemas import (
 from app.modules.media.service import get_media_or_404, 构建文娱读取, 构建文娱资源读取
 from app.modules.users.models import 用户
 from app.shared.db.timestamps import utcnow
-from app.shared.kernel.config import settings
 from app.shared.storage.client import 构建存储键, 尽力删除对象, 尽力删除多个对象, upload_bytes
 
 logger = logging.getLogger(__name__)
@@ -39,9 +39,12 @@ logger = logging.getLogger(__name__)
 最大文娱封面上传字节数 = 10 * 1024 * 1024
 
 
-def _创建外部HTTP客户端(timeout: httpx.Timeout) -> httpx.AsyncClient:
+def _创建外部HTTP客户端(
+    timeout: httpx.Timeout,
+    配置: 文娱数据源运行时配置,
+) -> httpx.AsyncClient:
     """创建文娱外部请求客户端，并将代理限制在文娱外部数据源范围内。"""
-    proxy = settings.MEDIA_EXTERNAL_HTTP_PROXY.strip() or None
+    proxy = 配置.proxy_url.strip() or None
     return httpx.AsyncClient(
         timeout=timeout,
         headers=默认外部请求头,
@@ -65,10 +68,14 @@ def _按代理策略获取数据源(
     proxied_client: httpx.AsyncClient,
     direct_client: httpx.AsyncClient,
     provider: str | None,
+    配置: 文娱数据源运行时配置,
 ):
     """按数据源代理策略创建文娱外部数据源。"""
     source_types = [source_type for source_type in 数据源类型 if provider is None or source_type.provider == provider.strip().lower()]
-    return [source_type(proxied_client if source_type.use_proxy else direct_client) for source_type in source_types]
+    return [
+        source_type(proxied_client if source_type.use_proxy else direct_client, 配置)
+        for source_type in source_types
+    ]
 
 
 def _缓存键(*parts: str) -> str:
@@ -88,13 +95,15 @@ async def _读取缓存(key: str) -> Any | None:
         return None
 
 
-async def _写入缓存(key: str, value: Any) -> None:
+async def _写入缓存(key: str, value: Any, 配置: 文娱数据源运行时配置) -> None:
     """写入 Redis 缓存，失败时静默降级。"""
+    if 配置.cache_ttl_seconds <= 0:
+        return
     try:
         redis = await get_redis()
         await redis.setex(
             key,
-            settings.MEDIA_EXTERNAL_CACHE_TTL_SECONDS,
+            配置.cache_ttl_seconds,
             json.dumps(value, ensure_ascii=False, default=str),
         )
     except Exception:
@@ -106,20 +115,32 @@ def _候选转响应(item: 外部作品候选) -> 外部文娱候选:
     return 外部文娱候选.model_validate(item.model_dump())
 
 
-async def 搜索外部文娱(keyword: str, media_type: str | None = None, provider: str | None = None) -> 外部文娱搜索响应:
+async def 搜索外部文娱(
+    keyword: str,
+    media_type: str | None = None,
+    provider: str | None = None,
+    *,
+    配置: 文娱数据源运行时配置,
+) -> 外部文娱搜索响应:
     """搜索外部文娱作品。"""
     normalized_keyword = keyword.strip()
     if not normalized_keyword:
         return 外部文娱搜索响应(items=[])
 
-    cache_key = _缓存键("search", normalized_keyword, media_type or "", provider or "")
+    cache_key = _缓存键(
+        "search",
+        配置.version,
+        normalized_keyword,
+        media_type or "",
+        provider or "",
+    )
     cached = await _读取缓存(cache_key)
     if cached is not None:
         return 外部文娱搜索响应.model_validate(cached)
 
-    timeout = httpx.Timeout(settings.MEDIA_EXTERNAL_REQUEST_TIMEOUT_SECONDS)
-    async with _创建外部HTTP客户端(timeout) as proxied_client, _创建直连外部HTTP客户端(timeout) as direct_client:
-        sources = _按代理策略获取数据源(proxied_client, direct_client, provider)
+    timeout = httpx.Timeout(配置.request_timeout_seconds)
+    async with _创建外部HTTP客户端(timeout, 配置) as proxied_client, _创建直连外部HTTP客户端(timeout) as direct_client:
+        sources = _按代理策略获取数据源(proxied_client, direct_client, provider, 配置)
         available_sources = [source for source in sources if source is not None and source.available]
 
         async def run_source(source) -> list[外部作品候选]:
@@ -158,20 +179,25 @@ async def 搜索外部文娱(keyword: str, media_type: str | None = None, provid
             seen.add(key)
             items.append(_候选转响应(item))
     response = 外部文娱搜索响应(items=items[:48])
-    await _写入缓存(cache_key, response.model_dump(mode="json"))
+    await _写入缓存(cache_key, response.model_dump(mode="json"), 配置)
     return response
 
 
-async def 获取外部文娱详情(provider: str, external_id: str) -> 外部文娱候选:
+async def 获取外部文娱详情(
+    provider: str,
+    external_id: str,
+    *,
+    配置: 文娱数据源运行时配置,
+) -> 外部文娱候选:
     """读取外部文娱详情。"""
-    cache_key = _缓存键("detail", provider, external_id)
+    cache_key = _缓存键("detail", 配置.version, provider, external_id)
     cached = await _读取缓存(cache_key)
     if cached is not None:
         return 外部文娱候选.model_validate(cached)
 
-    timeout = httpx.Timeout(settings.MEDIA_EXTERNAL_REQUEST_TIMEOUT_SECONDS)
-    async with _创建外部HTTP客户端(timeout) as proxied_client, _创建直连外部HTTP客户端(timeout) as direct_client:
-        source = next(iter(_按代理策略获取数据源(proxied_client, direct_client, provider)), None)
+    timeout = httpx.Timeout(配置.request_timeout_seconds)
+    async with _创建外部HTTP客户端(timeout, 配置) as proxied_client, _创建直连外部HTTP客户端(timeout) as direct_client:
+        source = next(iter(_按代理策略获取数据源(proxied_client, direct_client, provider, 配置)), None)
         if source is None:
             raise HTTPException(status_code=404, detail="外部数据源不存在")
         if not source.available:
@@ -188,7 +214,7 @@ async def 获取外部文娱详情(provider: str, external_id: str) -> 外部文
             int((time.perf_counter() - start) * 1000),
         )
     response = _候选转响应(detail)
-    await _写入缓存(cache_key, response.model_dump(mode="json"))
+    await _写入缓存(cache_key, response.model_dump(mode="json"), 配置)
     return response
 
 
@@ -254,15 +280,18 @@ async def _使用客户端下载外部图片(client: httpx.AsyncClient, url: str
     return bytes(content), content_type or "application/octet-stream"
 
 
-async def _下载外部图片(url: str) -> tuple[bytes, str]:
+async def _下载外部图片(
+    url: str,
+    配置: 文娱数据源运行时配置,
+) -> tuple[bytes, str]:
     """下载外部图片并限制大小，代理连接失败时自动直连兜底。"""
     start = time.perf_counter()
-    max_bytes = settings.MEDIA_EXTERNAL_IMAGE_MAX_BYTES
-    timeout = httpx.Timeout(settings.MEDIA_EXTERNAL_REQUEST_TIMEOUT_SECONDS)
-    proxy_enabled = bool(settings.MEDIA_EXTERNAL_HTTP_PROXY.strip())
+    max_bytes = 配置.image_max_bytes
+    timeout = httpx.Timeout(配置.request_timeout_seconds)
+    proxy_enabled = bool(配置.proxy_url.strip())
     last_request_error: httpx.RequestError | None = None
 
-    async with _创建外部HTTP客户端(timeout) as client:
+    async with _创建外部HTTP客户端(timeout, 配置) as client:
         try:
             content, content_type = await _使用客户端下载外部图片(client, url, max_bytes)
         except httpx.HTTPStatusError as exc:
@@ -318,10 +347,12 @@ async def 从外部URL导入封面(
     user: 用户,
     media_id: str,
     body: 外部封面导入请求,
+    *,
+    配置: 文娱数据源运行时配置,
 ) -> 文娱资源信息:
     """从外部 URL 下载并本地化封面。"""
     item = await get_media_or_404(db, user, media_id)
-    content, content_type = await _下载外部图片(body.external_url)
+    content, content_type = await _下载外部图片(body.external_url, 配置)
     filename = body.original_name or body.external_url.rsplit("/", 1)[-1] or "cover"
     if not 是否为图片上传(filename, content_type):
         raise HTTPException(status_code=400, detail="外部封面不是可识别的图片")
@@ -423,9 +454,15 @@ async def 上传本地封面(
     return 构建文娱资源读取(asset)
 
 
-async def 从外部候选导入文娱(db: AsyncSession, user: 用户, body: 外部文娱导入请求) -> 文娱条目信息:
+async def 从外部候选导入文娱(
+    db: AsyncSession,
+    user: 用户,
+    body: 外部文娱导入请求,
+    *,
+    配置: 文娱数据源运行时配置,
+) -> 文娱条目信息:
     """从外部候选导入文娱条目。"""
-    detail = await 获取外部文娱详情(body.provider, body.external_id)
+    detail = await 获取外部文娱详情(body.provider, body.external_id, 配置=配置)
     item = 文娱条目(
         title=detail.title,
         original_title=detail.original_title,
@@ -467,6 +504,7 @@ async def 从外部候选导入文娱(db: AsyncSession, user: 用户, body: 外�
                 original_name=f"{detail.title}.jpg",
                 set_primary=True,
             ),
+            配置=配置,
         )
 
     return 构建文娱读取(await get_media_or_404(db, user, str(item.id)))
