@@ -4,7 +4,6 @@ import type {
   AuthUser,
   DeviceLoginPayload,
   DeviceLoginResponse,
-  DeviceSessionScope,
   DeviceSessionType,
   LoginPayload,
 } from '../types'
@@ -12,7 +11,7 @@ import type {
 export interface DeviceTokenSessionDriverOptions {
   deviceName: string
   deviceType: DeviceSessionType
-  scope: DeviceSessionScope
+  scope: 'full_client'
   clientVersion?: string
   platform?: string
   persistToken: (token: string | null) => void | Promise<void>

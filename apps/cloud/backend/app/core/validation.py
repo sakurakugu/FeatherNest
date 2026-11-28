@@ -10,12 +10,11 @@ from starlette.requests import Request
 
 字段中文名: dict[str, str] = {
     "username": "用户名",
-    "email": "邮箱",
     "password": "密码",
     "current_password": "当前密码",
     "new_password": "新密码",
     "role": "角色",
-    "bio": "个人简介",
+    "about": "关于我",
     "avatar_url": "头像地址",
     "title": "标题",
     "content": "内容",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { UniversalAvatar } from '@feathernest/ui'
+import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElEmpty, ElMessage, ElSkeleton } from 'element-plus'
 import axios from 'axios'
 import { computed, ref, watch } from 'vue'
@@ -124,7 +124,7 @@ watch(
           <div class="moment-detail-header">
             <div class="moment-author">
               <UniversalAvatar
-                :src="moment.user?.avatar_url"
+                :src="moment.user?.avatar_url || 默认头像地址"
                 :text="(moment.user?.username || '我').slice(0, 1)"
                 :size="48"
                 :alt="moment.user?.username || '动态作者头像'"

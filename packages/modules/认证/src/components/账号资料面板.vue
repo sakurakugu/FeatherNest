@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { SwitchButton } from '@element-plus/icons-vue'
-import { UniversalAvatar } from '@feathernest/ui'
+import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElText } from 'element-plus'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { 使用个人资料编辑器 } from '../使用个人资料编辑器'
 
 const props = withDefaults(defineProps<{
@@ -17,9 +17,7 @@ const router = useRouter()
 const loggingOut = ref(false)
 const {
   auth,
-  avatarPreviewUrl,
   changePassword,
-  emailInvalid,
   passwordForm,
   profileForm,
   saveProfile,
@@ -35,6 +33,9 @@ const {
 
 /** 用户信息恢复后由父页面调用，把表单同步为最新资料。 */
 defineExpose({ syncFormFromUser })
+
+// 面板在加载骨架结束后才挂载，父页面的首次同步此时拿不到实例，需要自己初始化一次。
+onMounted(syncFormFromUser)
 
 async function handleChangePassword() {
   // 修改密码会撤销全部会话，成功后需要重新登录
@@ -66,7 +67,7 @@ async function handleLogout() {
   <ElCard header="基础信息">
     <div class="avatar-block">
       <UniversalAvatar
-        :src="avatarPreviewUrl"
+        :src="默认头像地址"
         :text="(profileForm.username || 'U').charAt(0)"
         :size="72"
         alt="头像预览"
@@ -75,7 +76,7 @@ async function handleLogout() {
       />
       <div class="avatar-block__content">
         <div class="avatar-block__title">头像</div>
-        <ElInput v-model="profileForm.avatar_url" placeholder="请输入头像链接" />
+        <ElText type="info">全站统一使用这张写实头像，无需单独设置。</ElText>
       </div>
     </div>
 
@@ -83,12 +84,16 @@ async function handleLogout() {
       <ElFormItem label="用户名">
         <ElInput v-model="profileForm.username" />
       </ElFormItem>
-      <ElFormItem label="邮箱">
-        <ElInput v-model="profileForm.email" />
-        <ElText v-if="emailInvalid" type="danger" class="field-tip">邮箱格式不正确</ElText>
-      </ElFormItem>
-      <ElFormItem label="简介">
-        <ElInput v-model="profileForm.bio" type="textarea" :rows="4" />
+      <ElFormItem label="关于我">
+        <ElInput
+          v-model="profileForm.about"
+          type="textarea"
+          :rows="10"
+          maxlength="50000"
+          show-word-limit
+          placeholder="支持 Markdown，会展示在博客的「关于我」页面"
+        />
+        <ElText type="info" class="field-tip">支持 Markdown，保存后会同步到博客的「关于我」页面。</ElText>
       </ElFormItem>
       <div class="form-actions">
         <ElButton type="primary" native-type="submit" :loading="savingProfile">保存资料</ElButton>

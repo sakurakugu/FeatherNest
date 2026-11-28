@@ -25,7 +25,11 @@ async def login(
 ):
     """用户登录。"""
     user = await login_user(db, body)
-    session = await 创建用户会话(str(user.id))
+    session = await 创建用户会话(
+        str(user.id),
+        last_ip=request.client.host if request.client else None,
+        last_user_agent=request.headers.get("user-agent"),
+    )
     写入认证Cookie(response, session)
 
 

@@ -57,7 +57,6 @@ class 统计服务测试(unittest.TestCase):
         user = 用户(
             id=generate_uuid7(),
             username="user",
-            email="user@example.com",
             password_hash="x",
         )
 
@@ -74,7 +73,6 @@ class 统计服务测试(unittest.TestCase):
         user = 用户(
             id=generate_uuid7(),
             username="user",
-            email="user@example.com",
             password_hash="x",
         )
 

@@ -33,7 +33,6 @@ def build_user(*, user_id: UUID | None = None) -> 用户:
     return 用户(
         id=user_id or uuid4(),
         username="tester",
-        email="tester@example.com",
         password_hash="hash",
     )
 

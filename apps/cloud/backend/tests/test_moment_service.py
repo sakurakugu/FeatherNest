@@ -54,7 +54,6 @@ def build_user(user_id=None) -> 用户:
     return 用户(
         id=user_id or generate_uuid7(),
         username="tester",
-        email="tester@example.com",
         password_hash="hash",
     )
 

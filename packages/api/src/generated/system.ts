@@ -48,6 +48,38 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/auth/browser/sessions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions_get']
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u5168\u90E8\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/browser/sessions/{session_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions__session_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/auth/device/login': {
     parameters: {
       query?: never
@@ -254,6 +286,22 @@ export interface paths {
     options?: never
     head?: never
     patch: operations['update_me_api_v1_users_me_patch']
+    trace?: never
+  }
+  '/users/owner': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['get_owner_api_v1_users_owner_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/users/me/password': {
@@ -2979,6 +3027,19 @@ export interface components {
       client_version?: string | null
       platform?: string | null
     }
+    __________: {
+      id: string
+      kind?: 'browser'
+      device_name: string
+      device_type?: 'browser'
+      platform?: string | null
+      last_ip?: string | null
+      last_user_agent?: string | null
+      expires_at: string
+      last_used_at?: string | null
+      created_at?: string | null
+      is_current?: boolean
+    }
     app__modules__ai_chat__schemas__AI______1: {
       enabled?: boolean | null
       access_policy?: 'login' | null
@@ -3103,7 +3164,7 @@ export interface components {
       like_count: number
       liked?: boolean
       word_count: number
-      author: components['schemas']['app__modules__users__schemas______-Output']
+      author: components['schemas']['app__modules__users__schemas________-Output']
       category?: components['schemas']['app__modules__articles__schemas________8'] | null
       tags?: components['schemas']['app__modules__articles__schemas________7'][]
       is_deleted?: boolean
@@ -3122,7 +3183,7 @@ export interface components {
       published_at?: string | null
       view_count?: number
       like_count?: number
-      author: components['schemas']['app__modules__users__schemas______-Output']
+      author: components['schemas']['app__modules__users__schemas________-Output']
       tags?: components['schemas']['app__modules__articles__schemas________7'][]
       category?: components['schemas']['app__modules__articles__schemas________8'] | null
     }
@@ -3244,6 +3305,7 @@ export interface components {
       last_used_at: string
       created_at: string
       revoked_at?: string | null
+      kind?: 'device'
       is_current?: boolean
     }
     app__modules__auth__schemas______: {
@@ -3577,7 +3639,7 @@ export interface components {
       images?: components['schemas']['app__modules__moments__schemas__________2'][]
       published_at: string
       last_edited_at: string
-      user: components['schemas']['app__modules__users__schemas______-Output']
+      user: components['schemas']['app__modules__users__schemas________-Output']
     }
     app__modules__moments__schemas__________4: {
       like_count: number
@@ -3867,21 +3929,23 @@ export interface components {
     }
     'app__modules__users__schemas______-Input': {
       username?: string | null
-      email?: string | null
-      bio?: string | null
-      avatar_url?: string | null
+      about?: string | null
     }
     'app__modules__users__schemas______-Output': {
       id: string
       username: string
-      email: string
       avatar_url?: string | null
-      bio?: string | null
+      about?: string | null
       created_at: string
     }
-    app__modules__users__schemas________: {
+    'app__modules__users__schemas________-Input': {
       current_password: string
       new_password: string
+    }
+    'app__modules__users__schemas________-Output': {
+      id: string
+      username: string
+      avatar_url?: string | null
     }
   }
   responses: never
@@ -3954,6 +4018,69 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+    }
+  }
+  '\u5217\u51FA\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['__________'][]
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u5168\u90E8\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions_delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  '\u5220\u9664\u6D4F\u89C8\u5668\u4F1A\u8BDD_api_v1_auth_browser_sessions__session_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        session_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
       }
     }
   }
@@ -4385,6 +4512,25 @@ export interface operations {
       }
     }
   }
+  get_owner_api_v1_users_owner_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__users__schemas______-Output']
+        }
+      }
+    }
+  }
   '\u4FEE\u6539\u6211\u7684\u5BC6\u7801_api_v1_users_me_password_patch': {
     parameters: {
       query?: never
@@ -4394,7 +4540,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__users__schemas________']
+        'application/json': components['schemas']['app__modules__users__schemas________-Input']
       }
     }
     responses: {

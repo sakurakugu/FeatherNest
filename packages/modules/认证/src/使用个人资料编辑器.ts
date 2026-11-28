@@ -1,8 +1,7 @@
 import { 使用认证存储 } from '@feathernest/domain/auth'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 export interface ProfileEditorMessages {
-  emailInvalid?: string
   fieldsRequired?: string
   passwordChangeFailed?: string
   passwordChangeSuccess?: string
@@ -24,8 +23,7 @@ export interface ProfileEditorOptions {
 }
 
 const DEFAULT_MESSAGES: Required<ProfileEditorMessages> = {
-  emailInvalid: '邮箱格式不正确',
-  fieldsRequired: '用户名和邮箱不能为空',
+  fieldsRequired: '用户名不能为空',
   passwordChangeFailed: '修改密码失败',
   passwordChangeSuccess: '密码修改成功',
   passwordIncomplete: '请填写完整密码信息',
@@ -40,9 +38,7 @@ export function 使用个人资料编辑器(options: ProfileEditorOptions) {
   const savingProfile = ref(false)
   const savingPassword = ref(false)
   const profileForm = ref({
-    avatar_url: '',
-    bio: '',
-    email: '',
+    about: '',
     username: '',
   })
   const passwordForm = ref({
@@ -56,19 +52,10 @@ export function 使用个人资料编辑器(options: ProfileEditorOptions) {
     ...options.messages,
   }
 
-  const avatarPreviewUrl = computed(() => profileForm.value.avatar_url.trim() || null)
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  const emailInvalid = computed(() => {
-    const value = profileForm.value.email.trim()
-    return !!value && !emailRegex.test(value)
-  })
-
   function syncFormFromUser() {
     profileForm.value = {
       username: auth.user?.username || '',
-      email: auth.user?.email || '',
-      avatar_url: auth.user?.avatar_url || '',
-      bio: auth.user?.bio || '',
+      about: auth.user?.about || '',
     }
   }
 
@@ -81,12 +68,8 @@ export function 使用个人资料编辑器(options: ProfileEditorOptions) {
   }
 
   async function saveProfile() {
-    if (!profileForm.value.username.trim() || !profileForm.value.email.trim()) {
+    if (!profileForm.value.username.trim()) {
       options.notifier.error(messages.fieldsRequired)
-      return false
-    }
-    if (emailInvalid.value) {
-      options.notifier.error(messages.emailInvalid)
       return false
     }
 
@@ -94,9 +77,7 @@ export function 使用个人资料编辑器(options: ProfileEditorOptions) {
     try {
       await auth.更新个人资料({
         username: profileForm.value.username.trim(),
-        email: profileForm.value.email.trim(),
-        avatar_url: profileForm.value.avatar_url.trim() || null,
-        bio: profileForm.value.bio.trim() || null,
+        about: profileForm.value.about.trim() || null,
       })
       syncFormFromUser()
       options.notifier.success(messages.profileSaveSuccess)
@@ -139,8 +120,6 @@ export function 使用个人资料编辑器(options: ProfileEditorOptions) {
 
   return {
     auth,
-    avatarPreviewUrl,
-    emailInvalid,
     passwordForm,
     profileForm,
     resetPasswordForm,

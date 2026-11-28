@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.users.schemas import 用户信息
+from app.modules.users.schemas import 用户公开信息
 
 
 class 动态创建(BaseModel):
@@ -87,7 +87,7 @@ class 动态公开信息(BaseModel):
     images: list[动态图片信息] = []
     published_at: datetime
     last_edited_at: datetime
-    user: 用户信息
+    user: 用户公开信息
 
 
 class 动态草稿信息(BaseModel):

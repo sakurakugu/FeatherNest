@@ -10,7 +10,7 @@ import { 使用登录门禁存储, 使用认证存储 } from '@feathernest/domai
 import { 获取待办列表 } from '@feathernest/domain/todos'
 import { 获取我的文章列表 } from '@feathernest/module-articles'
 import { 获取我的动态 } from '@feathernest/module-moments'
-import { UniversalAvatar } from '@feathernest/ui'
+import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 
@@ -24,10 +24,6 @@ const displayName = computed(() => (
   auth.user
     ? auth.user.username
     : '游客'
-))
-const profileBio = computed(() => (
-  auth.user?.bio?.trim()
-  || (isAuthenticated.value ? '暂无简介' : '登录后查看你的个人资料与统计')
 ))
 const themeToggleLabel = computed(() => (theme.isDark ? '切换到日间模式' : '切换到夜间模式'))
 const themeToggleIcon = computed(() => (
@@ -151,7 +147,7 @@ const managementEntries = computed(() => {
     >
       <UniversalAvatar
         class="hero-card__avatar"
-        :src="auth.user?.avatar_url || ''"
+        :src="auth.user?.avatar_url || 默认头像地址"
         :text="displayName"
         alt="用户头像"
         :size="52"
@@ -161,7 +157,6 @@ const managementEntries = computed(() => {
         <div class="hero-card__heading">
           <h1 class="page-title">{{ displayName }}</h1>
         </div>
-        <p class="hero-card__meta">{{ profileBio }}</p>
       </div>
 
       <span class="hero-card__arrow">
@@ -182,7 +177,7 @@ const managementEntries = computed(() => {
         <div class="hero-card__heading">
           <h1 class="page-title">{{ displayName }}</h1>
         </div>
-        <p class="hero-card__meta">{{ profileBio }}</p>
+        <p class="hero-card__meta">登录后查看你的个人资料与统计</p>
       </div>
 
       <button class="hero-card__login-button" type="button" @click="handleOpenLogin">

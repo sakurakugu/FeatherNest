@@ -134,11 +134,6 @@ onBeforeUnmount(() => {
           <a href="https://space.bilibili.com/22731248" target="_blank" class="profile-link" aria-label="哔哩哔哩">
             <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siBilibili.svg" />
           </a>
-          <a href="mailto:sakurakugu@qq.com" class="profile-link" aria-label="邮箱">
-            <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-              <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" />
-            </svg>
-          </a>
           <router-link to="/rss" class="profile-link" aria-label="RSS 订阅">
             <Icon icon="material-symbols:rss-feed" class="profile-link-icon" />
           </router-link>

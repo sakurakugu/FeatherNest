@@ -1,8 +1,10 @@
 import api from '@feathernest/api'
 import type {
-  DeviceSessionInfo,
+  BrowserSessionInfo,
+  DeviceSessionListItem,
   AuthUser,
   LoginPayload,
+  LoginSessionInfo,
   ProfileUpdatePayload,
 } from './types'
 
@@ -19,8 +21,8 @@ export async function 退出登录(): Promise<void> {
   await api.post('/auth/logout')
 }
 
-export async function 获取设备会话列表(): Promise<DeviceSessionInfo[]> {
-  const { data } = await api.get<DeviceSessionInfo[]>('/auth/device/sessions')
+export async function 获取设备会话列表(): Promise<DeviceSessionListItem[]> {
+  const { data } = await api.get<DeviceSessionListItem[]>('/auth/device/sessions')
   return data
 }
 
@@ -30,6 +32,32 @@ export async function 撤销设备会话(sessionId: string): Promise<void> {
 
 export async function 撤销所有设备会话(): Promise<void> {
   await api.delete('/auth/device/sessions')
+}
+
+export async function 获取浏览器会话列表(): Promise<BrowserSessionInfo[]> {
+  const { data } = await api.get<BrowserSessionInfo[]>('/auth/browser/sessions')
+  return data
+}
+
+export async function 撤销浏览器会话(sessionId: string): Promise<void> {
+  await api.delete(`/auth/browser/sessions/${sessionId}`)
+}
+
+export async function 撤销所有浏览器会话(): Promise<void> {
+  await api.delete('/auth/browser/sessions')
+}
+
+/** 合并浏览器与原生设备会话，按最近活跃时间倒序。 */
+export async function 获取全部登录会话(): Promise<LoginSessionInfo[]> {
+  const [devices, browsers] = await Promise.all([
+    获取设备会话列表(),
+    获取浏览器会话列表(),
+  ])
+  return [...devices, ...browsers].sort((left, right) => {
+    const leftTime = new Date(left.last_used_at).getTime()
+    const rightTime = new Date(right.last_used_at).getTime()
+    return rightTime - leftTime
+  })
 }
 
 export async function 更新当前用户(payload: ProfileUpdatePayload): Promise<AuthUser> {

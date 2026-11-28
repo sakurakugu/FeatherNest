@@ -40,34 +40,3 @@ async def 确保用户名可用(
     exists = await db.execute(query)
     if exists.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="用户名已被使用")
-
-
-async def 确保邮箱可用(
-    db: AsyncSession,
-    email: object,
-    *,
-    exclude_user_id: UUID | None = None,
-) -> None:
-    """校验邮箱是否可用。"""
-    query = select(用户).where(用户.email == str(email))
-    if exclude_user_id is not None:
-        query = query.where(用户.id != exclude_user_id)
-    exists = await db.execute(query)
-    if exists.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="邮箱已被使用")
-
-
-async def 确保用户名或邮箱可用于创建(
-    db: AsyncSession,
-    *,
-    username: str,
-    email: object,
-) -> None:
-    """校验创建用户时用户名或邮箱是否冲突。"""
-    exists = await db.execute(
-        select(用户).where(
-            (用户.username == username) | (用户.email == str(email))
-        )
-    )
-    if exists.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="用户名或邮箱已被使用")

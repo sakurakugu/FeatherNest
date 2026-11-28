@@ -22,7 +22,6 @@ async def 创建首个Owner() -> bool:
         settings.校验初始管理员密码()
         owner = 用户(
             username=settings.ADMIN_USERNAME,
-            email=settings.ADMIN_EMAIL,
             password_hash=哈希密码(settings.ADMIN_PASSWORD),
         )
         db.add(owner)

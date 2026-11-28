@@ -1,4 +1,5 @@
 export * from './feed'
+export * from './site-profile'
 export * from './store'
 export * from './view'
 export * from './publication'

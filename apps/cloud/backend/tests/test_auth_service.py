@@ -65,8 +65,7 @@ class 认证服务测试(unittest.TestCase):
 
         # 单用户模式：开发登录固定映射到同一个 owner 账号
         self.assertEqual(admin[0], auth_service.settings.ADMIN_USERNAME)
-        self.assertEqual(admin[1], auth_service.settings.ADMIN_EMAIL)
-        self.assertEqual(admin[2], auth_service.settings.ADMIN_PASSWORD)
+        self.assertEqual(admin[1], auth_service.settings.ADMIN_PASSWORD)
 
     def test_认证_cookie_可写入与清理(self) -> None:
         response = Response()

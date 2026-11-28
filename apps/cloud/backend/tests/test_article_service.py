@@ -103,7 +103,6 @@ class 文章服务测试(unittest.TestCase):
         user = 用户(
             id=generate_uuid7(),
             username="user",
-            email="user@example.com",
             password_hash="x",
         )
 
@@ -193,15 +192,15 @@ class 文章服务测试(unittest.TestCase):
 
     def test_文章仅作者可读(self) -> None:
         article = build_article()
-        author = 用户(id=article.author_id, username="author", email="author@example.com", password_hash="x")
-        other = 用户(id=generate_uuid7(), username="other", email="other@example.com", password_hash="x")
+        author = 用户(id=article.author_id, username="author", password_hash="x")
+        other = 用户(id=generate_uuid7(), username="other", password_hash="x")
         self.assertFalse(用户可否阅读文章(article, None))
         self.assertFalse(用户可否阅读文章(article, other))
         self.assertTrue(用户可否阅读文章(article, author))
 
     def test_博客仅显示已发布且符合可见性的快照(self) -> None:
         blog = build_blog()
-        user = 用户(id=blog.author_id, username="author", email="author@example.com", password_hash="x")
+        user = 用户(id=blog.author_id, username="author", password_hash="x")
         self.assertTrue(用户可否在博客看到文章(blog, None))
         blog.status = "login_required"
         self.assertFalse(用户可否在博客看到文章(blog, None))
@@ -218,7 +217,6 @@ class 文章服务测试(unittest.TestCase):
         article.author = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
             created_at=utc_dt(2026, 3, 28, 12, 0),
         )
@@ -237,7 +235,6 @@ class 文章服务测试(unittest.TestCase):
         article.author = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
             created_at=utc_dt(2026, 3, 28, 12, 0),
         )
@@ -255,7 +252,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=generate_uuid7(),
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -281,7 +277,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=generate_uuid7(),
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         category_id = str(generate_uuid7())
@@ -308,7 +303,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=generate_uuid7(),
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -350,7 +344,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=generate_uuid7(),
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         category = 分类(
@@ -450,7 +443,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -578,7 +570,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -611,7 +602,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -701,7 +691,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -731,7 +720,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()
@@ -759,7 +747,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = 用户(
             id=article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         db = AsyncMock()

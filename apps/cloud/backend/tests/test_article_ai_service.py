@@ -55,7 +55,6 @@ class 文章AI服务异步测试(unittest.IsolatedAsyncioTestCase):
         return 用户(
             id=generate_uuid7(),
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
 

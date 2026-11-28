@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ChatLineRound } from '@element-plus/icons-vue'
 import Markdown渲染器 from '@feathernest/module-articles/components/Markdown渲染器.vue'
+import { 获取站点主人资料 } from '@feathernest/module-blog'
 import { ElIcon } from 'element-plus'
+import { computed, onMounted, ref } from 'vue'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 
 const settings = 使用设置存储()
 
-const aboutContent = `
+const 默认关于内容 = `
 你好！我是 **Sakurakugu** ，这是我的个人网站。
 
 ## 🛠️ 关于本站
@@ -21,6 +23,14 @@ const aboutContent = `
 
 *感谢你的来访！希望在这里能找到对你有用的内容！*
 `
+
+const 站点关于 = ref('')
+const aboutContent = computed(() => 站点关于.value.trim() || 默认关于内容)
+
+onMounted(async () => {
+  const profile = await 获取站点主人资料()
+  站点关于.value = profile?.about || ''
+})
 </script>
 
 <template>

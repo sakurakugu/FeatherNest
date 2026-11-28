@@ -23,7 +23,6 @@ def build_user() -> 用户:
     return 用户(
         id=uuid4(),
         username="tester",
-        email="tester@example.com",
         password_hash="hash",
     )
 

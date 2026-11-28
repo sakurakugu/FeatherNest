@@ -15,9 +15,19 @@ from app.shared.auth.device_deps import 从设备令牌可选获取当前用户
 from app.shared.db.session import get_db
 
 
-async def 从会话ID获取用户(session_id: str, db: AsyncSession) -> 用户:
+async def 从会话ID获取用户(
+    session_id: str,
+    db: AsyncSession,
+    *,
+    last_ip: str | None = None,
+    last_user_agent: str | None = None,
+) -> 用户:
     """根据 Session ID 解析当前用户。"""
-    session = await get_session(session_id)
+    session = await get_session(
+        session_id,
+        last_ip=last_ip,
+        last_user_agent=last_user_agent,
+    )
     if session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="登录已失效")
 
@@ -33,12 +43,23 @@ async def 从会话ID获取用户(session_id: str, db: AsyncSession) -> 用户:
     return user
 
 
-async def 从会话ID可选获取用户(session_id: str | None, db: AsyncSession) -> 用户 | None:
+async def 从会话ID可选获取用户(
+    session_id: str | None,
+    db: AsyncSession,
+    *,
+    last_ip: str | None = None,
+    last_user_agent: str | None = None,
+) -> 用户 | None:
     """根据 Session ID 解析当前用户，失败时返回空。"""
     if not session_id:
         return None
     try:
-        return await 从会话ID获取用户(session_id, db)
+        return await 从会话ID获取用户(
+            session_id,
+            db,
+            last_ip=last_ip,
+            last_user_agent=last_user_agent,
+        )
     except HTTPException:
         return None
 
@@ -50,7 +71,12 @@ async def 获取当前用户(
     """从 Session Cookie 或设备令牌中提取当前登录用户。"""
     session_id = 从请求获取会话ID(request)
     if session_id is not None:
-        return await 从会话ID获取用户(session_id, db)
+        return await 从会话ID获取用户(
+            session_id,
+            db,
+            last_ip=request.client.host if request.client else None,
+            last_user_agent=request.headers.get("user-agent"),
+        )
 
     device_user = await 从设备令牌可选获取当前用户(request, db)
     if device_user is not None:
@@ -67,7 +93,12 @@ async def 获取当前用户可选(
     session_id = 从请求获取会话ID(request)
     if session_id is not None:
         try:
-            return await 从会话ID获取用户(session_id, db)
+            return await 从会话ID获取用户(
+                session_id,
+                db,
+                last_ip=request.client.host if request.client else None,
+                last_user_agent=request.headers.get("user-agent"),
+            )
         except HTTPException:
             return None
 

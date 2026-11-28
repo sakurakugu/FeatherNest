@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -110,6 +110,23 @@ class 设备会话信息(BaseModel):
 class 设备会话列表项信息(设备会话信息):
     """设备会话列表项响应。"""
 
+    kind: Literal["device"] = "device"
+    is_current: bool = False
+
+
+class 浏览器会话列表项信息(BaseModel):
+    """浏览器 Cookie 会话列表项响应。"""
+
+    id: str
+    kind: Literal["browser"] = "browser"
+    device_name: str
+    device_type: Literal["browser"] = "browser"
+    platform: str | None = None
+    last_ip: str | None = None
+    last_user_agent: str | None = None
+    expires_at: datetime
+    last_used_at: datetime
+    created_at: datetime
     is_current: bool = False
 
 

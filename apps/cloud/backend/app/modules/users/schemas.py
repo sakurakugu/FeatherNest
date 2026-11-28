@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.shared.kernel.validation import 校验用户名
 
@@ -17,19 +17,26 @@ class 用户信息(BaseModel):
 
     id: UUID
     username: str
-    email: str
     avatar_url: str | None = None
-    bio: str | None = None
+    about: str | None = None
     created_at: datetime
+
+
+class 用户公开信息(BaseModel):
+    """用户公开身份，仅包含展示所需的字段。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    username: str
+    avatar_url: str | None = None
 
 
 class 用户更新(BaseModel):
     """用户资料更新请求。"""
 
     username: str | None = Field(default=None, min_length=2, max_length=50)
-    email: EmailStr | None = None
-    bio: str | None = None
-    avatar_url: str | None = None
+    about: str | None = Field(default=None, max_length=50000)
 
     @field_validator("username")
     @classmethod

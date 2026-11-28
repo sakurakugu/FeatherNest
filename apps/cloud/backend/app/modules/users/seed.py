@@ -19,7 +19,6 @@ async def 首次创建用户(db: AsyncSession) -> None:
     settings.校验初始管理员密码()
     owner = 用户(
         username=settings.ADMIN_USERNAME,
-        email=settings.ADMIN_EMAIL,
         password_hash=哈希密码(settings.ADMIN_PASSWORD),
     )
     db.add(owner)

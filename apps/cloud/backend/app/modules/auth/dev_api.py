@@ -22,12 +22,17 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/dev-login", status_code=status.HTTP_204_NO_CONTENT)
 async def dev_login(
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """开发模式下一键创建并登录唯一拥有者。"""
     user = await 开发用户登录(db)
-    session = await 创建用户会话(str(user.id))
+    session = await 创建用户会话(
+        str(user.id),
+        last_ip=request.client.host if request.client else None,
+        last_user_agent=request.headers.get("user-agent"),
+    )
     写入认证Cookie(response, session)
 
 

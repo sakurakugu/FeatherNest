@@ -1,9 +1,8 @@
 export interface AuthUser {
   id: string
   username: string
-  email: string
   avatar_url: string | null
-  bio: string | null
+  about: string | null
   created_at: string
 }
 
@@ -13,8 +12,8 @@ export interface LoginPayload {
 }
 
 export type AuthSessionMode = 'browser-session' | 'device-token'
-export type DeviceSessionType = 'desktop' | 'phone' | 'other'
-export type DeviceSessionScope = 'full_client'
+export type DeviceSessionType = 'desktop' | 'phone' | 'mcp' | 'other'
+export type DeviceSessionScope = 'full_client' | 'mcp_readonly' | 'mcp_full'
 
 export interface DeviceSessionInfo {
   id: string
@@ -30,16 +29,36 @@ export interface DeviceSessionInfo {
   last_used_at: string
   created_at: string
   revoked_at: string | null
-  is_current?: boolean
 }
 
 export interface DeviceLoginPayload extends LoginPayload {
   device_name: string
   device_type: DeviceSessionType
-  scope: DeviceSessionScope
+  scope: 'full_client'
   client_version?: string
   platform?: string
 }
+
+export interface DeviceSessionListItem extends DeviceSessionInfo {
+  kind: 'device'
+  is_current: boolean
+}
+
+export interface BrowserSessionInfo {
+  id: string
+  kind: 'browser'
+  device_name: string
+  device_type: 'browser'
+  platform: string | null
+  last_ip: string | null
+  last_user_agent: string | null
+  expires_at: string
+  last_used_at: string
+  created_at: string
+  is_current: boolean
+}
+
+export type LoginSessionInfo = DeviceSessionListItem | BrowserSessionInfo
 
 export interface DeviceLoginResponse {
   token: string
@@ -58,7 +77,5 @@ export interface AuthSessionDriver {
 
 export interface ProfileUpdatePayload {
   username?: string
-  email?: string
-  avatar_url?: string | null
-  bio?: string | null
+  about?: string | null
 }

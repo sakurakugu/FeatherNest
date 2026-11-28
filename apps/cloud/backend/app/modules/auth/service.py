@@ -21,11 +21,10 @@ def 是否启用开发登录() -> bool:
     return settings.APP_ENV == "development"
 
 
-def 构建开发账号配置() -> tuple[str, str, str]:
+def 构建开发账号配置() -> tuple[str, str]:
     """返回单用户模式的开发账号配置。"""
     return (
         settings.ADMIN_USERNAME,
-        settings.ADMIN_EMAIL,
         settings.ADMIN_PASSWORD,
     )
 
@@ -52,10 +51,9 @@ async def 确保开发登录用户(db: AsyncSession, _legacy_role: str | None = 
 
     user = (await db.execute(select(用户).order_by(用户.created_at.asc(), 用户.id.asc()).limit(1))).scalar_one_or_none()
     if user is None:
-        username, email, password = 构建开发账号配置()
+        username, password = 构建开发账号配置()
         user = 用户(
             username=username,
-            email=email,
             password_hash=哈希密码(password),
         )
         db.add(user)

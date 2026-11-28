@@ -5,9 +5,9 @@ import { 获取待办列表 } from '@feathernest/domain/todos'
 import { 获取文娱列表 } from '@feathernest/module-media'
 import { 获取已发布动态 } from '@feathernest/module-moments'
 import { 获取资料列表 } from '@feathernest/module-materials'
-import { 获取设备会话列表 } from '@feathernest/domain/auth'
+import { 获取全部登录会话 } from '@feathernest/domain/auth'
 import { 获取公告列表, 获取推送令牌 } from '../../modules/管理/api'
-import { 获取已发布博客总数 } from '@feathernest/module-blog'
+import { 获取已发布博客总数 } from '@feathernest/module-blog/publication'
 import { 获取友链列表 } from '../../modules/友链/api'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppConsoleLayout from '../components/layout/应用控制台布局.vue'
@@ -74,9 +74,15 @@ void 更新菜单数量(async () => (await 获取已发布动态(1, 1)).total, (
 void 更新菜单数量(async () => (await 获取资料列表({ page: 1, page_size: 1, status: 'archived' })).total, (count) => {
   organizedMaterialCount.value = count
 })
-void 更新菜单数量(async () => (await 获取设备会话列表()).filter((session) => !session.revoked_at).length, (count) => {
-  activeDeviceCount.value = count
-})
+void 更新菜单数量(
+  async () => (await 获取全部登录会话()).filter((session) => (
+    session.kind === 'browser'
+    || (!session.revoked_at && new Date(session.expires_at).getTime() > Date.now())
+  )).length,
+  (count) => {
+    activeDeviceCount.value = count
+  },
+)
 
 tabsStore.init(router, route)
 

@@ -46,7 +46,6 @@ class 博客发布测试(unittest.IsolatedAsyncioTestCase):
         self.user = 用户(
             id=self.article.author_id,
             username="author",
-            email="author@example.com",
             password_hash="x",
         )
         self.db = AsyncMock()

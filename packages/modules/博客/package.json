@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./feed": "./src/feed.ts",
     "./home": "./src/home.ts",
+    "./publication": "./src/publication.ts",
     "./store": "./src/store.ts",
     "./view": "./src/view.ts",
     "./widgets": "./src/widgets.ts",

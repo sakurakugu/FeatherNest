@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useIntersectionObserver } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
-import { UniversalAvatar } from '@feathernest/ui'
+import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElMessage, ElText } from 'element-plus'
 import { ref, watch } from 'vue'
 import { 点赞动态, 记录动态浏览, 取消点赞动态 } from '@feathernest/module-moments'
@@ -108,7 +108,7 @@ function handleOpenDetail() {
     <div class="moment-header">
       <div class="moment-author">
         <UniversalAvatar
-          :src="moment.user?.avatar_url"
+          :src="moment.user?.avatar_url || 默认头像地址"
           :text="(moment.user?.username || '我').slice(0, 1)"
           :size="42"
           :alt="moment.user?.username || '动态作者头像'"

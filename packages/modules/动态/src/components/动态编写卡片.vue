@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
-import { UniversalAvatar } from '@feathernest/ui'
+import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElCard, ElInput, ElMessage, ElPopconfirm, ElSkeleton, ElSpace } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -330,7 +330,7 @@ defineExpose({
       <div class="moment-compose-main">
         <div class="moment-compose-avatar">
           <UniversalAvatar
-            :src="auth.user?.avatar_url"
+            :src="auth.user?.avatar_url || 默认头像地址"
             :text="avatarText"
             :size="40"
             alt="当前用户头像"

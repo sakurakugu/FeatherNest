@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.users.schemas import 用户信息
+from app.modules.users.schemas import 用户公开信息
 
 
 class 分类创建(BaseModel):
@@ -202,7 +202,7 @@ class 文章信息(BaseModel):
     like_count: int
     liked: bool = False
     word_count: int
-    author: 用户信息
+    author: 用户公开信息
     category: 分类信息 | None = None
     tags: list[标签信息] = []
     is_deleted: bool = False
@@ -232,7 +232,7 @@ class 文章列表项(BaseModel):
     view_count: int
     like_count: int
     word_count: int
-    author: 用户信息
+    author: 用户公开信息
     category: 分类信息 | None = None
     tags: list[标签信息] = []
     is_deleted: bool = False
@@ -272,7 +272,7 @@ class 文章元数据信息(BaseModel):
     published_at: datetime | None = None
     view_count: int = 0
     like_count: int = 0
-    author: 用户信息
+    author: 用户公开信息
     tags: list[标签信息] = []
     category: 分类信息 | None = None
 

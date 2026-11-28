@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import 哈希密码, 验证密码
 from app.modules.users.common import (
-    确保邮箱可用,
     确保用户名可用,
     规范化用户名输入,
 )
@@ -28,12 +27,6 @@ async def 更新当前用户(
         data["username"] = 规范化用户名输入(data["username"])
     if "username" in data and data["username"] != user.username:
         await 确保用户名可用(db, data["username"], exclude_user_id=user.id)
-    if "email" in data:
-        await 确保邮箱可用(
-            db,
-            data["email"],
-            exclude_user_id=user.id,
-        )
 
     for key, value in data.items():
         setattr(user, key, value)

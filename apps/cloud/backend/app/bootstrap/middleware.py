@@ -67,7 +67,11 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
 
         csrf_cookie = request.cookies.get(settings.AUTH_CSRF_COOKIE_NAME)
         csrf_header = request.headers.get(settings.AUTH_CSRF_HEADER_NAME)
-        session = await get_session(session_id)
+        session = await get_session(
+            session_id,
+            last_ip=request.client.host if request.client else None,
+            last_user_agent=request.headers.get("user-agent"),
+        )
         if session is None:
             return Response(status_code=401, content='{"detail":"登录已失效"}', media_type="application/json")
         if (
