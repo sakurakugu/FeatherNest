@@ -3,6 +3,7 @@ import { 使用设置存储 } from '@feathernest/domain/system'
 import { ElButton, ElEmpty, ElSkeleton } from 'element-plus'
 import ArticleReaderContentSection from './阅读器内容区.vue'
 import ArticleReaderFooterSection from './阅读器页脚.vue'
+import { 站点作者名 } from '../constants/siteProfile'
 import ArticleReaderHeaderSection from './阅读器标题区.vue'
 import TwikooPanel from './评论面板.vue'
 import { 使用文章阅读器 } from '../composables/使用文章阅读器'
@@ -83,7 +84,7 @@ const {
 
           <ArticleReaderFooterSection
             :title="articleStore.current.title"
-            :author="articleStore.current.author.username"
+            :author="站点作者名"
             :article-url="articleUrl"
             :pub-date="articleStore.current.published_at || articleStore.current.created_at"
             :prev-article="prevArticle"

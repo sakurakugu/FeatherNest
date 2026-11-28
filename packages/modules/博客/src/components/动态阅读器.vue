@@ -10,6 +10,7 @@ import type { PublishedMoment } from '@feathernest/module-moments'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import { 使用设置存储 } from '@feathernest/domain/system'
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
+import { 站点作者名 } from '../constants/siteProfile'
 import TwikooPanel from './评论面板.vue'
 
 const props = defineProps<{
@@ -125,13 +126,13 @@ watch(
             <div class="moment-author">
               <UniversalAvatar
                 :src="默认头像地址"
-                :text="(moment.user?.username || '我').slice(0, 1)"
+                :text="站点作者名"
                 :size="48"
-                :alt="moment.user?.username || '动态作者头像'"
+                :alt="`${站点作者名}的头像`"
                 class="moment-avatar"
               />
               <div class="moment-author-meta">
-                <strong>{{ moment.user?.username || '未知用户' }}</strong>
+                <strong>{{ 站点作者名 }}</strong>
                 <span :title="getEditedTooltip(moment.published_at, moment.last_edited_at) || undefined">
                   {{ formatDateTime(moment.published_at) }}
                 </span>

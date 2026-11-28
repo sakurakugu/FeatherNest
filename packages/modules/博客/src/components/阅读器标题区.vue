@@ -6,6 +6,7 @@ import { SegmentedSwitch } from '@feathernest/ui'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import type { ArticleRecord } from '@feathernest/module-articles'
 import { sponsorConfig } from '../constants/sponsorConfig'
+import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
 import SharePoster from './分享海报.vue'
 
@@ -27,7 +28,7 @@ const emit = defineEmits<{
   'update:articleViewMode': [value: 'markdown' | 'mindmap']
 }>()
 
-const authorName = computed(() => props.article.author.username)
+const authorName = 站点作者名
 
 const articleViewModeModel = computed({
   get: () => props.articleViewMode,

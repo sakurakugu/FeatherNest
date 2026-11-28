@@ -6,6 +6,7 @@ import { ElButton, ElMessage, ElText } from 'element-plus'
 import { ref, watch } from 'vue'
 import { 点赞动态, 记录动态浏览, 取消点赞动态 } from '@feathernest/module-moments'
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
+import { 站点作者名 } from '../constants/siteProfile'
 import type { FeedMomentRecord } from '../feed'
 
 const props = defineProps<{
@@ -109,13 +110,13 @@ function handleOpenDetail() {
       <div class="moment-author">
         <UniversalAvatar
           :src="默认头像地址"
-          :text="(moment.user?.username || '我').slice(0, 1)"
+          :text="站点作者名"
           :size="42"
-          :alt="moment.user?.username || '动态作者头像'"
+          :alt="`${站点作者名}的头像`"
           class="moment-avatar"
         />
         <div class="moment-author-meta">
-          <strong>{{ moment.user?.username || '未知用户' }}</strong>
+          <strong>{{ 站点作者名 }}</strong>
           <ElText type="info" :title="获取编辑提示(moment.published_at, moment.last_edited_at) || undefined">
             {{ 格式化动态时间(moment.published_at) }}
           </ElText>
