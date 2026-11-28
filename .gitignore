@@ -37,6 +37,9 @@ TODO.md
 # 博客自带头像是版本库资源。
 !apps/blog/public/头像.avif
 
+# 公共组件默认头像是版本库资源。
+!packages/ui/src/assets/头像.avif
+
 # AGENT
 .workbuddy/
 .claude/

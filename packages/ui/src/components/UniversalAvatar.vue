@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<{
   src?: string | null
@@ -28,7 +28,15 @@ function 规范化尺寸(value: number | string) {
 }
 
 const 头像文本 = computed(() => props.text.trim().slice(0, 1).toUpperCase() || 'U')
-const 是否有图片 = computed(() => Boolean(props.src?.trim()))
+const 图片加载失败 = ref(false)
+const 是否有图片 = computed(() => Boolean(props.src?.trim()) && !图片加载失败.value)
+
+watch(
+  () => props.src,
+  () => {
+    图片加载失败.value = false
+  },
+)
 const 根样式 = computed(() => {
   const 尺寸 = 规范化尺寸(props.size)
   const 字号 = props.fontSize
@@ -63,6 +71,7 @@ const 根样式 = computed(() => {
       :alt="alt"
       draggable="false"
       referrerpolicy="no-referrer"
+      @error="图片加载失败 = true"
     >
     <span v-else class="ps-universal-avatar__text">{{ 头像文本 }}</span>
   </div>
