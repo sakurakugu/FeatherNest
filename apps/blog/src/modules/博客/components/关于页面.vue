@@ -8,24 +8,8 @@ import { 使用设置存储 } from '../../../shared/stores/settings'
 
 const settings = 使用设置存储()
 
-const 默认关于内容 = `
-你好！我是 **Sakurakugu** ，这是我的个人网站。
-
-## 🛠️ 关于本站
-
-这个网站是我的个人空间，用来记录生活、分享技术、沉淀思考。
-
-前端基于 **Vue 3 + Ts** 构建，采用了 [Element Plus](https://element-plus.org/) 作为组件库，
-
-主页主题风格复刻了 [Firefly](https://github.com/CuteLeaf/Firefly) （主要是太好看了）。
-
----
-
-*感谢你的来访！希望在这里能找到对你有用的内容！*
-`
-
 const 站点关于 = ref('')
-const aboutContent = computed(() => 站点关于.value.trim() || 默认关于内容)
+const aboutContent = computed(() => 站点关于.value.trim())
 
 onMounted(async () => {
   const profile = await 获取站点主人资料()
@@ -38,6 +22,7 @@ onMounted(async () => {
     <div class="about-card">
       <h1 class="about-title">关于我 / About Me</h1>
       <Markdown渲染器
+        v-if="aboutContent"
         class="about-markdown-preview article-markdown-preview"
         :content="aboutContent"
       />

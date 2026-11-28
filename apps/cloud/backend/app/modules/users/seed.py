@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import 哈希密码
+from app.modules.users.defaults import 默认关于我, 默认密码, 默认用户名
 from app.modules.users.models import 用户
-from app.shared.kernel.config import settings
 
 
 async def 首次创建用户(db: AsyncSession) -> None:
@@ -16,11 +16,11 @@ async def 首次创建用户(db: AsyncSession) -> None:
     if result.scalar_one_or_none():
         return
 
-    settings.校验初始管理员密码()
     owner = 用户(
-        username=settings.ADMIN_USERNAME,
-        password_hash=哈希密码(settings.ADMIN_PASSWORD),
+        username=默认用户名,
+        password_hash=哈希密码(默认密码),
+        about=默认关于我,
     )
     db.add(owner)
     await db.commit()
-    print(f"[seed] 已创建 owner 用户：{settings.ADMIN_USERNAME}")
+    print(f"[seed] 已创建默认用户：{默认用户名}，请登录后立即修改密码")

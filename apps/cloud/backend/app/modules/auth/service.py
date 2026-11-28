@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import 哈希密码, 验证密码
+from app.modules.users.defaults import 默认关于我, 默认密码, 默认用户名
 from app.modules.users.models import 用户
 from app.modules.auth.schemas import 登录请求
 from app.shared.kernel.config import settings
@@ -19,14 +20,6 @@ logger = logging.getLogger(__name__)
 def 是否启用开发登录() -> bool:
     """判断是否启用开发环境一键登录。"""
     return settings.APP_ENV == "development"
-
-
-def 构建开发账号配置() -> tuple[str, str]:
-    """返回单用户模式的开发账号配置。"""
-    return (
-        settings.ADMIN_USERNAME,
-        settings.ADMIN_PASSWORD,
-    )
 
 
 async def _按用户名获取用户(db: AsyncSession, username: str) -> 用户 | None:
@@ -51,10 +44,10 @@ async def 确保开发登录用户(db: AsyncSession, _legacy_role: str | None = 
 
     user = (await db.execute(select(用户).order_by(用户.created_at.asc(), 用户.id.asc()).limit(1))).scalar_one_or_none()
     if user is None:
-        username, password = 构建开发账号配置()
         user = 用户(
-            username=username,
-            password_hash=哈希密码(password),
+            username=默认用户名,
+            password_hash=哈希密码(默认密码),
+            about=默认关于我,
         )
         db.add(user)
         await db.commit()

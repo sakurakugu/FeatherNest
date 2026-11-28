@@ -7,9 +7,9 @@ import asyncio
 from sqlalchemy import select
 
 from app.core.security import 哈希密码
+from app.modules.users.defaults import 默认关于我, 默认密码, 默认用户名
 from app.modules.users.models import 用户
 from app.shared.db.session import async_session_factory, engine
-from app.shared.kernel.config import settings
 
 
 async def 创建首个Owner() -> bool:
@@ -19,10 +19,10 @@ async def 创建首个Owner() -> bool:
         if result.scalar_one_or_none() is not None:
             return False
 
-        settings.校验初始管理员密码()
         owner = 用户(
-            username=settings.ADMIN_USERNAME,
-            password_hash=哈希密码(settings.ADMIN_PASSWORD),
+            username=默认用户名,
+            password_hash=哈希密码(默认密码),
+            about=默认关于我,
         )
         db.add(owner)
         await db.commit()
@@ -34,7 +34,7 @@ async def 主程序() -> int:
     try:
         created = await 创建首个Owner()
         if created:
-            print(f"已创建首个 owner 用户：{settings.ADMIN_USERNAME}")
+            print(f"已创建默认用户：{默认用户名}，请登录后立即修改密码")
             return 0
         print("创建取消：数据库中已经存在用户，未修改任何数据。")
         return 1

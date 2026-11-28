@@ -1,7 +1,7 @@
 """从环境变量加载的应用配置。
 
 此模块定义了应用的配置类，从 .env 文件加载环境变量。
-配置项包括数据库连接、Redis、认证 Cookie、MinIO、管理员账户等。
+配置项包括数据库连接、Redis、认证 Cookie、MinIO 等。
 """
 
 from __future__ import annotations
@@ -98,13 +98,6 @@ class Settings(BaseSettings):
         if "*" in self.cors_origins_list:
             raise ValueError("带凭证的 CORS 禁止使用通配来源")
 
-    def 校验初始管理员密码(self) -> None:
-        """仅在创建账号时检查初始密码，不影响已有账号。"""
-        if self.APP_ENV != "development" and (
-            self.ADMIN_PASSWORD == "change_me_admin" or len(self.ADMIN_PASSWORD) < 12
-        ):
-            raise ValueError("首次创建生产账号必须设置至少 12 位的 ADMIN_PASSWORD，禁止使用默认密码")
-
     # ── PostgreSQL ───────────────────────────────────────
     DATABASE_URL: str = "postgresql+asyncpg://bloguser:change_me_in_production@127.0.0.1:5432/blogdb"
 
@@ -143,11 +136,6 @@ class Settings(BaseSettings):
     MEDIA_IGDB_CLIENT_ID: str = ""  # IGDB / Twitch Client ID
     MEDIA_IGDB_ACCESS_TOKEN: str = ""  # IGDB / Twitch Access Token
     MEDIA_RAWG_API_KEY: str = ""  # RAWG API key
-
-    # ── 用户信息 ─────────────────────────────────────────
-    # owner 账户（首次启动、显式初始化和开发空库快捷登录共用）
-    ADMIN_USERNAME: str = "admin"
-    ADMIN_PASSWORD: str = "change_me_admin"
 
     # ── 站点信息 ───────────────────────────────────────────
     SITE_URL: str = "https://www.sakurakugu.com"  # 用于友链自动检测

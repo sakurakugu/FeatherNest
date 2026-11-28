@@ -236,7 +236,7 @@ cd apps/cloud
 docker compose exec backend python -m app.cli.create_owner
 ```
 
-该命令从 `ADMIN_USERNAME`、`ADMIN_PASSWORD` 读取配置。用户表为空时创建用户；已有任意用户时直接退出，不会修改或新增用户。生产环境请先在 `apps/cloud/.env` 中设置强密码，再执行命令。
+该命令会在 `users` 表为空时创建默认账号 `admin` / `change_me_admin`；已有任意用户时直接退出，不会修改或新增用户。默认密码写死在代码中，首次登录后请在账号与安全中立即修改。
 
 </details>
 
@@ -544,6 +544,6 @@ docker compose logs -f caddy
 - 用户名：`admin`
 - 初始密码：`change_me_admin`
 
-登录后可以在界面中修改用户名、关于我和密码。生产环境首次登录后应立即修改初始密码。
+登录后可以在界面中修改用户名、关于我和密码。`users` 表带单用户唯一约束，只能存在一个账号。生产环境首次登录后应立即修改初始密码。
 
 </details>

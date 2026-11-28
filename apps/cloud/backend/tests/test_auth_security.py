@@ -102,11 +102,6 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             settings.校验生产安全配置()
 
-    def test_首次生产账号禁止默认密码(self):
-        settings = Settings(_env_file=None, APP_ENV="production")
-        with self.assertRaises(ValueError):
-            settings.校验初始管理员密码()
-
     def test_开发保留本地来源生产默认移除本地HTTP(self):
         settings = Settings(_env_file=None, CORS_ORIGINS="", APP_ENV="development")
         self.assertIn("http://localhost", settings.cors_origins_list)

@@ -11,10 +11,7 @@ from app.modules.auth.cookies import (
     从请求获取会话ID,
     写入认证Cookie,
 )
-from app.modules.auth.service import (
-    构建开发账号配置,
-    是否启用开发登录,
-)
+from app.modules.auth.service import 是否启用开发登录
 from app.modules.auth.sessions import 会话数据, 构建会话TTL秒数
 
 
@@ -57,15 +54,6 @@ class 认证服务测试(unittest.TestCase):
         finally:
             auth_service.settings.APP_DEBUG = original_debug
             auth_service.settings.APP_ENV = original_env
-
-    def test_开发账号配置映射(self) -> None:
-        from app.modules.auth import service as auth_service
-
-        admin = 构建开发账号配置()
-
-        # 单用户模式：开发登录固定映射到同一个 owner 账号
-        self.assertEqual(admin[0], auth_service.settings.ADMIN_USERNAME)
-        self.assertEqual(admin[1], auth_service.settings.ADMIN_PASSWORD)
 
     def test_认证_cookie_可写入与清理(self) -> None:
         response = Response()
