@@ -268,15 +268,32 @@ def 更新生产数据库() -> None:
         echo("请先编辑 apps/cloud/.env 文件中的敏感信息（密码、认证密钥等），然后重新运行此脚本")
         raise SystemExit(0)
 
-    _执行数据库迁移(
-        启动服务=["postgres", "backend"],
-        迁移命令=组合Compose命令(
-            "exec", "-T", "-e", "PYTHONPATH=/app", "backend",
-            "python", "-m", "alembic", "upgrade", "head",
-        ),
-        迁移工作目录=ROOT_DIR,
-        标签="生产",
+    os.chdir(ROOT_DIR)
+    from shared.process_manager import 查找命令
+    from shared.docker_utils import 检查Docker运行
+
+    查找命令("docker")
+    检查Docker运行()
+    echo("启动 postgres")
+    subprocess.run(组合Compose命令("up", "-d", "postgres"), check=True, cwd=ROOT_DIR)
+    echo("等待数据库就绪")
+    等待DockerCompose服务就绪("postgres", timeout=90)
+
+    迁移命令 = 组合Compose命令(
+        "run", "--rm", "--no-deps", "-T", "-e", "PYTHONPATH=/app", "backend",
+        "python", "-m", "alembic", "upgrade", "head",
     )
+    if 存在待执行迁移(
+        迁移命令=迁移命令,
+        迁移工作目录=ROOT_DIR,
+    ):
+        迁移前备份()
+    else:
+        echo("数据库已是最新版本，跳过迁移前备份")
+
+    echo("执行生产数据库迁移")
+    subprocess.run(迁移命令, check=True, cwd=ROOT_DIR)
+    echo("生产数据库已更新到最新版本")
 
 
 # ---------------------------------------------------------------------------
@@ -510,6 +527,25 @@ def 检查API健康() -> bool:
     return False
 
 
+def 构建并启动后端() -> None:
+    """先让新后端上线，前端 SSG 才能读到与代码一致的接口。"""
+    echo("构建后端镜像")
+    subprocess.run(组合Compose命令("build", "backend"), check=True, cwd=ROOT_DIR)
+    echo("启动后端依赖")
+    subprocess.run(
+        组合Compose命令("up", "-d", "postgres", "redis", "minio", "twikoo"),
+        check=True,
+        cwd=ROOT_DIR,
+    )
+    echo("等待数据库就绪")
+    等待DockerCompose服务就绪("postgres", timeout=90)
+    更新生产数据库()
+    echo("启动后端")
+    subprocess.run(组合Compose命令("up", "-d", "backend", "twikoo"), check=True, cwd=ROOT_DIR)
+    echo("等待后端就绪")
+    等待DockerCompose服务就绪("backend", timeout=120)
+
+
 def 启动生产版() -> None:
     os.chdir(ROOT_DIR)
     from shared.process_manager import 查找命令 as _查找命令
@@ -523,12 +559,15 @@ def 启动生产版() -> None:
         echo("请先编辑 apps/cloud/.env 文件中的敏感信息（密码、认证密钥等），然后重新运行此脚本")
         exit(0)
 
+    echo("构建并启动后端")
+    构建并启动后端()
+    echo("重启 Caddy 以更新 upstream 解析")
+    subprocess.run(组合Compose命令("restart", "caddy"), check=False, cwd=ROOT_DIR)
     echo("构建并启动生产容器")
     subprocess.run(组合Compose命令("up", "-d", "--build"), check=True, cwd=ROOT_DIR)
     清理Docker构建缓存(保留时长="168h")
     echo("重启 Caddy 以更新 upstream 解析")
     subprocess.run(组合Compose命令("restart", "caddy"), check=False, cwd=ROOT_DIR)
-    更新生产数据库()
 
     echo("等待服务启动")
     time.sleep(10)
