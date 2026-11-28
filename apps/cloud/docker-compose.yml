@@ -78,8 +78,6 @@ services:
     volumes:
       - ./minio-certs/public.crt:/certs/public.crt:ro
       - ../blog/public/banner:/app/banner:ro
-      - twikoodata:/app/twikoo-data
-      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -95,18 +93,6 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-
-  # ── Twikoo（评论服务） ─────────────────────────────
-  twikoo:
-    image: imaegoo/twikoo
-    restart: unless-stopped
-    environment:
-      TWIKOO_THROTTLE: 250
-      TZ: Asia/Shanghai
-    volumes:
-      - twikoodata:/app/data
-    ports:
-      - "127.0.0.1:8001:8080"
 
   # ── 前端 (Vue 3 - 容器内通过 nginx 托管静态文件) ────
   frontend:
@@ -135,7 +121,6 @@ services:
     depends_on:
       - backend
       - frontend
-      - twikoo
     networks:
       - default
       - couchdb_proxy
@@ -145,7 +130,6 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
-  twikoodata:
   caddydata:
   caddyconfig:
 

@@ -1152,6 +1152,118 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/comments/admin': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u7BA1\u7406\u8BC4\u8BBA_api_v1_comments_admin_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/comments/admin/batch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u6279\u91CF\u64CD\u4F5C\u8BC4\u8BBA_api_v1_comments_admin_batch_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/comments/admin/{comment_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u8BC4\u8BBA_api_v1_comments_admin__comment_id__delete']
+    options?: never
+    head?: never
+    patch: operations['\u66F4\u65B0\u8BC4\u8BBA\u72B6\u6001_api_v1_comments_admin__comment_id__patch']
+    trace?: never
+  }
+  '/comments/admin/{comment_id}/reply': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u56DE\u590D\u8BC4\u8BBA_api_v1_comments_admin__comment_id__reply_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/comments/admin/{comment_id}/restore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u6062\u590D\u8BC4\u8BBA_api_v1_comments_admin__comment_id__restore_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/comments': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u8BC4\u8BBA_api_v1_comments_get']
+    put?: never
+    post: operations['\u53D1\u8868\u8BC4\u8BBA_api_v1_comments_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/comments/{comment_id}/like': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u70B9\u8D5E\u8BC4\u8BBA_api_v1_comments__comment_id__like_post']
+    delete: operations['\u53D6\u6D88\u70B9\u8D5E\u8BC4\u8BBA_api_v1_comments__comment_id__like_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/files/explorer': {
     parameters: {
       query?: never
@@ -1790,38 +1902,6 @@ export interface paths {
     options?: never
     head?: never
     patch: operations['patch_settings_api_v1_system_settings_patch']
-    trace?: never
-  }
-  '/system/twikoo/password': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get: operations['\u83B7\u53D6Twikoo\u5BC6\u7801_api_v1_system_twikoo_password_get']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/system/twikoo/password/reset': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    post: operations['\u91CD\u7F6ETwikoo\u5BC6\u7801\u63A5\u53E3_api_v1_system_twikoo_password_reset_post']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
     trace?: never
   }
   '/widget/summary': {
@@ -2897,13 +2977,6 @@ export interface components {
       page_size: number
       pages: number
     }
-    PaginatedResponse______: {
-      items: components['schemas']['app__modules__materials__schemas______-Output'][]
-      total: number
-      page: number
-      page_size: number
-      pages: number
-    }
     RecurrenceType:
       | 'none'
       | 'daily'
@@ -2971,15 +3044,6 @@ export interface components {
       recurrence_count?: number | null
       times_per_interval?: number | null
       interval_progress?: number | null
-    }
-    'Twikoo______-Input': {
-      password: string
-    }
-    'Twikoo______-Output': {
-      available: boolean
-      detail: string
-      last_reset_password?: string | null
-      last_reset_at?: string | null
     }
     ValidationError: {
       loc: (string | number)[]
@@ -3338,6 +3402,99 @@ export interface components {
     app__modules__auth__schemas______: {
       username: string
       password: string
+    }
+    'app__modules__comments__schemas______-Input': {
+      path: string
+      title?: string | null
+      nickname?: string | null
+      email?: string | null
+      website?: string | null
+      content: string
+      parent_id?: string | null
+    }
+    'app__modules__comments__schemas______-Output': {
+      id: string
+      parent_id?: string | null
+      reply_to_id?: string | null
+      reply_to_nickname?: string | null
+      nickname: string
+      website?: string | null
+      avatar?: string | null
+      content: string
+      is_admin: boolean
+      status: string
+      like_count: number
+      liked?: boolean
+      created_at: string
+      replies?: components['schemas']['app__modules__comments__schemas______-Output'][]
+    }
+    'app__modules__comments__schemas__________-Input': {
+      ids: string[]
+      action: 'approve' | 'reject' | 'delete'
+    }
+    app__modules__comments__schemas__________1: {
+      status: 'pending' | 'approved' | 'rejected'
+    }
+    app__modules__comments__schemas__________2: {
+      content: string
+    }
+    app__modules__comments__schemas__________3: {
+      id: string
+      parent_id?: string | null
+      reply_to_id?: string | null
+      reply_to_nickname?: string | null
+      nickname: string
+      website?: string | null
+      avatar?: string | null
+      content: string
+      is_admin: boolean
+      status: string
+      like_count: number
+      liked?: boolean
+      created_at: string
+      replies?: components['schemas']['app__modules__comments__schemas______-Output'][]
+      target_path: string
+      target_title?: string | null
+      email?: string | null
+      ip_address?: string | null
+      user_agent?: string | null
+      is_deleted?: boolean
+      deleted_at?: string | null
+      updated_at: string
+    }
+    app__modules__comments__schemas__________4: {
+      path: string
+      title?: string | null
+      count: number
+    }
+    app__modules__comments__schemas__________5: {
+      total?: number
+      pending?: number
+      approved?: number
+      rejected?: number
+      trash?: number
+      paths?: components['schemas']['app__modules__comments__schemas__________4'][]
+    }
+    app__modules__comments__schemas__________6: {
+      id: string
+      status: string
+      message: string
+    }
+    app__modules__comments__schemas__________7: {
+      like_count: number
+      liked: boolean
+      changed: boolean
+    }
+    app__modules__comments__schemas____________2: {
+      items: components['schemas']['app__modules__comments__schemas__________3'][]
+      total: number
+      page: number
+      page_size: number
+      pages: number
+      counts: components['schemas']['app__modules__comments__schemas__________5']
+    }
+    app__modules__comments__schemas____________3: {
+      updated: number
     }
     'app__modules__friend_links__schemas______-Output': {
       id: string
@@ -3905,6 +4062,7 @@ export interface components {
     'app__modules__system__schemas________-Input': {
       comments_enabled?: boolean | null
       comments_hidden?: boolean | null
+      comments_require_approval?: boolean | null
       tools_enabled?: boolean | null
       ai_chat_enabled?: boolean | null
     }
@@ -3945,6 +4103,7 @@ export interface components {
     app__modules__system__schemas__________4: {
       comments_enabled?: boolean
       comments_hidden?: boolean
+      comments_require_approval?: boolean
       tools_enabled?: boolean
       ai_chat_enabled?: boolean
     }
@@ -3974,6 +4133,12 @@ export interface components {
       duration_ms: number
       happened_at: string
       detail?: string | null
+    }
+    app__modules__system__schemas____________5: {
+      comments_enabled?: boolean
+      comments_hidden?: boolean
+      tools_enabled?: boolean
+      ai_chat_enabled?: boolean
     }
     app__modules__system__schemas_____________1: {
       todo_id: string
@@ -4014,6 +4179,20 @@ export interface components {
     'app__modules__users__schemas________-Output': {
       id: string
       username: string
+    }
+    app__shared__kernel__pagination__PaginatedResponse________1: {
+      items: components['schemas']['app__modules__materials__schemas______-Output'][]
+      total: number
+      page: number
+      page_size: number
+      pages: number
+    }
+    app__shared__kernel__pagination__PaginatedResponse________2: {
+      items: components['schemas']['app__modules__comments__schemas______-Output'][]
+      total: number
+      page: number
+      page_size: number
+      pages: number
     }
   }
   responses: never
@@ -5733,7 +5912,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['PaginatedResponse______']
+          'application/json': components['schemas']['app__shared__kernel__pagination__PaginatedResponse________1']
         }
       }
       422: {
@@ -6563,6 +6742,8 @@ export interface operations {
         account_id?: string | null
         category_id?: string | null
         keyword?: string | null
+        sort_by?: 'occurred_at' | 'type' | 'amount_cent' | 'account' | 'category' | 'merchant'
+        sort_order?: 'asc' | 'desc'
       }
       header?: never
       path?: never
@@ -6696,6 +6877,319 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['BillMonthSummaryRead']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5217\u51FA\u7BA1\u7406\u8BC4\u8BBA_api_v1_comments_admin_get': {
+    parameters: {
+      query?: {
+        page?: number
+        page_size?: number
+        status?: string | null
+        is_deleted?: boolean
+        path?: string | null
+        search?: string | null
+        sort_by?: 'created_at' | 'like_count'
+        sort_order?: 'asc' | 'desc'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas____________2']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6279\u91CF\u64CD\u4F5C\u8BC4\u8BBA_api_v1_comments_admin_batch_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__comments__schemas__________-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas____________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u8BC4\u8BBA_api_v1_comments_admin__comment_id__delete': {
+    parameters: {
+      query?: {
+        permanent?: boolean
+      }
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u8BC4\u8BBA\u72B6\u6001_api_v1_comments_admin__comment_id__patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__comments__schemas__________1']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u56DE\u590D\u8BC4\u8BBA_api_v1_comments_admin__comment_id__reply_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__comments__schemas__________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6062\u590D\u8BC4\u8BBA_api_v1_comments_admin__comment_id__restore_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5217\u51FA\u8BC4\u8BBA_api_v1_comments_get': {
+    parameters: {
+      query: {
+        path: string
+        page?: number
+        page_size?: number
+        sort?: 'newest' | 'oldest' | 'hot'
+        include_pending?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__shared__kernel__pagination__PaginatedResponse________2']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u53D1\u8868\u8BC4\u8BBA_api_v1_comments_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__comments__schemas______-Input']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________6']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u70B9\u8D5E\u8BC4\u8BBA_api_v1_comments__comment_id__like_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________7']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u53D6\u6D88\u70B9\u8D5E\u8BC4\u8BBA_api_v1_comments__comment_id__like_delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        comment_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__comments__schemas__________7']
         }
       }
       422: {
@@ -7960,7 +8454,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__system__schemas__________4']
+          'application/json': components['schemas']['app__modules__system__schemas____________5']
         }
       }
       422: {
@@ -8011,56 +8505,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__system__schemas__________4']
-        }
-      }
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  '\u83B7\u53D6Twikoo\u5BC6\u7801_api_v1_system_twikoo_password_get': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Twikoo______-Output']
-        }
-      }
-    }
-  }
-  '\u91CD\u7F6ETwikoo\u5BC6\u7801\u63A5\u53E3_api_v1_system_twikoo_password_reset_post': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['Twikoo______-Input']
-      }
-    }
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Twikoo______-Output']
         }
       }
       422: {
@@ -9776,6 +10220,28 @@ export interface operations {
         task_id?: string | null
         page?: number
         page_size?: number
+        keyword?: string | null
+        trigger?: ('manual' | 'schedule') | null
+        status?:
+          | (
+              | 'queued'
+              | 'running'
+              | 'success'
+              | 'failed'
+              | 'cancelled'
+              | 'timed_out'
+              | 'interrupted'
+            )
+          | null
+        sort_by?:
+          | 'task_name'
+          | 'trigger'
+          | 'status'
+          | 'started_at'
+          | 'finished_at'
+          | 'exit_code'
+          | 'created_at'
+        sort_order?: 'asc' | 'desc'
       }
       header?: never
       path?: never

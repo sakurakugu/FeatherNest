@@ -5,6 +5,7 @@ from app.modules.ai_chat import models as ai_chat_models  # noqa: F401
 from app.modules.auth import device_models as auth_device_models  # noqa: F401
 from app.modules.articles import models as articles_models  # noqa: F401
 from app.modules.bills import models as bills_models  # noqa: F401
+from app.modules.comments import models as comments_models  # noqa: F401
 from app.modules.materials import models as materials_models  # noqa: F401
 from app.modules.feed import models as feed_models  # noqa: F401
 from app.modules.files import models as files_models  # noqa: F401

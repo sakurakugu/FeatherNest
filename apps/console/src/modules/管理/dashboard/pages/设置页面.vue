@@ -13,12 +13,14 @@ const loadError = ref(false)
 const saving = ref(false)
 const commentsEnabled = ref(true)
 const commentsHidden = ref(false)
+const commentsRequireApproval = ref(true)
 const toolsEnabled = ref(true)
 const aiChatEnabled = ref(false)
 
 function 应用设置(data: Awaited<ReturnType<typeof 获取管理设置>>) {
   commentsEnabled.value = data.comments_enabled !== false
   commentsHidden.value = data.comments_hidden === true
+  commentsRequireApproval.value = data.comments_require_approval !== false
   toolsEnabled.value = data.tools_enabled !== false
   aiChatEnabled.value = data.ai_chat_enabled !== false
 }
@@ -41,6 +43,7 @@ async function fetchSettings() {
 async function saveSettings(payload: {
   comments_enabled?: boolean
   comments_hidden?: boolean
+  comments_require_approval?: boolean
   tools_enabled?: boolean
   ai_chat_enabled?: boolean
 }) {
@@ -65,6 +68,10 @@ function saveCommentsEnabled(value: string | number | boolean) {
 
 function saveCommentsHidden(value: string | number | boolean) {
   return saveSettings({ comments_hidden: Boolean(value) })
+}
+
+function saveCommentsRequireApproval(value: string | number | boolean) {
+  return saveSettings({ comments_require_approval: Boolean(value) })
 }
 
 function saveToolsEnabled(value: string | number | boolean) {
@@ -124,6 +131,18 @@ onMounted(fetchSettings)
             :model-value="commentsHidden"
             :loading="saving"
             @update:model-value="saveCommentsHidden"
+          />
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-copy">
+            <strong>游客评论需审核</strong>
+            <span>开启后，游客新评论需在「评论管理」里审核通过才显示；站长评论始终直接显示</span>
+          </div>
+          <ElSwitch
+            :model-value="commentsRequireApproval"
+            :loading="saving"
+            @update:model-value="saveCommentsRequireApproval"
           />
         </div>
       </section>

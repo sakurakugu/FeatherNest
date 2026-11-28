@@ -8,7 +8,7 @@ import {
   type MediaStatus,
   type MediaType,
 } from '@feathernest/module-media'
-import { BlogTwikooPanel } from '@feathernest/module-blog/widgets'
+import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
 import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -251,12 +251,11 @@ onMounted(() => {
       </div>
     </div>
 
-    <BlogTwikooPanel
+    <BlogCommentsPanel
       class="media-comment-panel"
       path="/media/books"
       title="推书评论区"
-      empty-description="推书评论区尚未配置 Twikoo 服务地址"
-      :hide-admin-entry="true"
+      target-title="推书"
       :visibility="settings.commentVisibility"
     />
 

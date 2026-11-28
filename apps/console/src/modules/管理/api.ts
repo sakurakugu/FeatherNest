@@ -16,7 +16,12 @@ import type {
   PushToken,
   PushTokenCreated,
   SystemStatus,
-  TwikooPasswordState,
+  评论管理列表查询,
+  评论管理列表响应,
+  评论管理信息,
+  评论批量操作,
+  评论批量操作结果,
+  评论状态,
 } from './types'
 
 export async function 获取公告列表(query: AnnouncementListQuery): Promise<AnnouncementListResponse> {
@@ -65,7 +70,10 @@ export async function 获取管理设置(): Promise<AdminSettings> {
 
 export async function 更新管理设置(
   payload: Partial<
-    Pick<AdminSettings, 'comments_enabled' | 'comments_hidden' | 'tools_enabled' | 'ai_chat_enabled'>
+    Pick<
+      AdminSettings,
+      'comments_enabled' | 'comments_hidden' | 'comments_require_approval' | 'tools_enabled' | 'ai_chat_enabled'
+    >
   >,
 ): Promise<AdminSettings> {
   const { data } = await api.patch<AdminSettings>('/system/settings', payload)
@@ -74,11 +82,6 @@ export async function 更新管理设置(
 
 export async function 获取系统状态(): Promise<SystemStatus> {
   const { data } = await api.get<SystemStatus>('/system/status')
-  return data
-}
-
-export async function 获取Twikoo密码状态(): Promise<TwikooPasswordState> {
-  const { data } = await api.get<TwikooPasswordState>('/system/twikoo/password')
   return data
 }
 
@@ -124,8 +127,48 @@ export async function 创建MCP令牌(payload: MCPTokenCreatePayload): Promise<M
   return data
 }
 
-export async function 重置Twikoo密码(password: string): Promise<TwikooPasswordState> {
-  const { data } = await api.post<TwikooPasswordState>('/system/twikoo/password/reset', { password })
+/** 后台评论管理列表（平铺，含统计与目标页面分布） */
+export async function 获取评论管理列表(查询: 评论管理列表查询): Promise<评论管理列表响应> {
+  const { data } = await api.get<评论管理列表响应>('/comments/admin', {
+    params: {
+      page: 查询.page,
+      page_size: 查询.pageSize,
+      status: 查询.status || undefined,
+      is_deleted: 查询.isDeleted ?? false,
+      path: 查询.path?.trim() || undefined,
+      search: 查询.search?.trim() || undefined,
+      sort_by: 查询.sortBy ?? 'created_at',
+      sort_order: 查询.sortOrder ?? 'desc',
+    },
+  })
+  return data
+}
+
+export async function 更新评论状态(id: string, status: 评论状态): Promise<评论管理信息> {
+  const { data } = await api.patch<评论管理信息>(`/comments/admin/${id}`, { status })
+  return data
+}
+
+/** 以站长身份回复指定评论 */
+export async function 回复评论(id: string, content: string): Promise<评论管理信息> {
+  const { data } = await api.post<评论管理信息>(`/comments/admin/${id}/reply`, { content })
+  return data
+}
+
+export async function 删除评论(id: string, permanent = false): Promise<void> {
+  await api.delete(`/comments/admin/${id}`, { params: { permanent } })
+}
+
+export async function 恢复评论(id: string): Promise<评论管理信息> {
+  const { data } = await api.post<评论管理信息>(`/comments/admin/${id}/restore`)
+  return data
+}
+
+export async function 批量操作评论(
+  ids: string[],
+  action: 评论批量操作,
+): Promise<评论批量操作结果> {
+  const { data } = await api.post<评论批量操作结果>('/comments/admin/batch', { ids, action })
   return data
 }
 

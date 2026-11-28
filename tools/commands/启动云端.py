@@ -357,11 +357,11 @@ def 启动开发版(use_venv: bool) -> None:
     compose_path = COMPOSE_FILE
     验证DockerCompose镜像(compose_path)
 
-    echo("开始安装 docker 依赖: postgres redis minio twikoo")
+    echo("开始安装 docker 依赖: postgres redis minio")
     subprocess.run(
         组合Compose命令(
             "--file", str(COMPOSE_FILE.with_name("docker-compose.dev.yml")),
-            "up", "-d", "postgres", "redis", "minio", "twikoo",
+            "up", "-d", "postgres", "redis", "minio",
         ),
         check=True,
         cwd=ROOT_DIR,
@@ -441,7 +441,6 @@ def 启动开发版(use_venv: bool) -> None:
     print("本地开发环境已启动:")
     print(f"  前端: http://localhost:{FRONTEND_DEV_PORT}/")
     print("  后端:  http://localhost:8000/api/docs")
-    print("  Twikoo: http://localhost:8001/")
     print(f"  后端日志:  {BACKEND_LOG}")
     print(f"  前端日志: {FRONTEND_LOG}")
     print("")
@@ -471,7 +470,7 @@ def 显示开发状态() -> None:
     os.chdir(ROOT_DIR)
     echo("Docker 依赖状态:")
     try:
-        subprocess.run(组合Compose命令("ps", "postgres", "redis", "minio", "twikoo"), check=False, cwd=ROOT_DIR)
+        subprocess.run(组合Compose命令("ps", "postgres", "redis", "minio"), check=False, cwd=ROOT_DIR)
     except subprocess.CalledProcessError as e:
         print(f"检查 Docker 依赖状态时出错: {e}")
         return
@@ -502,7 +501,7 @@ def 停止开发版() -> None:
 
     echo("正在停止 docker 依赖")
     try:
-        subprocess.run(组合Compose命令("stop", "postgres", "redis", "minio", "twikoo"), check=False, cwd=ROOT_DIR)
+        subprocess.run(组合Compose命令("stop", "postgres", "redis", "minio"), check=False, cwd=ROOT_DIR)
     except KeyboardInterrupt:
         pass
 
@@ -533,7 +532,7 @@ def 构建并启动后端() -> None:
     subprocess.run(组合Compose命令("build", "backend"), check=True, cwd=ROOT_DIR)
     echo("启动后端依赖")
     subprocess.run(
-        组合Compose命令("up", "-d", "postgres", "redis", "minio", "twikoo"),
+        组合Compose命令("up", "-d", "postgres", "redis", "minio"),
         check=True,
         cwd=ROOT_DIR,
     )
@@ -541,7 +540,7 @@ def 构建并启动后端() -> None:
     等待DockerCompose服务就绪("postgres", timeout=90)
     更新生产数据库()
     echo("启动后端")
-    subprocess.run(组合Compose命令("up", "-d", "backend", "twikoo"), check=True, cwd=ROOT_DIR)
+    subprocess.run(组合Compose命令("up", "-d", "backend"), check=True, cwd=ROOT_DIR)
     echo("等待后端就绪")
     等待DockerCompose服务就绪("backend", timeout=120)
 

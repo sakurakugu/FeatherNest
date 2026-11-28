@@ -11,7 +11,7 @@ import MarkdownRenderer from '@feathernest/module-articles/components/Markdown�
 import { 使用设置存储 } from '@feathernest/domain/system'
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
 import { 站点作者名 } from '../constants/siteProfile'
-import TwikooPanel from './评论面板.vue'
+import CommentsPanel from './评论面板.vue'
 
 const props = defineProps<{
   momentId: string
@@ -184,9 +184,9 @@ watch(
           </div>
         </div>
 
-        <TwikooPanel
+        <CommentsPanel
           :path="commentsPath"
-          :hide-admin-entry="true"
+          :target-title="moment.title ?? ''"
           :visibility="settings.commentVisibility"
         />
       </template>

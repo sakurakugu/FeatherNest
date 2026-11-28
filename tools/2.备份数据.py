@@ -4,7 +4,6 @@
 
 - PostgreSQL
 - MinIO
-- Twikoo
 
 如需附带 Redis，可显式传入 `--with-redis`。
 """
@@ -29,8 +28,8 @@ from typing import Iterable
 云端_env_示例文件 = 云端应用目录 / ".env.example"
 云端_compose_文件 = 云端应用目录 / "docker-compose.yml"
 默认备份目录 = 仓库根目录 / "backups"
-默认组件列表 = ("postgres", "minio", "twikoo")
-可选组件列表 = ("postgres", "minio", "twikoo", "redis")
+默认组件列表 = ("postgres", "minio")
+可选组件列表 = ("postgres", "minio", "redis")
 
 
 class 备份异常(RuntimeError):
@@ -328,17 +327,6 @@ def 导出Minio(backup_dir: Path) -> 备份文件信息:
     )
 
 
-def 导出Twikoo(backup_dir: Path) -> 备份文件信息:
-    """导出 Twikoo 数据目录。"""
-    return 导出容器目录(
-        service="twikoo",
-        组件名="Twikoo",
-        容器内目录="/app/data",
-        输出文件名="twikoo-data.tar.gz",
-        backup_dir=backup_dir,
-    )
-
-
 def 导出Redis(backup_dir: Path) -> 备份文件信息:
     """导出 Redis 数据目录。"""
     return 导出容器目录(
@@ -477,7 +465,6 @@ def 执行创建备份(args: argparse.Namespace) -> int:
         for 组件, 导出函数 in (
             ("postgres", 导出Postgres),
             ("minio", 导出Minio),
-            ("twikoo", 导出Twikoo),
             ("redis", 导出Redis),
         ):
             if 组件 not in 组件列表:
@@ -574,7 +561,7 @@ def 构造参数解析器() -> argparse.ArgumentParser:
         "--components",
         type=解析组件,
         default=默认组件列表,
-        help="要备份的组件，逗号分隔：postgres,minio,twikoo,redis",
+        help="要备份的组件，逗号分隔：postgres,minio,redis",
     )
     create_parser.add_argument(
         "--with-redis",

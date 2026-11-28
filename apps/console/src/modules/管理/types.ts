@@ -1,5 +1,10 @@
 import type { HealthCheckRead, PublicSettings } from '../../modules/系统/types'
 
+/** 后台管理设置：在公开设置基础上增加仅后台可见的开关 */
+export type AdminSettings = PublicSettings & {
+  comments_require_approval: boolean
+}
+
 export interface AnnouncementRecord {
   id: string
   title: string
@@ -38,8 +43,6 @@ export interface AnnouncementPayload {
   content: string
   is_active: boolean
 }
-
-export type AdminSettings = PublicSettings
 
 export interface SystemRequestEvent {
   method: string
@@ -85,11 +88,83 @@ export interface SystemStatus {
   runtime: SystemRuntimeSnapshot
 }
 
-export interface TwikooPasswordState {
-  available: boolean
-  detail: string
-  last_reset_password: string | null
-  last_reset_at: string | null
+export type 评论状态 = 'pending' | 'approved' | 'rejected'
+
+/** 筛选值：'trash' 表示回收站（已删除的评论） */
+export type 评论筛选状态 = 评论状态 | 'trash'
+
+export type 评论排序字段 = 'created_at' | 'like_count'
+
+export type 评论排序方向 = 'asc' | 'desc'
+
+export type 评论批量操作 = 'approve' | 'reject' | 'delete'
+
+/** 评论管理排序选项（界面值） */
+export type 评论排序选项值 = 'newest' | 'oldest' | 'hot'
+
+export interface 评论路径统计 {
+  path: string
+  title: string | null
+  count: number
+}
+
+export interface 评论统计信息 {
+  total: number
+  pending: number
+  approved: number
+  rejected: number
+  trash: number
+  paths: 评论路径统计[]
+}
+
+export interface 评论管理信息 {
+  id: string
+  parent_id: string | null
+  reply_to_id: string | null
+  reply_to_nickname: string | null
+  nickname: string
+  website: string | null
+  avatar: string | null
+  content: string
+  is_admin: boolean
+  status: 评论状态
+  like_count: number
+  liked: boolean
+  created_at: string
+  /** 管理列表为平铺结构，该字段恒为空数组 */
+  replies: 评论管理信息[]
+  target_path: string
+  target_title: string | null
+  email: string | null
+  ip_address: string | null
+  user_agent: string | null
+  is_deleted: boolean
+  deleted_at: string | null
+  updated_at: string
+}
+
+export interface 评论管理列表响应 {
+  items: 评论管理信息[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+  counts: 评论统计信息
+}
+
+export interface 评论管理列表查询 {
+  page: number
+  pageSize: number
+  status?: 评论状态
+  isDeleted?: boolean
+  path?: string
+  search?: string
+  sortBy?: 评论排序字段
+  sortOrder?: 评论排序方向
+}
+
+export interface 评论批量操作结果 {
+  updated: number
 }
 
 export type AIAccessPolicy = 'login' | 'admin'

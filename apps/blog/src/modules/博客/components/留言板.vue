@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChatLineRound } from '@element-plus/icons-vue'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
-import { BlogTwikooPanel } from '@feathernest/module-blog/widgets'
+import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
 import { ElIcon } from 'element-plus'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 
@@ -34,11 +34,10 @@ const guestbookContent = `
       />
     </section>
 
-    <BlogTwikooPanel
+    <BlogCommentsPanel
       path="/guestbook"
       title="开始留言"
-      empty-description="留言板尚未配置 Twikoo 服务地址"
-      :hide-admin-entry="true"
+      target-title="留言"
       :visibility="settings.commentVisibility"
     />
   </div>

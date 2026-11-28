@@ -17,10 +17,11 @@ from app.modules.system.models import (
     SYSTEM_SETTING_AI_CHAT_ENABLED,
     SYSTEM_SETTING_COMMENTS_ENABLED,
     SYSTEM_SETTING_COMMENTS_HIDDEN,
+    SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
     SYSTEM_SETTING_TOOLS_ENABLED,
     系统设置,
 )
-from app.modules.system.schemas import 系统设置信息, 系统设置更新, 系统状态
+from app.modules.system.schemas import 公开系统设置信息, 系统设置信息, 系统设置更新, 系统状态
 
 psutil.cpu_percent(interval=None)
 
@@ -35,6 +36,7 @@ _STATUS_STALE_SECONDS = 45.0
 系统设置布尔键 = (
     SYSTEM_SETTING_COMMENTS_ENABLED,
     SYSTEM_SETTING_COMMENTS_HIDDEN,
+    SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
     SYSTEM_SETTING_TOOLS_ENABLED,
     SYSTEM_SETTING_AI_CHAT_ENABLED,
 )
@@ -65,6 +67,7 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
     settings = {setting.key: setting for setting in result.scalars().all()}
     comments_enabled_setting = settings.get(SYSTEM_SETTING_COMMENTS_ENABLED)
     comments_hidden_setting = settings.get(SYSTEM_SETTING_COMMENTS_HIDDEN)
+    comments_require_approval_setting = settings.get(SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL)
     tools_enabled_setting = settings.get(SYSTEM_SETTING_TOOLS_ENABLED)
     ai_chat_enabled_setting = settings.get(SYSTEM_SETTING_AI_CHAT_ENABLED)
     response = 系统设置信息(
@@ -73,6 +76,11 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
         else False,
         comments_hidden=comments_hidden_setting.bool_value
         if comments_hidden_setting is not None and comments_hidden_setting.bool_value is not None
+        else True,
+        # 未配置时默认开启游客评论审核。
+        comments_require_approval=comments_require_approval_setting.bool_value
+        if comments_require_approval_setting is not None
+        and comments_require_approval_setting.bool_value is not None
         else True,
         tools_enabled=tools_enabled_setting.bool_value
         if tools_enabled_setting is not None and tools_enabled_setting.bool_value is not None
@@ -83,6 +91,16 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
     )
     last_modified = max((setting.updated_at for setting in settings.values()), default=系统设置默认更新时间)
     return response, last_modified
+
+
+def 构建公开系统设置(设置信息: 系统设置信息) -> 公开系统设置信息:
+    """裁剪出公开可见的系统设置，避免暴露后台运维配置。"""
+    return 公开系统设置信息(
+        comments_enabled=设置信息.comments_enabled,
+        comments_hidden=设置信息.comments_hidden,
+        tools_enabled=设置信息.tools_enabled,
+        ai_chat_enabled=设置信息.ai_chat_enabled,
+    )
 
 
 async def _构建系统状态() -> 系统状态:
@@ -179,6 +197,12 @@ async def 更新系统设置(db: AsyncSession, body: 系统设置更新) -> 系�
         await _set_bool_setting(db, SYSTEM_SETTING_COMMENTS_ENABLED, body.comments_enabled)
     if body.comments_hidden is not None:
         await _set_bool_setting(db, SYSTEM_SETTING_COMMENTS_HIDDEN, body.comments_hidden)
+    if body.comments_require_approval is not None:
+        await _set_bool_setting(
+            db,
+            SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
+            body.comments_require_approval,
+        )
     if body.tools_enabled is not None:
         await _set_bool_setting(db, SYSTEM_SETTING_TOOLS_ENABLED, body.tools_enabled)
     if body.ai_chat_enabled is not None:

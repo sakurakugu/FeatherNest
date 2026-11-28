@@ -5,7 +5,7 @@ import ArticleReaderContentSection from './阅读器内容区.vue'
 import ArticleReaderFooterSection from './阅读器页脚.vue'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleReaderHeaderSection from './阅读器标题区.vue'
-import TwikooPanel from './评论面板.vue'
+import CommentsPanel from './评论面板.vue'
 import { 使用文章阅读器 } from '../composables/使用文章阅读器'
 
 const props = defineProps<{
@@ -95,9 +95,9 @@ const {
             @article-click="handleRelatedClick"
           />
 
-          <TwikooPanel
+          <CommentsPanel
             :path="articleCommentsPath"
-            :hide-admin-entry="true"
+            :target-title="articleStore.current.title"
             :visibility="settings.commentVisibility"
           />
         </div>

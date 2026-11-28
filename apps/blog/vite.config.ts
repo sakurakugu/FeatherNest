@@ -110,7 +110,6 @@ function resolveManualChunk(id: string) {
 //
 export default defineConfig({
   base: '/',
-  define: { 'import.meta.env.VITE_TWIKOO_ENV_ID': JSON.stringify(process.env.VITE_TWIKOO_ENV_ID || '/twikoo') },
   resolve: {
     alias: createFrontendAliasEntries({
       appDir: __dirname,

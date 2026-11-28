@@ -137,6 +137,16 @@ class 系统设置信息(BaseModel):
 
     comments_enabled: bool = False
     comments_hidden: bool = True
+    comments_require_approval: bool = True
+    tools_enabled: bool = False
+    ai_chat_enabled: bool = False
+
+
+class 公开系统设置信息(BaseModel):
+    """公开可见的系统设置，不包含仅后台可见的运维配置。"""
+
+    comments_enabled: bool = False
+    comments_hidden: bool = True
     tools_enabled: bool = False
     ai_chat_enabled: bool = False
 
@@ -146,23 +156,9 @@ class 系统设置更新(BaseModel):
 
     comments_enabled: bool | None = None
     comments_hidden: bool | None = None
+    comments_require_approval: bool | None = None
     tools_enabled: bool | None = None
     ai_chat_enabled: bool | None = None
-
-
-class Twikoo密码状态信息(BaseModel):
-    """Twikoo 管理密码备忘与运维状态。"""
-
-    available: bool
-    detail: str
-    last_reset_password: str | None = None
-    last_reset_at: datetime | None = None
-
-
-class Twikoo密码重置请求(BaseModel):
-    """Twikoo 管理密码重置请求。"""
-
-    password: str = Field(min_length=6, max_length=128)
 
 
 class 页面浏览记录请求(BaseModel):

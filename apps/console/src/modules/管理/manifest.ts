@@ -53,8 +53,8 @@ export default {
       meta: { title: '推送管理' },
     },
     {
-      path: 'twikoo',
-      name: 'TwikooManage',
+      path: 'comments',
+      name: 'CommentsManage',
       component: () => import('../管理/dashboard/pages/评论管理页面.vue'),
       meta: { title: '评论管理' },
     },
@@ -67,6 +67,6 @@ export default {
     { routeName: 'FriendLinksManage', label: '友链管理', icon: Link, order: 3 },
     { routeName: 'AIManage', label: 'AI 管理', icon: ChatDotRound, order: 16 },
     { routeName: 'PushManage', label: '推送管理', icon: Message, order: 15 },
-    { routeName: 'TwikooManage', label: '评论管理', icon: ChatDotRound, order: 4 },
+    { routeName: 'CommentsManage', label: '评论管理', icon: ChatDotRound, order: 4 },
   ],
 } satisfies AppModule

@@ -49,7 +49,6 @@ python ./tools/1.启动项目.py --cloud --start
 | ---------- | ------- |
 | PostgreSQL | `15432` |
 | 后端 API   | `8000`  |
-| Twikoo     | `8001`  |
 | 博客及后台统一入口 | `5173` |
 | 后台内部开发服务 | `5176` |
 | 手机端前端 | `5174`  |
@@ -299,7 +298,7 @@ CORS_ORIGINS=["https://www.sakurakugu.com","https://sakurakugu.com","http://loca
 ```bash
 # 1. 启动依赖服务
 cd apps/cloud
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis minio twikoo
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis minio
 
 # 2. 后端开发服务器
 cd backend
@@ -435,7 +434,7 @@ python ./tools/1.启动项目.py --desktop --build --all
 <details>
 <summary>点击展开</summary>
 
-默认备份 PostgreSQL、MinIO、Twikoo，产物保存在仓库根目录 `backups/` 下：
+默认备份 PostgreSQL、MinIO，产物保存在仓库根目录 `backups/` 下：
 
 ```bash
 # 创建默认备份
@@ -463,7 +462,7 @@ python ./tools/2.备份数据.py prune --keep 7
 <details>
 <summary>点击展开</summary>
 
-启动脚本会在云端启动或执行 `db-upgrade` 时自动运行迁移；**检测到有待执行的迁移时，会自动先备份再升级**（备份范围默认 `postgres,minio,twikoo`，未运行的组件自动跳过，产出放在仓库根目录 `backups/`）：
+启动脚本会在云端启动或执行 `db-upgrade` 时自动运行迁移；**检测到有待执行的迁移时，会自动先备份再升级**（备份范围默认 `postgres,minio`，未运行的组件自动跳过，产出放在仓库根目录 `backups/`）：
 
 ```bash
 # 开发环境启动时自动迁移（有迁移时才备份）

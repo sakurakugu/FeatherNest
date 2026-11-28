@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { 获取名称缩写, 获取网站图标 } from '@feathernest/module-blog/friend-links/icon'
-import { BlogTwikooPanel, FriendLinkIcon } from '@feathernest/module-blog/widgets'
+import { BlogCommentsPanel, FriendLinkIcon } from '@feathernest/module-blog/widgets'
 import { Icon } from '@iconify/vue'
 import { ElEmpty, ElSkeleton } from 'element-plus'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -594,12 +594,11 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <BlogTwikooPanel
+    <BlogCommentsPanel
       class="friend-links-comment-panel"
       path="/friends"
       title="友链评论区"
-      empty-description="友链评论区尚未配置 Twikoo 服务地址"
-      :hide-admin-entry="true"
+      target-title="友链"
       :visibility="settings.commentVisibility"
     />
   </div>

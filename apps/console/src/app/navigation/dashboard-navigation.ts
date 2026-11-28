@@ -20,7 +20,7 @@ const 导航图标路径: Record<string, string> = {
     'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
   AIManage: 'M4 6h16v13H4ZM8 10v2M16 10v2M9 16h6M12 3v3M2 10v5M22 10v5',
   PushManage: 'M22 2 9 15M22 2l-7 20-6-7-7-6Z',
-  TwikooManage: 'M4 5.5h16v11H9l-5 4z',
+  CommentsManage: 'M4 5.5h16v11H9l-5 4z',
 }
 
 export function 过滤仪表盘菜单项(): 控制台菜单项[] {

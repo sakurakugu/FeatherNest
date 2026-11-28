@@ -41,7 +41,7 @@ COPY configs ./configs
 COPY packages ./packages
 ARG SSG_API_BASE_URL=https://www.sakurakugu.com/api/v1
 ARG SITE_URL=https://www.sakurakugu.com
-ENV SSG_API_BASE_URL=${SSG_API_BASE_URL} SITE_URL=${SITE_URL} VITE_API_BASE=/api/v1 VITE_TWIKOO_ENV_ID=/twikoo
+ENV SSG_API_BASE_URL=${SSG_API_BASE_URL} SITE_URL=${SITE_URL} VITE_API_BASE=/api/v1
 RUN npm run build --workspace console && npm run build --workspace blog
 FROM nginx:alpine
 COPY --from=builder /app/apps/blog/dist /usr/share/nginx/html

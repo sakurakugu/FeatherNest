@@ -16,6 +16,7 @@ from app.modules.articles.api import router as articles_router
 from app.modules.articles.ai_api import router as articles_ai_router
 from app.modules.articles.taxonomy_api import router as cat_tag_router
 from app.modules.bills.api import router as bills_router
+from app.modules.comments.api import router as comments_router
 from app.modules.materials.api import router as materials_router
 from app.modules.auth.device_api import router as auth_device_router
 from app.modules.auth.mcp_api import router as auth_mcp_router
@@ -54,6 +55,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         materials_router,
         todos_router,
         bills_router,
+        comments_router,
         file_transfer_router,
         files_router,
         media_router,

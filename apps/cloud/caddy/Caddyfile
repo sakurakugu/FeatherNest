@@ -19,15 +19,6 @@ www.sakurakugu.top {
 www.sakurakugu.com {
     encode zstd gzip
 
-    handle /twikoo {
-        rewrite * /
-        reverse_proxy twikoo:8080
-    }
-
-    handle_path /twikoo/* {
-        reverse_proxy twikoo:8080
-    }
-
     handle /api/* {
         reverse_proxy backend:8000
     }
@@ -41,21 +32,12 @@ www.sakurakugu.com {
     }
 }
 
-# API 与 Twikoo 评论服务。
+# API 服务。
 # .top 保留为镜像直连，兼容仍指向旧域名的客户端与历史文件地址。
 api.sakurakugu.com, api.sakurakugu.top {
     encode zstd gzip
     request_body {
         max_size 12MB
-    }
-
-    handle /twikoo {
-        rewrite * /
-        reverse_proxy twikoo:8080
-    }
-
-    handle_path /twikoo/* {
-        reverse_proxy twikoo:8080
     }
 
     handle /v1 {
