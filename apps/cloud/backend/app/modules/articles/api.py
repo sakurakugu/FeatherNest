@@ -44,7 +44,7 @@ from app.modules.articles.queries import (
     未分类文章分类筛选值,
     取消按标识点赞文章,
 )
-from app.modules.articles.schema import 构建文章读取响应
+from app.modules.articles.schema import 构建文章元数据响应, 构建文章读取响应
 from app.modules.articles.schemas import (
     分类信息,
     文章创建,
@@ -100,8 +100,11 @@ async def list_all_meta(
     Returns:
         list[文章元数据信息]: 文章元数据列表
     """
+    from app.modules.users.common import 获取唯一用户
+
+    author = user or await 获取唯一用户(db)
     articles = await 列出全部文章元数据(db, user=user)
-    return [文章元数据信息.model_validate(a) for a in articles]
+    return [构建文章元数据响应(a, author) for a in articles]
 
 
 @router.get("", response_model=PaginatedResponse)
@@ -378,12 +381,15 @@ async def 获取文章相关(
     Returns:
         文章相关响应: 相关文章与随机推荐列表
     """
+    from app.modules.users.common import 获取唯一用户
+
+    author = user or await 获取唯一用户(db)
     prev_article, next_article, related, random = await 获取相关和随机文章(db, slug, user)
     return 文章相关响应(
         prev=文章导航信息.model_validate(prev_article) if prev_article is not None else None,
         next=文章导航信息.model_validate(next_article) if next_article is not None else None,
-        related=[文章元数据信息.model_validate(a) for a in related],
-        random=[文章元数据信息.model_validate(a) for a in random],
+        related=[构建文章元数据响应(a, author) for a in related],
+        random=[构建文章元数据响应(a, author) for a in random],
     )
 
 

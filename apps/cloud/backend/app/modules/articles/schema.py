@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.modules.articles.models import 文章, 博客发布
-from app.modules.articles.schemas import 文章列表项, 文章信息
+from app.modules.articles.schemas import 文章元数据信息, 文章列表项, 文章信息
 from app.modules.users.models import 用户
 from app.shared.storage.file_url import 签署托管文件URL, 签署文本中托管文件URL
 
@@ -42,3 +42,9 @@ def 构建文章列表项响应(
         return response
 
     return response.model_copy(update={"cover_url": 签署托管文件URL(response.cover_url)})
+
+
+def 构建文章元数据响应(article: 博客发布, author: 用户) -> 文章元数据信息:
+    """构造文章最小元数据响应。"""
+    setattr(article, "author", author)
+    return 文章元数据信息.model_validate(article)

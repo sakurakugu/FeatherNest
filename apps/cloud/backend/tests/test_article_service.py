@@ -29,8 +29,8 @@ from app.modules.articles.queries import (
     列出我的文章,
     取消按标识点赞文章,
 )
-from app.modules.articles.schema import 构建文章读取响应
-from app.modules.articles.schemas import 分类创建, 分类信息, 标签创建, 标签信息, 文章元数据信息, 文章更新
+from app.modules.articles.schema import 构建文章元数据响应, 构建文章读取响应
+from app.modules.articles.schemas import 分类创建, 分类信息, 标签创建, 标签信息, 文章更新
 from app.modules.articles.search import 构建文章搜索条件
 from app.modules.articles.taxonomy import 创建分类, 创建标签, 列出我的有文章分类
 from app.modules.articles.taxonomy import 列出可见分类, 列出可见标签
@@ -231,7 +231,7 @@ class 文章服务测试(unittest.TestCase):
 
     def test_文章元数据响应包含作者信息(self) -> None:
         article = build_article()
-        article.author = 用户(
+        author = 用户(
             id=generate_uuid7(),
             username="author",
             password_hash="x",
@@ -239,7 +239,7 @@ class 文章服务测试(unittest.TestCase):
         )
         article.tags = []
 
-        response = 文章元数据信息.model_validate(article)
+        response = 构建文章元数据响应(article, author)
 
         self.assertEqual(response.author.username, "author")
 
