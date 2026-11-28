@@ -147,7 +147,7 @@ const managementEntries = computed(() => {
     >
       <UniversalAvatar
         class="hero-card__avatar"
-        :src="auth.user?.avatar_url || 默认头像地址"
+        :src="默认头像地址"
         :text="displayName"
         alt="用户头像"
         :size="52"

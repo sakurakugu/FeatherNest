@@ -2544,7 +2544,6 @@ export interface components {
       is_active: boolean
       is_deleted?: boolean
       deleted_at?: string | null
-      created_by: string
       created_at: string
       updated_at: string
     }
@@ -2965,7 +2964,6 @@ export interface components {
       items: components['schemas']['WidgetTodoSummaryItemRead'][]
     }
     WidgetSummaryRead: {
-      user_id: string
       username: string
       pending_count: number
       pinned_count: number
@@ -3036,8 +3034,8 @@ export interface components {
       last_ip?: string | null
       last_user_agent?: string | null
       expires_at: string
-      last_used_at?: string | null
-      created_at?: string | null
+      last_used_at: string
+      created_at: string
       is_current?: boolean
     }
     app__modules__ai_chat__schemas__AI______1: {
@@ -3081,7 +3079,6 @@ export interface components {
     }
     app__modules__ai_chat__schemas__AI________1: {
       id: string
-      user_id: string | null
       provider: string
       model: string
       status: string
@@ -3267,7 +3264,6 @@ export interface components {
     }
     app__modules__auth__device_schemas__________2: {
       id: string
-      user_id: string
       device_name: string
       device_type: string
       scope: string
@@ -3293,7 +3289,6 @@ export interface components {
     }
     app__modules__auth__device_schemas_____________3: {
       id: string
-      user_id: string
       device_name: string
       device_type: string
       scope: string
@@ -3594,7 +3589,6 @@ export interface components {
       view_count: number
       like_count: number
       liked?: boolean
-      user_id: string
       images?: components['schemas']['app__modules__moments__schemas__________2'][]
       is_deleted?: boolean
       deleted_at?: string | null
@@ -3934,7 +3928,6 @@ export interface components {
     'app__modules__users__schemas______-Output': {
       id: string
       username: string
-      avatar_url?: string | null
       about?: string | null
       created_at: string
     }
@@ -3945,7 +3938,6 @@ export interface components {
     'app__modules__users__schemas________-Output': {
       id: string
       username: string
-      avatar_url?: string | null
     }
   }
   responses: never

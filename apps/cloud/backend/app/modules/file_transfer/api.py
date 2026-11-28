@@ -5,11 +5,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from typing import Any
-from uuid import UUID
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
 from starlette.websockets import WebSocketState
 
 from app.modules.auth.sessions import get_session
@@ -200,14 +198,13 @@ async def _校验WebSocket登录态(websocket: WebSocket) -> 用户 | None:
     if session is None:
         return None
 
-    try:
-        user_id = UUID(session.user_id)
-    except ValueError:
-        return None
-
     async with async_session_factory() as db:
-        result = await db.execute(select(用户).where(用户.id == user_id))
-        return result.scalar_one_or_none()
+        from app.modules.users.common import 获取唯一用户
+
+        try:
+            return await 获取唯一用户(db)
+        except HTTPException:
+            return None
 
 
 @router.websocket("/ws")

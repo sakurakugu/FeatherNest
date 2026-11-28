@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 async def _锁定文章(db: AsyncSession, article_id: str, user: 用户) -> 文章:
-    await db.execute(select(文章.id).where(文章.id == article_id, 文章.author_id == user.id).with_for_update())
+    await db.execute(select(文章.id).where(文章.id == article_id).with_for_update())
     article = await 获取文章或404(db, article_id)
     确保文章写入权限(article, user)
     return article

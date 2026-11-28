@@ -153,7 +153,6 @@ async def todos_uncomplete(args: dict[str, Any], context: MCP调用上下文) ->
     before = _待办读取(before_todo)
     actual_occurred_on = body.occurred_on or await _获取最近完成日(
         db,
-        user_id=context.user.id,
         todo_id=before_todo.id,
     )
     args["occurred_on"] = actual_occurred_on.isoformat() if actual_occurred_on else None

@@ -33,7 +33,6 @@ async def list_bill_accounts(db: AsyncSession, user: 用户) -> list[BillAccount
     await 确保默认账单设置(db, user)
     result = await db.execute(
         select(BillAccount)
-        .where(BillAccount.user_id == user.id)
         .order_by(BillAccount.created_at.asc())
     )
     accounts = result.scalars().all()
@@ -52,7 +51,6 @@ async def 列出账单分类(db: AsyncSession, user: 用户) -> list[BillCategor
     await 确保默认账单设置(db, user)
     result = await db.execute(
         select(BillCategory)
-        .where(BillCategory.user_id == user.id)
         .order_by(BillCategory.type.asc(), BillCategory.sort_order.asc(), BillCategory.created_at.asc())
     )
     categories = result.scalars().all()
@@ -64,7 +62,6 @@ async def list_bill_templates(db: AsyncSession, user: 用户) -> list[BillTempla
     await 确保默认账单设置(db, user)
     result = await db.execute(
         账单模板查询()
-        .where(BillTemplate.user_id == user.id)
         .order_by(BillTemplate.is_active.desc(), BillTemplate.day_of_month.asc(), BillTemplate.created_at.asc())
     )
     templates = result.scalars().unique().all()
@@ -83,7 +80,6 @@ async def 为月份生成账单模板(
     result = await db.execute(
         账单模板查询()
         .where(
-            BillTemplate.user_id == user.id,
             BillTemplate.is_active.is_(True),
         )
         .order_by(BillTemplate.day_of_month.asc(), BillTemplate.created_at.asc())
@@ -95,7 +91,6 @@ async def 为月份生成账单模板(
     template_ids = [template.id for template in templates]
     existing_result = await db.execute(
         select(BillRecord.template_id).where(
-            BillRecord.user_id == user.id,
             BillRecord.template_id.in_(template_ids),
             BillRecord.template_month == month_value,
         )
@@ -111,7 +106,6 @@ async def 为月份生成账单模板(
 
         db.add(
             BillRecord(
-                user_id=user.id,
                 type=template.type,
                 account_id=template.account_id,
                 target_account_id=template.target_account_id,
@@ -153,7 +147,6 @@ async def list_bill_records(
     await 为月份生成账单模板(db, user, month=month)
     _, start_at, end_at = 解析月份值(month)
     query = 账单记录查询().where(
-        BillRecord.user_id == user.id,
         BillRecord.occurred_at >= start_at,
         BillRecord.occurred_at < end_at,
     )
@@ -204,7 +197,6 @@ async def 获取账单月度汇总(
     result = await db.execute(
         账单记录查询()
         .where(
-            BillRecord.user_id == user.id,
             BillRecord.occurred_at >= start_at,
             BillRecord.occurred_at < end_at,
         )

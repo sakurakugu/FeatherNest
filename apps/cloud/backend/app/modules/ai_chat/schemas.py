@@ -101,7 +101,6 @@ class AI调用日志读取(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    user_id: UUID | None
     provider: str
     model: str
     status: str

@@ -41,8 +41,6 @@ def 用户可否管理已删除文章图片(user: 用户 | None, article_image: 
     """判断用户是否可读取已删除文章的图片。"""
     if user is None or article_image.article is None:
         return False
-    if article_image.article.author_id == user.id:
-        return True
     return True
 
 
@@ -50,8 +48,6 @@ def 用户可否管理已删除动态图片(user: 用户 | None, moment_image: �
     """判断用户是否可读取已删除动态的图片。"""
     if user is None or moment_image.moment is None:
         return False
-    if moment_image.moment.user_id == user.id:
-        return True
     return True
 
 
@@ -257,7 +253,7 @@ async def 获取公开文件(
             if not 用户可否管理已删除文章图片(resolved_user, article_image):
                 raise HTTPException(status_code=404, detail="文件不存在")
         elif not has_valid_signature and not (
-            resolved_user is not None and article.author_id == resolved_user.id
+            resolved_user is not None
             or article.blog is not None
             and storage_key in 收集托管文件存储键(article.blog.content, article.blog.cover_url)
             and 用户可否阅读文章(article.blog, resolved_user)
@@ -312,8 +308,6 @@ async def 获取公开文件(
                     else:
                         if resolved_user is None:
                             raise HTTPException(status_code=401, detail="未登录")
-                        if media_asset.user_id != resolved_user.id:
-                            raise HTTPException(status_code=404, detail="文件不存在")
                 elif 允许公开读取文娱资源:
                     允许公开缓存 = True
                 original_name = media_asset.original_name or "media-asset"
@@ -335,8 +329,6 @@ async def 获取公开文件(
                 if not has_valid_signature:
                     if resolved_user is None:
                         raise HTTPException(status_code=401, detail="未登录")
-                    if file_record.user_id != resolved_user.id:
-                        raise HTTPException(status_code=404, detail="文件不存在")
                 original_name = file_record.original_name
                 content_type = file_record.mime_type
                 source_size = file_record.size

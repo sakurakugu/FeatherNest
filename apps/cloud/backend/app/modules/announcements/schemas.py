@@ -35,7 +35,6 @@ class AnnouncementRead(BaseModel):
     is_active: bool
     is_deleted: bool = False
     deleted_at: datetime | None = None
-    created_by: UUID
     created_at: datetime
     updated_at: datetime
 

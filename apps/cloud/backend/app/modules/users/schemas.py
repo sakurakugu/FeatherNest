@@ -17,7 +17,6 @@ class 用户信息(BaseModel):
 
     id: UUID
     username: str
-    avatar_url: str | None = None
     about: str | None = None
     created_at: datetime
 
@@ -29,7 +28,6 @@ class 用户公开信息(BaseModel):
 
     id: UUID
     username: str
-    avatar_url: str | None = None
 
 
 class 用户更新(BaseModel):

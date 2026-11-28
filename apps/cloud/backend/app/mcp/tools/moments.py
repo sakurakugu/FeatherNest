@@ -99,9 +99,9 @@ def 校验动态最后编辑时间(actual: datetime, expected: str) -> None:
         )
 
 
-def _动态读取(moment: 动态) -> dict[str, Any]:
+def _动态读取(moment: 动态, user) -> dict[str, Any]:
     """将动态 ORM 对象转为稳定 JSON。"""
-    return 动态信息.model_validate(构建动态读取响应(moment)).model_dump(mode="json")
+    return 动态信息.model_validate(构建动态读取响应(moment, user)).model_dump(mode="json")
 
 
 def _动态快照(moment: 动态) -> dict[str, Any]:
@@ -113,7 +113,6 @@ def _动态快照(moment: 动态) -> dict[str, Any]:
         "is_published": moment.is_published,
         "view_count": moment.view_count,
         "like_count": moment.like_count,
-        "user_id": str(moment.user_id),
         "is_deleted": moment.is_deleted,
         "deleted_at": moment.deleted_at.isoformat() if moment.deleted_at else None,
         "published_at": moment.published_at.isoformat() if moment.published_at else None,
@@ -137,7 +136,6 @@ async def _重新加载动态(context: MCP调用上下文, moment_id: str, *, is
     db = _获取MCP会话(context)
     query = 动态查询().where(
         动态.id == moment_id,
-        动态.user_id == context.user.id,
         动态.is_deleted.is_(is_deleted),
     )
     result = await db.execute(query)
@@ -158,7 +156,6 @@ async def _列出我的全部动态(
     """查询当前用户动态，未删除列表默认包含草稿和已发布动态。"""
     db = _获取MCP会话(context)
     query = 动态查询().where(
-        动态.user_id == context.user.id,
         动态.is_deleted.is_(is_deleted),
     )
     if is_deleted:
@@ -172,7 +169,7 @@ async def _列出我的全部动态(
     result = await db.execute(query.offset((page - 1) * page_size).limit(page_size))
     items = result.scalars().unique().all()
     return {
-        "items": [_动态读取(item) for item in items],
+        "items": [_动态读取(item, context.user) for item in items],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -237,7 +234,7 @@ async def moments_get(args: dict[str, Any], context: MCP调用上下文) -> dict
     """读取单条动态详情。"""
     body = 动态ID参数.model_validate(args)
     moment = await _重新加载动态(context, body.moment_id, is_deleted=body.is_deleted)
-    return _动态读取(moment)
+    return _动态读取(moment, context.user)
 
 
 async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
@@ -252,7 +249,6 @@ async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> d
         title=body.title,
         content=body.content,
         is_published=body.is_published,
-        user_id=context.user.id,
         published_at=now if body.is_published else None,
         last_edited_at=now,
     )
@@ -271,7 +267,7 @@ async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> d
         "undoable": True,
         "undo_tool_name": "moments.delete",
         "after": after,
-        "data": _动态读取(reloaded),
+        "data": _动态读取(reloaded, context.user),
     }
 
 
@@ -294,7 +290,7 @@ async def moments_update(args: dict[str, Any], context: MCP调用上下文) -> d
         "undo_tool_name": "moments.update",
         "before": before,
         "after": after,
-        "data": _动态读取(reloaded),
+        "data": _动态读取(reloaded, context.user),
     }
 
 
@@ -335,7 +331,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
         "undo_tool_name": "moments.delete",
         "before": before,
         "after": after,
-        "data": _动态读取(reloaded),
+        "data": _动态读取(reloaded, context.user),
     }
 
 

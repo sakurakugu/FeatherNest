@@ -111,11 +111,11 @@ async def 列出公告(
 @router.post("", response_model=AnnouncementRead, status_code=status.HTTP_201_CREATED)
 async def 创建公告(
     body: AnnouncementCreate,
-    current_user: 用户 = Depends(要求当前用户),
+    _current_user: 用户 = Depends(要求当前用户),
     db: AsyncSession = Depends(get_db),
 ):
     """创建公告。"""
-    return await 创建公告_service(db, body, current_user)
+    return await 创建公告_service(db, body)
 
 
 @router.get("/{announcement_id}", response_model=AnnouncementRead)
@@ -167,4 +167,3 @@ async def 恢复公告(
 ):
     """从回收站恢复公告。"""
     return await 恢复公告_service(db, announcement_id)
-

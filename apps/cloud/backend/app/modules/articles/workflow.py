@@ -19,7 +19,6 @@ def 文章查询():
     return (
         select(文章)
         .options(
-            selectinload(文章.author),
             selectinload(文章.category),
             selectinload(文章.tags),
             selectinload(文章.converted_items),
@@ -77,7 +76,7 @@ async def 构建可用文章标识(
 
 def 博客查询():
     """加载发布快照、作者和文章删除状态。"""
-    return select(博客发布).options(selectinload(博客发布.author), selectinload(博客发布.article))
+    return select(博客发布).options(selectinload(博客发布.article))
 
 
 def 应用文章删除状态(article: 文章, *, now: datetime | None = None) -> None:

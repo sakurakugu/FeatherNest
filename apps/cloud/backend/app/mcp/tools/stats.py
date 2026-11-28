@@ -149,53 +149,51 @@ async def stats_blog_overview_handler(_args: dict[str, Any], context: MCP调用�
 async def stats_content_overview_handler(_args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
     """汇总当前用户内容数量。"""
     db = _获取MCP会话(context)
-    user_id = context.user.id
 
     publication_status = case((博客发布.is_published.is_(True), 博客发布.status), else_="unpublished")
     article_status = await _按状态统计(
         db,
         select(publication_status.label("status"), func.count(文章.id).label("count"))
         .outerjoin(博客发布, 博客发布.id == 文章.id)
-        .where(文章.author_id == user_id, 文章.is_deleted.is_(False))
+        .where(文章.is_deleted.is_(False))
         .group_by(publication_status),
     )
     todo_status = await _按状态统计(
         db,
         select(Todo.status.label("status"), func.count(Todo.id).label("count"))
-        .where(Todo.user_id == user_id, Todo.is_deleted.is_(False))
+        .where(Todo.is_deleted.is_(False))
         .group_by(Todo.status),
     )
     material_status = await _按状态统计(
         db,
         select(资料.status.label("status"), func.count(资料.id).label("count"))
-        .where(资料.user_id == user_id, 资料.is_deleted.is_(False))
+        .where(资料.is_deleted.is_(False))
         .group_by(资料.status),
     )
 
     modules = {
         "articles": {
-            "total": await _统计数量(db, select(func.count(文章.id)).where(文章.author_id == user_id)),
+            "total": await _统计数量(db, select(func.count(文章.id))),
             "active": sum(article_status.values()),
             "deleted": await _统计数量(
                 db,
-                select(func.count(文章.id)).where(文章.author_id == user_id, 文章.is_deleted.is_(True)),
+                select(func.count(文章.id)).where(文章.is_deleted.is_(True)),
             ),
             "by_status": article_status,
         },
         "moments": {
-            "total": await _统计数量(db, select(func.count(动态.id)).where(动态.user_id == user_id)),
+            "total": await _统计数量(db, select(func.count(动态.id))),
             "active": await _统计数量(
                 db,
-                select(func.count(动态.id)).where(动态.user_id == user_id, 动态.is_deleted.is_(False)),
+                select(func.count(动态.id)).where(动态.is_deleted.is_(False)),
             ),
             "deleted": await _统计数量(
                 db,
-                select(func.count(动态.id)).where(动态.user_id == user_id, 动态.is_deleted.is_(True)),
+                select(func.count(动态.id)).where(动态.is_deleted.is_(True)),
             ),
             "published": await _统计数量(
                 db,
                 select(func.count(动态.id)).where(
-                    动态.user_id == user_id,
                     动态.is_deleted.is_(False),
                     动态.is_published.is_(True),
                 ),
@@ -203,52 +201,50 @@ async def stats_content_overview_handler(_args: dict[str, Any], context: MCP调�
             "draft": await _统计数量(
                 db,
                 select(func.count(动态.id)).where(
-                    动态.user_id == user_id,
                     动态.is_deleted.is_(False),
                     动态.is_published.is_(False),
                 ),
             ),
         },
         "materials": {
-            "total": await _统计数量(db, select(func.count(资料.id)).where(资料.user_id == user_id)),
+            "total": await _统计数量(db, select(func.count(资料.id))),
             "active": sum(material_status.values()),
             "deleted": await _统计数量(
                 db,
-                select(func.count(资料.id)).where(资料.user_id == user_id, 资料.is_deleted.is_(True)),
+                select(func.count(资料.id)).where(资料.is_deleted.is_(True)),
             ),
             "by_status": material_status,
         },
         "todos": {
-            "total": await _统计数量(db, select(func.count(Todo.id)).where(Todo.user_id == user_id)),
+            "total": await _统计数量(db, select(func.count(Todo.id))),
             "active": sum(todo_status.values()),
             "deleted": await _统计数量(
                 db,
-                select(func.count(Todo.id)).where(Todo.user_id == user_id, Todo.is_deleted.is_(True)),
+                select(func.count(Todo.id)).where(Todo.is_deleted.is_(True)),
             ),
             "by_status": todo_status,
         },
         "files": {
-            "total": await _统计数量(db, select(func.count(File.id)).where(File.user_id == user_id)),
+            "total": await _统计数量(db, select(func.count(File.id))),
             "total_size": await _统计数量(
                 db,
-                select(func.coalesce(func.sum(File.size), 0)).where(File.user_id == user_id),
+                select(func.coalesce(func.sum(File.size), 0)),
             ),
         },
         "media": {
-            "total": await _统计数量(db, select(func.count(文娱条目.id)).where(文娱条目.user_id == user_id)),
+            "total": await _统计数量(db, select(func.count(文娱条目.id))),
             "active": await _统计数量(
                 db,
-                select(func.count(文娱条目.id)).where(文娱条目.user_id == user_id, 文娱条目.is_deleted.is_(False)),
+                select(func.count(文娱条目.id)).where(文娱条目.is_deleted.is_(False)),
             ),
             "deleted": await _统计数量(
                 db,
-                select(func.count(文娱条目.id)).where(文娱条目.user_id == user_id, 文娱条目.is_deleted.is_(True)),
+                select(func.count(文娱条目.id)).where(文娱条目.is_deleted.is_(True)),
             ),
         },
     }
     return {
         "summary": "已读取内容概览统计",
-        "user_id": str(user_id),
         "modules": modules,
     }
 
@@ -263,7 +259,6 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
 
     modules = body.modules or 默认活动模块
     db = _获取MCP会话(context)
-    user_id = context.user.id
     start_at = _当天开始(start_date)
     end_at = _当天开始(end_date + timedelta(days=1))
 
@@ -272,42 +267,42 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
         aggregates["articles"] = await _按日期统计(
             db,
             select(cast(文章.created_at, Date).label("occurred_on"), func.count(文章.id).label("count"))
-            .where(文章.author_id == user_id, 文章.created_at >= start_at, 文章.created_at < end_at)
+            .where(文章.created_at >= start_at, 文章.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "moments" in modules:
         aggregates["moments"] = await _按日期统计(
             db,
             select(cast(动态.created_at, Date).label("occurred_on"), func.count(动态.id).label("count"))
-            .where(动态.user_id == user_id, 动态.created_at >= start_at, 动态.created_at < end_at)
+            .where(动态.created_at >= start_at, 动态.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "materials" in modules:
         aggregates["materials"] = await _按日期统计(
             db,
             select(cast(资料.created_at, Date).label("occurred_on"), func.count(资料.id).label("count"))
-            .where(资料.user_id == user_id, 资料.created_at >= start_at, 资料.created_at < end_at)
+            .where(资料.created_at >= start_at, 资料.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "todos" in modules:
         aggregates["todos"] = await _按日期统计(
             db,
             select(cast(Todo.created_at, Date).label("occurred_on"), func.count(Todo.id).label("count"))
-            .where(Todo.user_id == user_id, Todo.created_at >= start_at, Todo.created_at < end_at)
+            .where(Todo.created_at >= start_at, Todo.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "files" in modules:
         aggregates["files"] = await _按日期统计(
             db,
             select(cast(File.created_at, Date).label("occurred_on"), func.count(File.id).label("count"))
-            .where(File.user_id == user_id, File.created_at >= start_at, File.created_at < end_at)
+            .where(File.created_at >= start_at, File.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "media" in modules:
         aggregates["media"] = await _按日期统计(
             db,
             select(cast(文娱条目.created_at, Date).label("occurred_on"), func.count(文娱条目.id).label("count"))
-            .where(文娱条目.user_id == user_id, 文娱条目.created_at >= start_at, 文娱条目.created_at < end_at)
+            .where(文娱条目.created_at >= start_at, 文娱条目.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "page_views" in modules:
@@ -315,7 +310,7 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
             db,
             select(cast(PageView.created_at, Date).label("occurred_on"), func.count(PageView.id).label("count"))
             .join(文章, PageView.article_id == 文章.id)
-            .where(文章.author_id == user_id, PageView.created_at >= start_at, PageView.created_at < end_at)
+            .where(PageView.created_at >= start_at, PageView.created_at < end_at)
             .group_by("occurred_on"),
         )
     if "todo_completions" in modules:
@@ -323,7 +318,6 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
             db,
             select(TodoCompletionEvent.occurred_on.label("occurred_on"), func.sum(TodoCompletionEvent.delta).label("count"))
             .where(
-                TodoCompletionEvent.user_id == user_id,
                 TodoCompletionEvent.occurred_on >= start_date,
                 TodoCompletionEvent.occurred_on <= end_date,
             )

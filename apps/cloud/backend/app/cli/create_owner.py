@@ -13,7 +13,7 @@ from app.shared.db.session import async_session_factory, engine
 
 
 async def 创建首个Owner() -> bool:
-    """仅在 users 为空时创建 owner，返回是否实际创建。"""
+    """仅在 user 表为空时创建 owner，返回是否实际创建。"""
     async with async_session_factory() as db:
         result = await db.execute(select(用户).limit(1))
         if result.scalar_one_or_none() is not None:

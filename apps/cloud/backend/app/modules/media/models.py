@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
@@ -27,10 +26,6 @@ from app.shared.db.session import Base
 from app.shared.db.timestamps import utcnow
 from app.utils.uuid import generate_uuid7
 
-if TYPE_CHECKING:
-    from app.modules.users.models import 用户
-
-
 class 文娱条目(Base):
     """作品推荐条目模型。"""
 
@@ -51,23 +46,17 @@ class 文娱条目(Base):
         ),
         ForeignKeyConstraint(["primary_cover_asset_id"], ["media_assets.id"], ondelete="SET NULL", use_alter=True),
         Index(
-            "ix_media_items_user_id_is_deleted_media_type_status_created_at",
-            "user_id",
+            "ix_media_items_is_deleted_media_type_status_created_at",
             "is_deleted",
             "media_type",
             "status",
             "created_at",
         ),
-        Index("ix_media_items_user_id_is_deleted_status_created_at", "user_id", "is_deleted", "status", "created_at"),
-        Index("ix_media_items_user_id_is_deleted_rating_created_at", "user_id", "is_deleted", "rating", "created_at"),
+        Index("ix_media_items_is_deleted_status_created_at", "is_deleted", "status", "created_at"),
+        Index("ix_media_items_is_deleted_rating_created_at", "is_deleted", "rating", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     original_title: Mapped[str | None] = mapped_column(String(300))
     media_type: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -92,7 +81,6 @@ class 文娱条目(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="media_items")
     primary_cover_asset: Mapped["文娱资源 | None"] = relationship(
         foreign_keys="文娱条目.primary_cover_asset_id",
         post_update=True,
@@ -150,16 +138,10 @@ class 文娱资源(Base):
             name="ck_media_assets_asset_type",
         ),
         Index("ix_media_assets_media_item_id_asset_type_is_primary", "media_item_id", "asset_type", "is_primary"),
-        Index("ix_media_assets_user_id_media_item_id", "user_id", "media_item_id"),
         Index("ix_media_assets_storage_key", "storage_key"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     media_item_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("media_items.id", ondelete="CASCADE"),
@@ -189,7 +171,6 @@ class 文娱资源(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship()
     media_item: Mapped["文娱条目"] = relationship(
         back_populates="assets",
         foreign_keys=[media_item_id],

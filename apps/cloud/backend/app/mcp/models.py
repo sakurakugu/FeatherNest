@@ -30,18 +30,12 @@ class MCP操作日志(Base):
 
     __tablename__ = "mcp_operation_logs"
     __table_args__ = (
-        Index("ix_mcp_operation_logs_user_created_at", "user_id", "created_at"),
         Index("ix_mcp_operation_logs_session_created_at", "device_session_id", "created_at"),
         Index("ix_mcp_operation_logs_tool_created_at", "tool_name", "created_at"),
         Index("ix_mcp_operation_logs_target", "target_type", "target_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     device_session_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("user_device_sessions.id", ondelete="SET NULL"),

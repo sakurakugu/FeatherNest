@@ -24,7 +24,6 @@ def build_material(**overrides: object) -> 资料:
     """构造测试用资料库条目。"""
     defaults: dict[str, object] = {
         "id": generate_uuid7(),
-        "user_id": generate_uuid7(),
         "type": 资料类型.text,
         "title": "测试资料",
         "content_text": "测试内容",

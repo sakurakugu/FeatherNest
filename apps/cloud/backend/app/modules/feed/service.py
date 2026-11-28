@@ -11,6 +11,7 @@ from app.modules.articles.search import 构建文章搜索条件
 from app.modules.articles.models import 文章, 博客发布
 from app.modules.moments.models import 动态
 from app.modules.moments.presentation import 构建动态公开读取响应
+from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.kernel.pagination import PaginatedResponse
 
@@ -44,12 +45,12 @@ def _构建Feed首页缓存键(
     visitor_id: str | None,
 ) -> str:
     """构建首页 Feed 缓存键。"""
-    user_id = str(current_user.id) if current_user else "guest"
+    owner_segment = "owner" if current_user else "guest"
     visitor_segment = visitor_id or "anon"
     normalized_version = _规范化Feed缓存版本(version)
     return (
         f"{_FEED_HOME_CACHE_PREFIX}v={normalized_version}:"
-        f"page={page}:size={page_size}:user={user_id}:visitor={visitor_segment}"
+        f"page={page}:size={page_size}:viewer={owner_segment}:visitor={visitor_segment}"
     )
 
 
@@ -88,7 +89,7 @@ def 文章Feed来源查询():
 
 def 动态Feed来源查询():
     """构建 Feed 使用的动态查询。"""
-    return select(动态).options(selectinload(动态.user), selectinload(动态.images))
+    return select(动态).options(selectinload(动态.images))
 
 
 async def 获取Feed条目(
@@ -131,14 +132,12 @@ async def 同步文章Feed条目(db: AsyncSession, article: 文章 | 博客发�
             FeedItem(
                 type=FeedItemType.article,
                 source_id=article.id,
-                author_id=article.author_id,
                 is_visible=True,
                 published_at=条目时间,
             )
         )
         return
 
-    item.author_id = article.author_id
     item.is_visible = True
     item.published_at = 条目时间
 
@@ -160,7 +159,6 @@ async def 确保文章Feed条目(db: AsyncSession) -> None:
             FeedItem(
                 type=FeedItemType.article,
                 source_id=article.id,
-                author_id=article.author_id,
                 is_visible=True,
                 published_at=article.published_at or article.created_at,
             )
@@ -183,14 +181,12 @@ async def 同步动态Feed条目(db: AsyncSession, moment: 动态) -> None:
             FeedItem(
                 type=FeedItemType.moment,
                 source_id=moment.id,
-                author_id=moment.user_id,
                 is_visible=True,
                 published_at=moment.published_at,
             )
         )
         return
 
-    item.author_id = moment.user_id
     item.is_visible = True
     item.published_at = moment.published_at
 
@@ -247,18 +243,19 @@ async def 加载Feed动态(db: AsyncSession, moment_ids: list[UUID]) -> dict[UUI
     return {moment.id: moment for moment in moments}
 
 
-def 构建文章Feed条目(article: 博客发布, *, sign_cover_url: bool = False) -> FeedItemRead:
+def 构建文章Feed条目(article: 博客发布, author: 用户, *, sign_cover_url: bool = False) -> FeedItemRead:
     """将文章转换为 Feed 响应项。"""
     return FeedItemRead(
         type="article",
         source_id=article.id,
         published_at=article.published_at or article.created_at,
-        article=构建文章列表项响应(article, sign_cover_url=sign_cover_url),
+        article=构建文章列表项响应(article, author, sign_cover_url=sign_cover_url),
     )
 
 
 async def 构建动态Feed条目(
     moment: 动态,
+    author: 用户,
     *,
     visitor_id: str | None = None,
 ) -> FeedItemRead:
@@ -270,7 +267,7 @@ async def 构建动态Feed条目(
         type="moment",
         source_id=moment.id,
         published_at=moment.published_at or moment.created_at,
-        moment=构建动态公开读取响应(moment, liked=liked),
+        moment=构建动态公开读取响应(moment, author, liked=liked),
     )
 
 
@@ -290,6 +287,7 @@ async def 列出Feed条目(
     可见文章条件 = 构建Feed可见文章条件(
         current_user,
     )
+    author = current_user or await 获取唯一用户(db)
 
     can_cache = not (category or tag or search)
     cache_key: str | None = None
@@ -325,7 +323,7 @@ async def 列出Feed条目(
             .limit(page_size)
         )
         articles = result.scalars().unique().all()
-        article_items = [构建文章Feed条目(article, sign_cover_url=True) for article in articles]
+        article_items = [构建文章Feed条目(article, author, sign_cover_url=True) for article in articles]
         return PaginatedResponse(
             items=article_items,
             total=total,
@@ -374,13 +372,13 @@ async def 列出Feed条目(
             article = articles_by_id.get(item.source_id)
             if article is None:
                 continue
-            items.append(构建文章Feed条目(article, sign_cover_url=True))
+            items.append(构建文章Feed条目(article, author, sign_cover_url=True))
             continue
 
         moment = moments_by_id.get(item.source_id)
         if moment is None:
             continue
-        items.append(await 构建动态Feed条目(moment, visitor_id=visitor_id))
+        items.append(await 构建动态Feed条目(moment, author, visitor_id=visitor_id))
 
     response = PaginatedResponse(
         items=items,

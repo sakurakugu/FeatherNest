@@ -1,7 +1,6 @@
 export interface AuthUser {
   id: string
   username: string
-  avatar_url: string | null
   about: string | null
   created_at: string
 }
@@ -17,7 +16,6 @@ export type DeviceSessionScope = 'full_client' | 'mcp_readonly' | 'mcp_full'
 
 export interface DeviceSessionInfo {
   id: string
-  user_id: string
   device_name: string
   device_type: DeviceSessionType
   scope: DeviceSessionScope

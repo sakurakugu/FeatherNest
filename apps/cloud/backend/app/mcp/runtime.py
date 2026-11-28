@@ -7,13 +7,11 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-
 from app.mcp.context import MCP调用上下文
 from app.mcp.operation_log import 记录MCP操作失败, 记录MCP操作成功
 from app.mcp.registry import 获取工具
 from app.modules.auth.device_models import 设备会话范围, 用户设备会话
-from app.modules.users.models import 用户
+from app.modules.users.common import 获取唯一用户
 from app.shared.db.session import async_session_factory
 from app.shared.kernel.logger import get_logger
 
@@ -29,16 +27,13 @@ def _是否允许调用(scope: 设备会话范围 | None, permission: str) -> bo
 
 async def 从声明构建MCP上下文(claims: dict[str, Any], *, source: str) -> MCP调用上下文:
     """从 MCP 认证声明构造工具上下文。"""
-    user_id = claims.get("user_id")
     session_id = claims.get("session_id")
-    if not isinstance(user_id, str):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="MCP 令牌缺少用户信息")
 
     async with async_session_factory() as db:
-        result = await db.execute(select(用户).where(用户.id == UUID(user_id)))
-        user = result.scalar_one_or_none()
-        if user is None:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
+        try:
+            user = await 获取唯一用户(db)
+        except HTTPException:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="账号不存在")
 
         device_session: 用户设备会话 | None = None
         if isinstance(session_id, str):
@@ -119,4 +114,3 @@ async def 执行MCP工具(
             raise
         finally:
             context.db = None
-

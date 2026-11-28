@@ -57,7 +57,7 @@ class 浏览器会话测试(unittest.TestCase):
     def test_缺少会话时间的旧载荷会被拒绝(self) -> None:
         session = _反序列化会话载荷(
             "session-1",
-            '{"user_id": "user-1", "csrf_token": "csrf-1"}',
+            '{"csrf_token": "csrf-1"}',
         )
         self.assertIsNone(session)
 
@@ -65,7 +65,6 @@ class 浏览器会话测试(unittest.TestCase):
         created_at = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc)
         session = 会话数据(
             session_id="session-2",
-            user_id="user-2",
             csrf_token="csrf-2",
             created_at=created_at,
             last_used_at=created_at,

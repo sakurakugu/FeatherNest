@@ -17,7 +17,7 @@ from app.modules.articles.permissions import (
     用户可否阅读文章,
 )
 from app.modules.articles.schema import 构建文章列表项响应
-from app.modules.articles.schemas import 文章点赞信息, 文章列表项
+from app.modules.articles.schemas import 文章点赞信息
 from app.modules.articles.search import 构建文章搜索条件
 from app.modules.articles.workflow import (
     文章查询,
@@ -79,7 +79,6 @@ async def 获取我的文章(db: AsyncSession, article_id: str, user: 用户) ->
     result = await db.execute(
         文章查询().execution_options(populate_existing=True).where(
             文章.id == article_id,
-            文章.author_id == user.id,
             文章.is_deleted.is_(False),
         )
     )
@@ -94,7 +93,6 @@ async def 获取我删除的文章(db: AsyncSession, article_id: str, user: 用�
     result = await db.execute(
         文章查询().where(
             文章.id == article_id,
-            文章.author_id == user.id,
             文章.is_deleted.is_(True),
         )
     )
@@ -129,6 +127,9 @@ async def 列出文章(
     sign_cover_url: bool = False,
 ) -> PaginatedResponse:
     """获取公开文章列表。"""
+    from app.modules.users.common import 获取唯一用户
+
+    author = user or await 获取唯一用户(db)
     query = 博客查询().where(构建博客可见文章条件(user))
     if category:
         query = query.where(博客发布.category_snapshot["slug"].astext == category)
@@ -146,7 +147,7 @@ async def 列出文章(
     )
     items = result.scalars().unique().all()
     return PaginatedResponse(
-        items=[构建文章列表项响应(item, sign_cover_url=sign_cover_url) for item in items],
+        items=[构建文章列表项响应(item, author, sign_cover_url=sign_cover_url) for item in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -170,7 +171,7 @@ async def 列出我的文章(
     is_deleted: bool = False,
 ) -> PaginatedResponse:
     """获取当前用户的文章列表，筛选与排序在分页前执行。"""
-    query = 文章查询().where(文章.author_id == user.id)
+    query = 文章查询()
     query = query.where(文章.is_deleted.is_(is_deleted))
     发布状态 = func.coalesce(
         select(博客发布.status).where(博客发布.id == 文章.id, 博客发布.is_published.is_(True)).scalar_subquery(),
@@ -215,7 +216,7 @@ async def 列出我的文章(
     )
     items = result.scalars().unique().all()
     return PaginatedResponse(
-        items=[文章列表项.model_validate(item) for item in items],
+        items=[构建文章列表项响应(item, user) for item in items],
         total=total,
         page=page,
         page_size=page_size,

@@ -108,7 +108,7 @@ function handleOpenDetail() {
     <div class="moment-header">
       <div class="moment-author">
         <UniversalAvatar
-          :src="moment.user?.avatar_url || 默认头像地址"
+          :src="默认头像地址"
           :text="(moment.user?.username || '我').slice(0, 1)"
           :size="42"
           :alt="moment.user?.username || '动态作者头像'"

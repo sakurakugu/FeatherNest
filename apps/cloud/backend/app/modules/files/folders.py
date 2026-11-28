@@ -93,7 +93,6 @@ async def get_folder_or_404(db: AsyncSession, user: 用户, folder_id: UUID) -> 
     result = await db.execute(
         select(FileFolder).where(
             FileFolder.id == folder_id,
-            FileFolder.user_id == user.id,
             FileFolder.is_deleted.is_(False),
         )
     )
@@ -105,7 +104,7 @@ async def get_folder_or_404(db: AsyncSession, user: 用户, folder_id: UUID) -> 
 
 async def 列出用户文件夹(db: AsyncSession, user: 用户, *, include_deleted: bool = False) -> list[FileFolder]:
     """读取当前用户的全部文件夹。"""
-    query = select(FileFolder).where(FileFolder.user_id == user.id)
+    query = select(FileFolder)
     if not include_deleted:
         query = query.where(FileFolder.is_deleted.is_(False))
     result = await db.execute(
@@ -125,7 +124,6 @@ async def 确保文件夹名唯一(
     """校验同级目录下文件夹名称唯一。"""
     query = 文件夹范围查询(
         select(FileFolder).where(
-            FileFolder.user_id == user.id,
             FileFolder.is_deleted.is_(False),
             func.lower(FileFolder.name) == name.lower(),
         ),

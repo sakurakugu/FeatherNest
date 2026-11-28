@@ -48,7 +48,7 @@ _MOMENT_VIEW_DEDUP_SECONDS = 86400
 
 def 动态查询():
     """构建动态基础查询。"""
-    return select(动态).options(selectinload(动态.user), selectinload(动态.images))
+    return select(动态).options(selectinload(动态.images))
 
 
 def 应用动态删除状态(moment: 动态, *, now: datetime | None = None) -> None:
@@ -84,7 +84,7 @@ async def 列出动态(
     result = await db.execute(query.offset((page - 1) * page_size).limit(page_size))
     items = result.scalars().unique().all()
     return PaginatedResponse(
-        items=[await 构建动态公开读取(item, visitor_id=visitor_id) for item in items],
+        items=[await 构建动态公开读取(db, item, visitor_id=visitor_id) for item in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -107,12 +107,19 @@ async def 获取公开动态或404(db: AsyncSession, moment_id: str) -> 动态:
     return moment
 
 
-async def 构建动态公开读取(moment: 动态, *, visitor_id: str | None = None) -> 动态公开信息:
+async def 构建动态公开读取(
+    db: AsyncSession,
+    moment: 动态,
+    *,
+    visitor_id: str | None = None,
+) -> 动态公开信息:
     """构造公开动态响应，并附带点赞状态。"""
     liked = False
     if visitor_id:
         liked = await 包含集合成员(f"like:moment:{moment.id}", visitor_id)
-    return 构建动态公开读取响应(moment, liked=liked)
+    from app.modules.users.common import 获取唯一用户
+
+    return 构建动态公开读取响应(moment, await 获取唯一用户(db), liked=liked)
 
 
 async def 点赞动态(
@@ -172,7 +179,6 @@ async def 获取草稿(db: AsyncSession, user: 用户) -> 动态 | None:
     """获取当前用户草稿。"""
     result = await db.execute(
         动态查询().where(
-            动态.user_id == user.id,
             动态.is_published.is_(False),
             动态.is_deleted.is_(False),
         )
@@ -196,7 +202,6 @@ async def 保存草稿(
             title=body.title,
             content=body.content,
             is_published=False,
-            user_id=user.id,
             last_edited_at=datetime.now(timezone.utc),
         )
         db.add(draft)
@@ -225,7 +230,6 @@ async def 发布动态(
             title=body.title,
             content=body.content,
             is_published=True,
-            user_id=user.id,
             published_at=now,
             last_edited_at=now,
         )
@@ -236,7 +240,7 @@ async def 发布动态(
     await 清除Feed首页缓存()
 
     result = await db.execute(动态查询().where(动态.id == moment.id))
-    return 构建动态读取响应(result.scalar_one())
+    return 构建动态读取响应(result.scalar_one(), user)
 
 
 async def 更新动态(
@@ -267,7 +271,7 @@ async def 更新动态(
         await 清除Feed首页缓存()
 
     result = await db.execute(动态查询().where(动态.id == moment.id))
-    return 构建动态读取响应(result.scalar_one())
+    return 构建动态读取响应(result.scalar_one(), user)
 
 
 async def 列出我的动态(
@@ -284,7 +288,6 @@ async def 列出我的动态(
 ) -> PaginatedResponse:
     """获取当前用户动态列表。"""
     query = 动态查询().where(
-        动态.user_id == user.id,
         动态.is_deleted.is_(is_deleted),
     )
     if not is_deleted:
@@ -336,7 +339,7 @@ async def 列出我的动态(
     )
     items: list[动态] = list(result.scalars().unique().all())
     return PaginatedResponse(
-        items=[构建动态读取响应(item) for item in items],
+        items=[构建动态读取响应(item, user) for item in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -422,7 +425,7 @@ async def 恢复动态(db: AsyncSession, moment_id: str, user: 用户) -> 动态
     await 清除Feed首页缓存()
 
     result = await db.execute(动态查询().where(动态.id == moment.id))
-    return 构建动态读取响应(result.scalar_one())
+    return 构建动态读取响应(result.scalar_one(), user)
 
 
 __all__ = [

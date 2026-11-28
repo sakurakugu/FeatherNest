@@ -7,12 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import 哈希密码, 验证密码
 from app.modules.users.common import (
-    确保用户名可用,
     规范化用户名输入,
 )
 from app.modules.users.models import 用户
 from app.modules.users.schemas import 用户修改密码, 用户更新
-from app.modules.auth.sessions import 撤销用户会话
+from app.modules.auth.sessions import 撤销全部会话
 from app.modules.auth.device_service import 吊销全部用户设备会话
 
 
@@ -25,9 +24,6 @@ async def 更新当前用户(
     data = body.model_dump(exclude_unset=True)
     if "username" in data and isinstance(data["username"], str):
         data["username"] = 规范化用户名输入(data["username"])
-    if "username" in data and data["username"] != user.username:
-        await 确保用户名可用(db, data["username"], exclude_user_id=user.id)
-
     for key, value in data.items():
         setattr(user, key, value)
     await db.flush()
@@ -47,5 +43,5 @@ async def 修改当前用户密码(
         raise HTTPException(status_code=400, detail="新密码不能与旧密码相同")
     user.password_hash = 哈希密码(body.new_password)
     await 吊销全部用户设备会话(db, current_user=user)
-    await 撤销用户会话(str(user.id))
+    await 撤销全部会话()
     await db.flush()

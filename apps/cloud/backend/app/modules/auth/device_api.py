@@ -54,7 +54,6 @@ async def login_device(
     )
     result = await 创建设备会话(
         db,
-        user_id=user.id,
         device_name=body.device_name,
         device_type=body.device_type,
         scope=body.scope,
@@ -85,7 +84,6 @@ async def 创建桌面端令牌(
     """
     revoked_count = await 吊销同名桌面设备会话(
         db,
-        user_id=current_user.id,
         device_name=body.device_name,
     )
     if revoked_count:
@@ -96,7 +94,6 @@ async def 创建桌面端令牌(
 
     result = await 创建设备会话(
         db,
-        user_id=current_user.id,
         device_name=body.device_name,
         device_type=设备会话类型.desktop,
         scope=设备会话范围.full_client,
@@ -132,7 +129,7 @@ async def 列出设备会话(
     db: AsyncSession = Depends(get_db),
 ):
     """列出当前用户的设备会话。"""
-    sessions = await 列出用户设备会话(db, user_id=current_user.id)
+    sessions = await 列出用户设备会话(db)
     current_session_id = current_session.id if current_session is not None else None
     return [
         设备会话列表项信息.model_validate(
@@ -150,26 +147,24 @@ async def 列出设备会话(
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def 删除设备会话(
     session_id: UUID,
-    current_user: 用户 = Depends(获取当前用户),
+    _current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ):
     """吊销指定设备会话。"""
     await 按ID吊销设备会话(
         db,
         target_session_id=session_id,
-        current_user=current_user,
     )
 
 
 @router.delete("/sessions", status_code=status.HTTP_204_NO_CONTENT)
 async def 删除全部设备会话(
-    current_user: 用户 = Depends(获取当前用户),
+    _current_user: 用户 = Depends(获取当前用户),
     current_session: 用户设备会话 | None = Depends(获取当前设备会话可选),
     db: AsyncSession = Depends(get_db),
 ):
     """吊销当前用户的全部原生设备会话。"""
     await 吊销全部用户设备会话(
         db,
-        current_user=current_user,
         exclude_session_id=current_session.id if current_session is not None else None,
     )

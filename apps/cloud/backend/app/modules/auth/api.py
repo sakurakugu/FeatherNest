@@ -24,9 +24,8 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     """用户登录。"""
-    user = await login_user(db, body)
+    await login_user(db, body)
     session = await 创建用户会话(
-        str(user.id),
         last_ip=request.client.host if request.client else None,
         last_user_agent=request.headers.get("user-agent"),
     )

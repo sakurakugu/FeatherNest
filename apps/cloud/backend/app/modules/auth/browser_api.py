@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.modules.auth.cookies import 从请求获取会话ID
 from app.modules.auth.device_schemas import 浏览器会话列表项信息
 from app.modules.auth.sessions import (
-    删除用户浏览器会话,
-    列出用户浏览器会话,
-    撤销用户浏览器会话,
+    删除浏览器会话 as 删除浏览器会话_service,
+    列出浏览器会话 as 列出浏览器会话_service,
+    撤销浏览器会话,
     解析浏览器信息,
 )
 from app.modules.users.models import 用户
@@ -29,7 +29,7 @@ async def 列出浏览器会话(
 ) -> list[浏览器会话列表项信息]:
     """列出当前用户的浏览器登录会话。"""
     current_session_id = 从请求获取会话ID(request)
-    sessions = await 列出用户浏览器会话(str(current_user.id))
+    sessions = await 列出浏览器会话_service()
     result: list[浏览器会话列表项信息] = []
     for session in sessions:
         device_name, platform = 解析浏览器信息(session.last_user_agent)
@@ -55,7 +55,7 @@ async def 删除浏览器会话(
     current_user: 用户 = Depends(获取当前用户),
 ) -> None:
     """退出指定浏览器会话。"""
-    if not await 删除用户浏览器会话(str(current_user.id), session_id):
+    if not await 删除浏览器会话_service(session_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="浏览器会话不存在")
     logger.info("已退出浏览器会话 user_id=%s session=%s", current_user.id, session_id)
 
@@ -66,8 +66,7 @@ async def 删除全部浏览器会话(
     current_user: 用户 = Depends(获取当前用户),
 ) -> None:
     """退出除当前浏览器外的全部浏览器会话。"""
-    removed = await 撤销用户浏览器会话(
-        str(current_user.id),
+    removed = await 撤销浏览器会话(
         exclude_session_id=从请求获取会话ID(request),
     )
     logger.info("已退出浏览器会话 user_id=%s count=%s", current_user.id, removed)

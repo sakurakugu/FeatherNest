@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,24 +17,10 @@ def 规范化用户名输入(value: str) -> str:
     return normalized
 
 
-async def 获取用户或404(db: AsyncSession, user_id: UUID) -> 用户:
-    """按 ID 获取用户。"""
-    target = await db.get(用户, user_id)
-    if target is None:
-        raise HTTPException(status_code=404, detail="用户不存在")
-    return target
-
-
-async def 确保用户名可用(
-    db: AsyncSession,
-    username: str,
-    *,
-    exclude_user_id: UUID | None = None,
-) -> None:
-    """校验用户名是否可用。"""
-    query = select(用户).where(用户.username == username)
-    if exclude_user_id is not None:
-        query = query.where(用户.id != exclude_user_id)
-    exists = await db.execute(query)
-    if exists.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="用户名已被使用")
+async def 获取唯一用户(db: AsyncSession) -> 用户:
+    """读取站点唯一账号。"""
+    result = await db.execute(select(用户).limit(1))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="账号不存在")
+    return user

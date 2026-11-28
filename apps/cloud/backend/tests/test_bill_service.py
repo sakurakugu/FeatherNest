@@ -33,7 +33,6 @@ def build_account(name: str, account_type: BillAccountType) -> BillAccount:
     """构造测试账户。"""
     return BillAccount(
         id=generate_uuid7(),
-        user_id=generate_uuid7(),
         name=name,
         type=account_type,
         initial_balance_cent=0,
@@ -47,7 +46,6 @@ def build_category(name: str, category_type: BillCategoryType, color: str) -> Bi
     """构造测试分类。"""
     return BillCategory(
         id=generate_uuid7(),
-        user_id=generate_uuid7(),
         type=category_type,
         name=name,
         color=color,
@@ -67,21 +65,18 @@ class 账单服务测试(unittest.TestCase):
 
         records = [
             BillRecord(
-                user_id=generate_uuid7(),
                 type=BillRecordType.income,
                 account_id=cash_account.id,
                 amount_cent=5000,
                 occurred_at=local_dt(2026, 3, 1, 9, 0),
             ),
             BillRecord(
-                user_id=generate_uuid7(),
                 type=BillRecordType.expense,
                 account_id=cash_account.id,
                 amount_cent=1200,
                 occurred_at=local_dt(2026, 3, 1, 12, 0),
             ),
             BillRecord(
-                user_id=generate_uuid7(),
                 type=BillRecordType.transfer,
                 account_id=cash_account.id,
                 target_account_id=card_account.id,
@@ -101,7 +96,6 @@ class 账单服务测试(unittest.TestCase):
         salary_category = build_category("工资", BillCategoryType.income, "#16a34a")
 
         income_record = BillRecord(
-            user_id=generate_uuid7(),
             type=BillRecordType.income,
             account_id=account.id,
             amount_cent=10000,
@@ -111,7 +105,6 @@ class 账单服务测试(unittest.TestCase):
             account=account,
         )
         expense_record = BillRecord(
-            user_id=generate_uuid7(),
             type=BillRecordType.expense,
             account_id=account.id,
             amount_cent=2300,
@@ -121,7 +114,6 @@ class 账单服务测试(unittest.TestCase):
             account=account,
         )
         transfer_record = BillRecord(
-            user_id=generate_uuid7(),
             type=BillRecordType.transfer,
             account_id=account.id,
             target_account_id=generate_uuid7(),
@@ -164,8 +156,8 @@ class 账单设置测试(unittest.IsolatedAsyncioTestCase):
         account_sql = str(account_stmt.compile(dialect=postgresql.dialect()))
         category_sql = str(category_stmt.compile(dialect=postgresql.dialect()))
 
-        self.assertIn("ON CONFLICT ON CONSTRAINT uq_bill_accounts_user_id_name DO NOTHING", account_sql)
-        self.assertIn("ON CONFLICT ON CONSTRAINT uq_bill_categories_user_id_type_name DO NOTHING", category_sql)
+        self.assertIn("ON CONFLICT ON CONSTRAINT uq_bill_accounts_name DO NOTHING", account_sql)
+        self.assertIn("ON CONFLICT ON CONSTRAINT uq_bill_categories_type_name DO NOTHING", category_sql)
 
 
 if __name__ == "__main__":

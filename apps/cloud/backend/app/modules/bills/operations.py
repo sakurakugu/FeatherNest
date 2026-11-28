@@ -47,9 +47,8 @@ from app.modules.bills.schemas import (
 async def create_bill_account(db: AsyncSession, user: 用户, body: BillAccountCreate) -> BillAccountRead:
     """创建账单账户。"""
     await 确保默认账单设置(db, user)
-    await 确保账户名唯一(db, user_id=user.id, name=body.name)
+    await 确保账户名唯一(db, name=body.name)
     account = BillAccount(
-        user_id=user.id,
         name=body.name,
         type=解析账户类型(body.type),
         initial_balance_cent=body.initial_balance_cent,
@@ -72,7 +71,7 @@ async def update_bill_account(
     if "name" in data:
         if data["name"] is None:
             raise HTTPException(status_code=422, detail="账户名称不能为空")
-        await 确保账户名唯一(db, user_id=user.id, name=data["name"], exclude_id=account.id)
+        await 确保账户名唯一(db, name=data["name"], exclude_id=account.id)
         account.name = data["name"]
     if "type" in data and data["type"] is not None:
         account.type = 解析账户类型(data["type"])
@@ -96,7 +95,6 @@ async def delete_bill_account(db: AsyncSession, user: 用户, account_id: UUID |
         await db.execute(
             select(BillRecord.id)
             .where(
-                BillRecord.user_id == user.id,
                 or_(
                     BillRecord.account_id == account.id,
                     BillRecord.target_account_id == account.id,
@@ -111,7 +109,6 @@ async def delete_bill_account(db: AsyncSession, user: 用户, account_id: UUID |
         await db.execute(
             select(BillTemplate.id)
             .where(
-                BillTemplate.user_id == user.id,
                 or_(
                     BillTemplate.account_id == account.id,
                     BillTemplate.target_account_id == account.id,
@@ -129,9 +126,8 @@ async def 创建账单分类(db: AsyncSession, user: 用户, body: BillCategoryC
     """创建账单分类。"""
     await 确保默认账单设置(db, user)
     category_type = 解析分类类型(body.type)
-    await 确保分类名唯一(db, user_id=user.id, category_type=category_type, name=body.name)
+    await 确保分类名唯一(db, category_type=category_type, name=body.name)
     category = BillCategory(
-        user_id=user.id,
         type=category_type,
         name=body.name,
         color=body.color,
@@ -165,7 +161,6 @@ async def 更新账单分类(
     if next_type != category.type or next_name != category.name:
         await 确保分类名唯一(
             db,
-            user_id=user.id,
             category_type=next_type,
             name=next_name,
             exclude_id=category.id,
@@ -191,7 +186,6 @@ async def 删除账单分类(db: AsyncSession, user: 用户, category_id: UUID |
         await db.execute(
             select(BillRecord.id)
             .where(
-                BillRecord.user_id == user.id,
                 BillRecord.category_id == category.id,
             )
             .limit(1)
@@ -203,7 +197,6 @@ async def 删除账单分类(db: AsyncSession, user: 用户, category_id: UUID |
         await db.execute(
             select(BillTemplate.id)
             .where(
-                BillTemplate.user_id == user.id,
                 BillTemplate.category_id == category.id,
             )
             .limit(1)
@@ -228,7 +221,6 @@ async def 创建账单模板(db: AsyncSession, user: 用户, body: BillTemplateC
     )
 
     template = BillTemplate(
-        user_id=user.id,
         title=body.title,
         type=template_type,
         account_id=body.account_id,
@@ -323,7 +315,6 @@ async def create_bill_record(db: AsyncSession, user: 用户, body: BillRecordCre
     )
 
     record = BillRecord(
-        user_id=user.id,
         type=record_type,
         account_id=body.account_id,
         target_account_id=body.target_account_id,

@@ -6,6 +6,7 @@ from sqlalchemy import inspect
 
 from app.modules.moments.models import 动态, 动态图片
 from app.modules.moments.schemas import 动态草稿信息, 动态图片信息, 动态公开信息, 动态信息
+from app.modules.users.models import 用户
 from app.shared.storage.client import 构建公开URL
 from app.shared.storage.file_url import 构建签名文件URL
 
@@ -45,7 +46,7 @@ def _构建动态图片(moment: 动态) -> list[动态图片信息]:
     ]
 
 
-def 构建动态读取响应(moment: 动态, *, liked: bool = False) -> 动态信息:
+def 构建动态读取响应(moment: 动态, author: 用户, *, liked: bool = False) -> 动态信息:
     """构造动态详情响应。"""
     return 动态信息.model_validate(
         {
@@ -56,7 +57,6 @@ def 构建动态读取响应(moment: 动态, *, liked: bool = False) -> 动态�
             "view_count": moment.view_count,
             "like_count": moment.like_count,
             "liked": liked,
-            "user_id": moment.user_id,
             "images": _构建动态图片(moment),
             "is_deleted": moment.is_deleted,
             "deleted_at": moment.deleted_at,
@@ -68,7 +68,7 @@ def 构建动态读取响应(moment: 动态, *, liked: bool = False) -> 动态�
     )
 
 
-def 构建动态公开读取响应(moment: 动态, *, liked: bool = False) -> 动态公开信息:
+def 构建动态公开读取响应(moment: 动态, author: 用户, *, liked: bool = False) -> 动态公开信息:
     """构造公开动态响应。"""
     return 动态公开信息.model_validate(
         {
@@ -81,7 +81,7 @@ def 构建动态公开读取响应(moment: 动态, *, liked: bool = False) -> �
             "images": _构建动态图片(moment),
             "published_at": moment.published_at,
             "last_edited_at": moment.last_edited_at,
-            "user": moment.user,
+            "user": author,
         }
     )
 

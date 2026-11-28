@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
@@ -14,10 +13,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.shared.db.session import Base
 from app.shared.db.timestamps import utcnow
 from app.utils.uuid import generate_uuid7
-
-if TYPE_CHECKING:
-    from app.modules.users.models import 用户
-
 
 class BillAccountType(str, enum.Enum):
     """账单账户类型。"""
@@ -56,15 +51,10 @@ class BillTemplate(Base):
             "target_account_id IS NULL OR target_account_id <> account_id",
             name="ck_bill_templates_target_account_not_same",
         ),
-        Index("ix_bill_templates_user_id_is_active_created_at", "user_id", "is_active", "created_at"),
+        Index("ix_bill_templates_is_active_created_at", "is_active", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     title: Mapped[str] = mapped_column(String(80), nullable=False)
     type: Mapped[BillRecordType] = mapped_column(Enum(BillRecordType, name="billrecordtype"), nullable=False)
     account_id: Mapped[UUID] = mapped_column(
@@ -93,7 +83,6 @@ class BillTemplate(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="bill_templates")
     account: Mapped["BillAccount"] = relationship(foreign_keys=[account_id])
     target_account: Mapped["BillAccount | None"] = relationship(foreign_keys=[target_account_id])
     category: Mapped["BillCategory | None"] = relationship(foreign_keys=[category_id])
@@ -105,16 +94,10 @@ class BillAccount(Base):
 
     __tablename__ = "bill_accounts"
     __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_bill_accounts_user_id_name"),
-        Index("ix_bill_accounts_user_id_created_at", "user_id", "created_at"),
+        UniqueConstraint("name", name="uq_bill_accounts_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     type: Mapped[BillAccountType] = mapped_column(Enum(BillAccountType, name="billaccounttype"), nullable=False)
     initial_balance_cent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -127,7 +110,6 @@ class BillAccount(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="bill_accounts")
     source_records: Mapped[list["BillRecord"]] = relationship(
         back_populates="account",
         foreign_keys="BillRecord.account_id",
@@ -143,16 +125,11 @@ class BillCategory(Base):
 
     __tablename__ = "bill_categories"
     __table_args__ = (
-        UniqueConstraint("user_id", "type", "name", name="uq_bill_categories_user_id_type_name"),
-        Index("ix_bill_categories_user_id_type_sort_order", "user_id", "type", "sort_order"),
+        UniqueConstraint("type", "name", name="uq_bill_categories_type_name"),
+        Index("ix_bill_categories_type_sort_order", "type", "sort_order"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     type: Mapped[BillCategoryType] = mapped_column(Enum(BillCategoryType, name="billcategorytype"), nullable=False)
     name: Mapped[str] = mapped_column(String(40), nullable=False)
     color: Mapped[str] = mapped_column(String(20), default="#94a3b8", nullable=False)
@@ -166,7 +143,6 @@ class BillCategory(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="bill_categories")
     records: Mapped[list["BillRecord"]] = relationship(back_populates="category")
 
 
@@ -180,18 +156,13 @@ class BillRecord(Base):
             "target_account_id IS NULL OR target_account_id <> account_id",
             name="ck_bill_records_target_account_not_same",
         ),
-        Index("ix_bill_records_user_id_occurred_at", "user_id", "occurred_at"),
+        Index("ix_bill_records_occurred_at", "occurred_at"),
         Index("ix_bill_records_account_id_occurred_at", "account_id", "occurred_at"),
         Index("ix_bill_records_category_id_occurred_at", "category_id", "occurred_at"),
         Index("ix_bill_records_template_id_template_month", "template_id", "template_month"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     type: Mapped[BillRecordType] = mapped_column(Enum(BillRecordType, name="billrecordtype"), nullable=False)
     account_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -223,7 +194,6 @@ class BillRecord(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="bill_records")
     account: Mapped["BillAccount"] = relationship(
         back_populates="source_records",
         foreign_keys=[account_id],

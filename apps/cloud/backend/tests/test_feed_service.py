@@ -21,7 +21,7 @@ class Feed服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_规范化Feed缓存版本(""), "0")
         self.assertEqual(_规范化Feed缓存版本("3"), "3")
 
-    def test_缓存键会包含版本和用户信息(self) -> None:
+    def test_缓存键会包含版本和访客信息(self) -> None:
         cache_key = _构建Feed首页缓存键(
             2,
             20,
@@ -30,7 +30,7 @@ class Feed服务测试(unittest.IsolatedAsyncioTestCase):
             visitor_id="visitor-1",
         )
 
-        self.assertEqual(cache_key, "feed:home:v=5:page=2:size=20:user=guest:visitor=visitor-1")
+        self.assertEqual(cache_key, "feed:home:v=5:page=2:size=20:viewer=guest:visitor=visitor-1")
 
     async def test_读取缓存版本时缺省为零(self) -> None:
         redis = AsyncMock()

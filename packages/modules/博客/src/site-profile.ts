@@ -3,7 +3,6 @@ import api from '@feathernest/api'
 export interface SiteOwnerProfile {
   id: string
   username: string
-  avatar_url: string | null
   about: string | null
   created_at: string
 }

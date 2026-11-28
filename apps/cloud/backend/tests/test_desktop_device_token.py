@@ -23,7 +23,6 @@ def build_device_session(*, device_name: str, revoked_at: datetime | None = None
     """构造用于校验吊销逻辑的设备会话。"""
     return SimpleNamespace(
         id=uuid4(),
-        user_id=uuid4(),
         device_name=device_name,
         device_type=设备会话类型.desktop,
         scope=设备会话范围.full_client,
@@ -88,7 +87,6 @@ class 吊销同名桌面设备会话测试(unittest.IsolatedAsyncioTestCase):
 
         revoked_count = await 吊销同名桌面设备会话(
             db,
-            user_id=uuid4(),
             device_name="栖羽桌面小工具",
         )
 
@@ -103,7 +101,6 @@ class 创建桌面端令牌接口测试(unittest.IsolatedAsyncioTestCase):
     async def test_返回设备令牌与会话信息(self) -> None:
         user_id = uuid4()
         session = build_device_session(device_name="栖羽桌面小工具")
-        session.user_id = user_id
         expires_at = datetime.now(timezone.utc) + timedelta(days=30)
 
         request = SimpleNamespace(client=None, headers={})

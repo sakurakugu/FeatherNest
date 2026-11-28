@@ -14,7 +14,6 @@ from app.modules.todos.service import (
     _刷新待办重复状态,
 )
 from app.modules.todos.models import RecurrenceType, Todo, TodoStatus
-from app.utils.uuid import generate_uuid7
 
 
 LOCAL_TZ = ZoneInfo("Asia/Shanghai")
@@ -33,7 +32,6 @@ def utc_from_local(year: int, month: int, day: int, hour: int = 0, minute: int =
 def build_todo(**overrides: object) -> Todo:
     """构造测试用待办。"""
     defaults: dict[str, object] = {
-        "user_id": generate_uuid7(),
         "title": "测试待办",
         "status": TodoStatus.todo,
         "importance": 33,

@@ -59,7 +59,7 @@ class 认证服务测试(unittest.TestCase):
         response = Response()
         写入认证Cookie(
             response,
-            会话数据(session_id="session-demo", user_id="user-demo", csrf_token="csrf-demo"),
+            会话数据(session_id="session-demo", csrf_token="csrf-demo"),
         )
 
         cookie_headers = [

@@ -223,7 +223,6 @@ async def 记录MCP操作成功(
     target_type, target_id = _提取目标(result_json)
     is_undoable = bool(result_json.get("undoable"))
     operation = MCP操作日志(
-        user_id=user.id,
         device_session_id=device_session.id if device_session else None,
         tool_name=tool_name,
         status=MCP操作状态.success,
@@ -262,7 +261,6 @@ async def 记录MCP操作失败(
 ) -> MCP操作日志:
     """记录失败的 MCP 工具调用。"""
     operation = MCP操作日志(
-        user_id=user.id,
         device_session_id=device_session.id if device_session else None,
         tool_name=tool_name,
         status=MCP操作状态.failed,
@@ -314,7 +312,6 @@ async def 列出最近操作(db: AsyncSession, user: 用户, *, limit: int) -> d
     safe_limit = min(max(limit, 1), 100)
     result = await db.execute(
         select(MCP操作日志)
-        .where(MCP操作日志.user_id == user.id)
         .order_by(MCP操作日志.created_at.desc())
         .limit(safe_limit)
     )
@@ -331,7 +328,7 @@ async def 获取操作详情(db: AsyncSession, user: 用户, operation_id: str) 
 async def _获取操作或404(db: AsyncSession, user: 用户, operation_id: str) -> MCP操作日志:
     """获取当前用户的 MCP 操作日志。"""
     operation = await db.get(MCP操作日志, UUID(operation_id))
-    if operation is None or operation.user_id != user.id:
+    if operation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MCP 操作不存在")
     return operation
 
@@ -484,7 +481,6 @@ async def 撤销操作(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该工具暂未实现撤销")
 
     undo_operation = MCP操作日志(
-        user_id=user.id,
         device_session_id=device_session.id if device_session else None,
         tool_name="operations.undo",
         status=MCP操作状态.success,

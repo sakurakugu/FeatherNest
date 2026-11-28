@@ -25,7 +25,6 @@ async def 创建MCP令牌(
     """为当前用户创建 MCP Bearer Token。"""
     result = await 创建设备会话(
         db,
-        user_id=current_user.id,
         device_name=body.device_name,
         device_type=设备会话类型.mcp,
         scope=body.scope,
@@ -39,4 +38,3 @@ async def 创建MCP令牌(
         expires_at=result.session.expires_at,
         session=设备会话信息.model_validate(result.session),
     )
-

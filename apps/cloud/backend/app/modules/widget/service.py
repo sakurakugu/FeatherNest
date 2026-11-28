@@ -41,7 +41,6 @@ async def 获取小工具摘要(
 
     refresh_result = await db.execute(
         select(Todo).where(
-            Todo.user_id == user.id,
             Todo.is_deleted.is_(False),
         )
     )
@@ -72,7 +71,6 @@ async def 获取小工具摘要(
                 )
             ).label("due_today_count"),
         ).where(
-            Todo.user_id == user.id,
             Todo.is_deleted.is_(False),
             Todo.status == TodoStatus.todo,
         )
@@ -82,7 +80,6 @@ async def 获取小工具摘要(
     items_result = await db.execute(
         select(Todo)
         .where(
-            Todo.user_id == user.id,
             Todo.is_deleted.is_(False),
             Todo.status == TodoStatus.todo,
         )
@@ -109,7 +106,6 @@ async def 获取小工具摘要(
     ]
 
     return WidgetSummaryRead(
-        user_id=user.id,
         username=user.username,
         pending_count=int(aggregate_row.pending_count or 0),
         pinned_count=int(aggregate_row.pinned_count or 0),

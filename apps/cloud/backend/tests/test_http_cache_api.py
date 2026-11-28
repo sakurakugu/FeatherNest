@@ -88,7 +88,6 @@ class 公开JSON缓存API测试(unittest.IsolatedAsyncioTestCase):
             title="维护通知",
             content="今晚维护",
             is_active=True,
-            created_by=uuid4(),
             created_at=utc_dt(2026, 4, 9, 9, 0),
             updated_at=utc_dt(2026, 4, 9, 9, 30),
         )
@@ -114,7 +113,6 @@ class 公开JSON缓存API测试(unittest.IsolatedAsyncioTestCase):
             title="维护通知",
             content="今晚维护",
             is_active=True,
-            created_by=uuid4(),
             created_at=utc_dt(2026, 4, 9, 9, 0),
             updated_at=utc_dt(2026, 4, 9, 9, 30),
         )

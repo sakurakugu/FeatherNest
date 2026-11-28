@@ -27,9 +27,8 @@ class 设备令牌校验器:
                 client_id=str(session.id),
                 scopes=scopes,
                 expires_at=int(session.expires_at.timestamp()),
-                subject=str(session.user_id),
+                subject="owner",
                 claims={
-                    "user_id": str(session.user_id),
                     "session_id": str(session.id),
                 },
             )

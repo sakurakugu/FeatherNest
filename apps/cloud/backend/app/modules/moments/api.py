@@ -118,7 +118,7 @@ async def 获取公开动态(
         HTTPException: 404 - 动态不存在
     """
     moment = await 获取公开动态或404(db, moment_id)
-    return await 构建动态公开读取(moment, visitor_id=获取访客ID(request))
+    return await 构建动态公开读取(db, moment, visitor_id=获取访客ID(request))
 
 
 @router.post("/{moment_id}/like", response_model=动态点赞信息)

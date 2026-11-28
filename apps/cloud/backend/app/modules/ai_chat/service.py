@@ -231,7 +231,6 @@ async def 记录AI调用日志(
         error_message = f"{error_message[:2000]}..."
     db.add(
         AI调用日志(
-            user_id=user.id if user else None,
             provider=setting.provider,
             model=setting.model,
             status=status_value,
@@ -295,7 +294,6 @@ async def 校验每日调用额度(db: AsyncSession, setting: AI设置, user: �
         select(func.count())
         .select_from(AI调用日志)
         .where(
-            AI调用日志.user_id == user.id,
             AI调用日志.created_at >= today_start,
         )
     )

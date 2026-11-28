@@ -38,12 +38,12 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
         body = SimpleNamespace(current_password="old-password", new_password="new-password")
         with patch("app.modules.users.profile.验证密码", return_value=True), patch(
             "app.modules.users.profile.哈希密码", return_value="new-hash"
-        ), patch("app.modules.users.profile.撤销用户会话", AsyncMock()) as revoke_web, patch(
+        ), patch("app.modules.users.profile.撤销全部会话", AsyncMock()) as revoke_web, patch(
             "app.modules.users.profile.吊销全部用户设备会话", AsyncMock()
         ) as revoke_devices:
             db = AsyncMock()
             await 修改当前用户密码(db, user, body)
-        revoke_web.assert_awaited_once_with("owner")
+        revoke_web.assert_awaited_once_with()
         revoke_devices.assert_awaited_once_with(db, current_user=user)
 
     def _构建应用(self):
@@ -60,7 +60,7 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
 
     def test_CSRF必须绑定服务端会话(self):
         app = self._构建应用()
-        session = 会话数据("session", "user", "server-token")
+        session = 会话数据("session", "server-token")
         with patch("app.bootstrap.middleware.get_session", AsyncMock(return_value=session)), patch(
             "app.bootstrap.middleware.记录请求事件", AsyncMock()
         ), TestClient(app) as client:

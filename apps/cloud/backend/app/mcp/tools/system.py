@@ -14,7 +14,6 @@ async def system_ping(_args: dict[str, Any], context: MCP调用上下文) -> dic
     return {
         "ok": True,
         "source": context.source,
-        "user_id": str(context.user.id),
     }
 
 
@@ -43,4 +42,3 @@ async def system_status(_args: dict[str, Any], _context: MCP调用上下文) -> 
         handler=system_status,
     )
 )
-

@@ -22,7 +22,6 @@ def 构建文章() -> 文章:
     now = utcnow()
     return 文章(
         id=generate_uuid7(),
-        author_id=generate_uuid7(),
         title="测试文章",
         slug="test-article",
         content="content",
@@ -44,7 +43,7 @@ class 博客发布测试(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.article = 构建文章()
         self.user = 用户(
-            id=self.article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )

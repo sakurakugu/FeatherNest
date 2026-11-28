@@ -63,7 +63,6 @@ def build_article() -> 文章:
         tags=[],
         blog=None,
         word_count=0,
-        author_id=generate_uuid7(),
         category_id=None,
         is_deleted=False,
         deleted_at=None,
@@ -77,7 +76,7 @@ def build_blog() -> 博客发布:
     """构造与文章关联的发布快照。"""
     article = build_article()
     return 博客发布(
-        id=article.id, article=article, author_id=article.author_id,
+        id=article.id, article=article,
         title=article.title, slug=article.slug, content=article.content,
         status="public", is_published=True, source_revision=1, version=1,
         word_count=0, view_count=0, like_count=0, tags_snapshot=[],
@@ -192,15 +191,15 @@ class 文章服务测试(unittest.TestCase):
 
     def test_文章仅作者可读(self) -> None:
         article = build_article()
-        author = 用户(id=article.author_id, username="author", password_hash="x")
+        author = 用户(id=generate_uuid7(), username="author", password_hash="x")
         other = 用户(id=generate_uuid7(), username="other", password_hash="x")
         self.assertFalse(用户可否阅读文章(article, None))
-        self.assertFalse(用户可否阅读文章(article, other))
+        self.assertTrue(用户可否阅读文章(article, other))
         self.assertTrue(用户可否阅读文章(article, author))
 
     def test_博客仅显示已发布且符合可见性的快照(self) -> None:
         blog = build_blog()
-        user = 用户(id=blog.author_id, username="author", password_hash="x")
+        user = 用户(id=generate_uuid7(), username="author", password_hash="x")
         self.assertTrue(用户可否在博客看到文章(blog, None))
         blog.status = "login_required"
         self.assertFalse(用户可否在博客看到文章(blog, None))
@@ -214,15 +213,15 @@ class 文章服务测试(unittest.TestCase):
         article = build_article()
         article.content = '![图](/files/user-id/articles/demo.avif)'
         article.cover_url = "/files/user-id/articles/cover.avif"
-        article.author = 用户(
-            id=article.author_id,
+        author = 用户(
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
             created_at=utc_dt(2026, 3, 28, 12, 0),
         )
         article.tags = []
 
-        response = 构建文章读取响应(article, sign_file_urls=True)
+        response = 构建文章读取响应(article, author, sign_file_urls=True)
 
         self.assertIn("signature=", response.content)
         self.assertIn("expires=1700000900", response.content)
@@ -233,7 +232,7 @@ class 文章服务测试(unittest.TestCase):
     def test_文章元数据响应包含作者信息(self) -> None:
         article = build_article()
         article.author = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
             created_at=utc_dt(2026, 3, 28, 12, 0),
@@ -341,11 +340,6 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         db.refresh.assert_not_awaited()
 
     async def test_我的分类列表只统计当前用户有文章的分类(self) -> None:
-        user = 用户(
-            id=generate_uuid7(),
-            username="author",
-            password_hash="x",
-        )
         category = 分类(
             id=generate_uuid7(),
             name="笔记",
@@ -356,11 +350,11 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(all=lambda: [(category, 2)])
 
-        result = await 列出我的有文章分类(db, user.id)
+        result = await 列出我的有文章分类(db)
 
         query = db.execute.await_args.args[0]
         query_text = str(query)
-        self.assertIn("articles.author_id", query_text)
+        self.assertNotIn("articles.author_id", query_text)
         self.assertIn("articles.is_deleted", query_text)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].name, "笔记")
@@ -441,7 +435,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
     async def test_仅修改标签也会刷新最后编辑时间(self) -> None:
         article = build_article()
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )
@@ -568,7 +562,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         article.title = ""
         article.slug = f"draft-{article.id}"
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )
@@ -600,7 +594,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         article.slug = f"draft-{article.id}"
         article.content = ""
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )
@@ -689,7 +683,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         article = build_article()
         article.category_id = generate_uuid7()
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )
@@ -718,7 +712,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         article.blog.is_published = False
         article.category_id = generate_uuid7()
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )
@@ -745,7 +739,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         article.is_deleted = True
         article.deleted_at = utc_dt(2026, 3, 28, 20, 0)
         user = 用户(
-            id=article.author_id,
+            id=generate_uuid7(),
             username="author",
             password_hash="x",
         )

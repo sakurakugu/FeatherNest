@@ -15,7 +15,6 @@ from starlette.requests import Request
     "new_password": "新密码",
     "role": "角色",
     "about": "关于我",
-    "avatar_url": "头像地址",
     "title": "标题",
     "content": "内容",
     "excerpt": "摘要",

@@ -42,20 +42,18 @@ def 计算剩余天数(purge_after: datetime, now: datetime) -> int:
     return max(0, int((seconds + 86_399) // 86_400))
 
 
-def 应用文件删除状态(record: File, *, user_id: UUID, now: datetime) -> None:
+def 应用文件删除状态(record: File, *, now: datetime) -> None:
     """将普通文件移入回收站。"""
     record.is_deleted = True
     record.deleted_at = now
-    record.deleted_by = user_id
     record.purge_after = 计算清理时间(now)
     record.purged_at = None
 
 
-def 应用文件夹删除状态(folder: FileFolder, *, user_id: UUID, now: datetime) -> None:
+def 应用文件夹删除状态(folder: FileFolder, *, now: datetime) -> None:
     """将普通文件夹移入回收站。"""
     folder.is_deleted = True
     folder.deleted_at = now
-    folder.deleted_by = user_id
     folder.purge_after = 计算清理时间(now)
 
 
@@ -63,7 +61,6 @@ def 恢复文件删除状态(record: File) -> None:
     """恢复普通文件删除状态。"""
     record.is_deleted = False
     record.deleted_at = None
-    record.deleted_by = None
     record.purge_after = None
     record.purged_at = None
 
@@ -72,7 +69,6 @@ def 恢复文件夹删除状态(folder: FileFolder) -> None:
     """恢复普通文件夹删除状态。"""
     folder.is_deleted = False
     folder.deleted_at = None
-    folder.deleted_by = None
     folder.purge_after = None
 
 
@@ -80,7 +76,6 @@ async def _读取用户全部文件夹(db: AsyncSession, user: 用户) -> list[F
     """读取用户全部文件夹，包含回收站资源。"""
     result = await db.execute(
         select(FileFolder)
-        .where(FileFolder.user_id == user.id)
         .order_by(FileFolder.parent_id.asc().nullsfirst(), FileFolder.created_at.asc())
     )
     return list(result.scalars().all())
@@ -98,7 +93,6 @@ async def _读取文件夹子树普通文件(db: AsyncSession, user: 用户, fol
         return []
     result = await db.execute(
         select(File).where(
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.folder_id.in_(folder_ids),
         )
@@ -116,7 +110,6 @@ async def 移入回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
@@ -126,7 +119,7 @@ async def 移入回收站文件记录(db: AsyncSession, user: 用户, file_id: U
         raise HTTPException(status_code=404, detail="文件不存在")
 
     now = 当前UTC时间()
-    应用文件删除状态(record, user_id=user.id, now=now)
+    应用文件删除状态(record, now=now)
     if commit:
         await db.commit()
     logger.info("文件已移入回收站：user_id=%s file_id=%s purge_after=%s", user.id, file_id, record.purge_after)
@@ -151,9 +144,9 @@ async def 移入回收站文件夹子树(db: AsyncSession, user: 用户, folder_
     files = await _读取文件夹子树普通文件(db, user, subtree_ids)
     now = 当前UTC时间()
     for folder in subtree:
-        应用文件夹删除状态(folder, user_id=user.id, now=now)
+        应用文件夹删除状态(folder, now=now)
     for record in files:
-        应用文件删除状态(record, user_id=user.id, now=now)
+        应用文件删除状态(record, now=now)
 
     if commit:
         await db.commit()
@@ -193,7 +186,6 @@ async def 列出回收站资源(db: AsyncSession, user: 用户) -> FileTrashRead
 
     file_result = await db.execute(
         select(File).where(
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
@@ -268,7 +260,6 @@ async def _确保恢复文件夹名称无冲突(
 ) -> None:
     """校验恢复文件夹不会与现有同级目录重名。"""
     query = select(FileFolder.id).where(
-        FileFolder.user_id == user.id,
         FileFolder.is_deleted.is_(False),
         FileFolder.id.not_in(restored_ids),
         FileFolder.name.ilike(folder.name),
@@ -292,7 +283,6 @@ async def 恢复回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
@@ -364,7 +354,6 @@ async def 彻底删除回收站文件(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
@@ -456,13 +445,11 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
 
     file_map = {record.id: record for record in [*expired_files, *folder_files]}
     storage_keys = [record.storage_key for record in file_map.values()]
-    user_ids = {record.user_id for record in file_map.values()}
     expired_folder_records: list[FileFolder] = []
     for folder_id in expired_folder_ids:
         expired_folder = folder_map.get(folder_id)
         if expired_folder is None:
             continue
-        user_ids.add(expired_folder.user_id)
         expired_folder_records.append(expired_folder)
 
     for record in file_map.values():
@@ -474,14 +461,14 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
 
     logger.info(
         "已清理过期回收站资源：users=%s files=%s folders=%s objects=%s",
-        len(user_ids),
+        1,
         len(file_map),
         len(expired_folder_ids),
         len(storage_keys),
     )
     尽力删除多个对象(storage_keys)
     return {
-        "users": len(user_ids),
+        "users": 1,
         "files": len(file_map),
         "folders": len(expired_folder_ids),
         "objects": len(storage_keys),

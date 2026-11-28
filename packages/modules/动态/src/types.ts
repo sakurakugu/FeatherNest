@@ -13,7 +13,6 @@ export interface MomentImageRecord {
 export interface MomentAuthor {
   id: string
   username: string
-  avatar_url: string | null
 }
 
 export interface MomentListItem {
@@ -35,7 +34,6 @@ export interface PublishedMoment extends MomentListItem {
 
 export interface UserMoment extends MomentListItem {
   is_published: boolean
-  user_id: string
   is_deleted: boolean
   deleted_at: string | null
   created_at: string

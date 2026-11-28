@@ -11,7 +11,7 @@ from app.modules.users.models import 用户
 
 
 async def 首次创建用户(db: AsyncSession) -> None:
-    """数据库为空时创建唯一 owner，已有任意用户都不再新增账号。"""
+    """数据库为空时创建唯一 owner，已有账号时不再新增。"""
     result = await db.execute(select(用户).limit(1))
     if result.scalar_one_or_none():
         return

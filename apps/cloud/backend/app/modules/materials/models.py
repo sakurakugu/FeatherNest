@@ -17,7 +17,6 @@ from app.utils.uuid import generate_uuid7
 
 if TYPE_CHECKING:
     from app.modules.files.models import File
-    from app.modules.users.models import 用户
 
 
 class 资料类型(str, enum.Enum):
@@ -45,16 +44,11 @@ class 资料(Base):
             "(is_deleted = FALSE AND deleted_at IS NULL) OR (is_deleted = TRUE AND deleted_at IS NOT NULL)",
             name="ck_materials_deleted_state",
         ),
-        Index("ix_materials_user_id_is_deleted_status_created_at", "user_id", "is_deleted", "status", "created_at"),
-        Index("ix_materials_user_id_is_deleted_type_created_at", "user_id", "is_deleted", "type", "created_at"),
+        Index("ix_materials_is_deleted_status_created_at", "is_deleted", "status", "created_at"),
+        Index("ix_materials_is_deleted_type_created_at", "is_deleted", "type", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     type: Mapped[资料类型] = mapped_column(
         Enum(资料类型, name="materialtype"),
         default=资料类型.link,
@@ -79,7 +73,6 @@ class 资料(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="materials")
     assets: Mapped[list["资料资产"]] = relationship(
         back_populates="material",
         cascade="all, delete-orphan",
@@ -129,16 +122,11 @@ class 资料标签(Base):
 
     __tablename__ = "material_tags"
     __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_material_tags_user_id_name"),
-        Index("ix_material_tags_user_id_name", "user_id", "name"),
+        UniqueConstraint("name", name="uq_material_tags_name"),
+        Index("ix_material_tags_name", "name"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 

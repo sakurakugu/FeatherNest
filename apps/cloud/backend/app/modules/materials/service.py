@@ -124,14 +124,13 @@ async def _确保资料资产已加载(db: AsyncSession, material: 资料) -> No
         await db.refresh(material, attribute_names=["assets"])
 
 
-async def _按名称获取用户标签(db: AsyncSession, user_id: UUID, tag_names: list[str]) -> dict[str, 资料标签]:
+async def _按名称获取用户标签(db: AsyncSession, tag_names: list[str]) -> dict[str, 资料标签]:
     """按名称读取用户资料库标签。"""
     if not tag_names:
         return {}
 
     result = await db.execute(
         select(资料标签).where(
-            资料标签.user_id == user_id,
             资料标签.name.in_(tag_names),
         )
     )
@@ -147,12 +146,12 @@ async def _同步资料标签(db: AsyncSession, material: 资料, tag_names: lis
         material.material_tags = []
         return
 
-    existing_tags = await _按名称获取用户标签(db, material.user_id, normalized_names)
+    existing_tags = await _按名称获取用户标签(db, normalized_names)
     resolved_tags: list[资料标签] = []
     for name in normalized_names:
         tag = existing_tags.get(name)
         if tag is None:
-            tag = 资料标签(user_id=material.user_id, name=name)
+            tag = 资料标签(name=name)
             db.add(tag)
             await db.flush()
             existing_tags[name] = tag
@@ -167,7 +166,6 @@ async def _按ID获取用户文件(db: AsyncSession, user: 用户, file_ids: lis
         return {}
     result = await db.execute(
         select(File).where(
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
             File.id.in_(file_ids),
@@ -270,7 +268,7 @@ async def 列出资料标签(db: AsyncSession, user: 用户, *, is_deleted: bool
         .select_from(资料标签)
         .join(资料标签关联, 资料标签关联.tag_id == 资料标签.id)
         .join(资料, 资料.id == 资料标签关联.material_id)
-        .where(资料标签.user_id == user.id, 资料.is_deleted == is_deleted)
+        .where(资料.is_deleted == is_deleted)
         .group_by(资料标签.id, 资料标签.name)
         .order_by(func.count(资料标签关联.material_id).desc(), 资料标签.name.asc())
     )
@@ -292,7 +290,7 @@ async def 列出资料(
     sort_order: str = "desc",
 ) -> PaginatedResponse:
     """获取当前用户的资料库列表。"""
-    query = select(资料).where(资料.user_id == user.id, 资料.is_deleted == is_deleted)
+    query = select(资料).where(资料.is_deleted == is_deleted)
 
     if status:
         query = query.where(资料.status == 解析资料状态(status))
@@ -336,7 +334,6 @@ async def get_material_or_404(db: AsyncSession, user: 用户, material_id: str) 
     result = await db.execute(
         material_query().where(
             资料.id == material_id,
-            资料.user_id == user.id,
             资料.is_deleted.is_(False),
         )
     )
@@ -351,7 +348,6 @@ async def 获取已删资料或404(db: AsyncSession, user: 用户, material_id: 
     result = await db.execute(
         material_query().where(
             资料.id == material_id,
-            资料.user_id == user.id,
             资料.is_deleted.is_(True),
         )
     )
@@ -365,7 +361,6 @@ async def 创建资料(db: AsyncSession, user: 用户, body: 资料创建) -> �
     """创建资料库条目。"""
     current_time = utcnow()
     material = 资料(
-        user_id=user.id,
         type=解析资料类型(body.type),
         title=body.title,
         content_text=body.content_text,
@@ -438,7 +433,6 @@ async def 批量更新资料状态(
     """批量更新资料库状态。"""
     result = await db.execute(
         select(资料).where(
-            资料.user_id == user.id,
             资料.is_deleted.is_(False),
             资料.id.in_(body.ids),
         )

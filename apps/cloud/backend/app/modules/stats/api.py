@@ -56,7 +56,7 @@ async def dashboard_stats(
 async def todo_completion_history(
     start_date: date = Query(..., description="开始日期，格式 YYYY-MM-DD"),
     end_date: date = Query(..., description="结束日期，格式 YYYY-MM-DD"),
-    user: 用户 = Depends(获取当前用户),
+    _user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -65,7 +65,6 @@ async def todo_completion_history(
     Args:
         start_date: 开始日期
         end_date: 结束日期
-        user: 当前登录用户
         db: 数据库会话
 
     Returns:
@@ -73,7 +72,6 @@ async def todo_completion_history(
     """
     return await 获取待办完成历史(
         db,
-        user=user,
         start_date=start_date,
         end_date=end_date,
     )

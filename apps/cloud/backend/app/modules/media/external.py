@@ -348,7 +348,6 @@ async def 从外部URL导入封面(
     )
 
     asset = 文娱资源(
-        user_id=user.id,
         media_item_id=item.id,
         asset_type="cover",
         storage_key=storage_key,
@@ -408,7 +407,6 @@ async def 上传本地封面(
     )
 
     asset = 文娱资源(
-        user_id=user.id,
         media_item_id=item.id,
         asset_type="cover",
         storage_key=storage_key,
@@ -429,7 +427,6 @@ async def 从外部候选导入文娱(db: AsyncSession, user: 用户, body: 外�
     """从外部候选导入文娱条目。"""
     detail = await 获取外部文娱详情(body.provider, body.external_id)
     item = 文娱条目(
-        user_id=user.id,
         title=detail.title,
         original_title=detail.original_title,
         media_type=detail.media_type,
@@ -484,7 +481,6 @@ async def 创建外部封面引用(
     """仅保存外部封面引用，不下载本地化。"""
     item = await get_media_or_404(db, user, media_id)
     asset = 文娱资源(
-        user_id=user.id,
         media_item_id=item.id,
         asset_type="cover",
         external_url=body.external_url,

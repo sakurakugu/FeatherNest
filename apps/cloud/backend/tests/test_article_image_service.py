@@ -38,7 +38,6 @@ def build_article(user: 用户) -> 文章:
         revision=1,
         excerpt=None,
         cover_url=None,
-        author_id=user.id,
         category_id=None,
         is_deleted=False,
         deleted_at=None,

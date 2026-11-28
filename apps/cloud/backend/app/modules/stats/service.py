@@ -218,11 +218,11 @@ async def 获取博客统计(db: AsyncSession, *, user: 用户 | None) -> 博客
 
 async def 获取仪表盘统计(db: AsyncSession, user: 用户) -> 仪表盘统计:
     """获取用户仪表板统计。"""
-    total_articles = (await db.execute(select(func.count()).where(文章.author_id == user.id))).scalar() or 0
+    total_articles = (await db.execute(select(func.count(文章.id)))).scalar() or 0
     total_views = (
-        await db.execute(select(func.coalesce(func.sum(博客发布.view_count), 0)).where(博客发布.author_id == user.id))
+        await db.execute(select(func.coalesce(func.sum(博客发布.view_count), 0)))
     ).scalar() or 0
-    total_todos = (await db.execute(select(func.count()).where(Todo.user_id == user.id))).scalar() or 0
+    total_todos = (await db.execute(select(func.count(Todo.id)))).scalar() or 0
 
     today = datetime.now(timezone.utc).date()
     start_date = today - timedelta(days=_访问趋势天数 - 1)
@@ -234,7 +234,6 @@ async def 获取仪表盘统计(db: AsyncSession, user: 用户) -> 仪表盘统�
         )
         .join(文章, PageView.article_id == 文章.id)
         .where(
-            文章.author_id == user.id,
             PageView.created_at >= start_at,
         )
         .group_by("viewed_on")
@@ -268,7 +267,6 @@ async def 获取仪表盘统计(db: AsyncSession, user: 用户) -> 仪表盘统�
 async def 获取待办完成历史(
     db: AsyncSession,
     *,
-    user: 用户,
     start_date: date,
     end_date: date,
 ) -> 待办完成历史信息:
@@ -289,7 +287,6 @@ async def 获取待办完成历史(
             ),
         )
         .where(
-            TodoCompletionEvent.user_id == user.id,
             TodoCompletionEvent.occurred_on >= start_date,
             TodoCompletionEvent.occurred_on <= end_date,
         )

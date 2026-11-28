@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import enum
 from datetime import date, datetime
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
@@ -14,10 +13,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.shared.db.session import Base
 from app.shared.db.timestamps import utcnow
 from app.utils.uuid import generate_uuid7
-
-if TYPE_CHECKING:
-    from app.modules.users.models import 用户
-
 
 class TodoStatus(str, enum.Enum):
     """待办状态枚举。"""
@@ -62,17 +57,12 @@ class Todo(Base):
             "interval_progress >= 0 AND interval_progress <= times_per_interval",
             name="ck_todos_interval_progress_range",
         ),
-        Index("ix_todos_user_id_is_deleted_is_pinned_created_at", "user_id", "is_deleted", "is_pinned", "created_at"),
-        Index("ix_todos_user_id_status", "user_id", "status"),
+        Index("ix_todos_is_deleted_is_pinned_created_at", "is_deleted", "is_pinned", "created_at"),
+        Index("ix_todos_status", "status"),
         Index("ix_todos_progress_reset_at", "progress_reset_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[TodoStatus] = mapped_column(Enum(TodoStatus, name="todostatus"), default=TodoStatus.todo, nullable=False)
@@ -97,7 +87,6 @@ class Todo(Base):
         nullable=False,
     )
 
-    user: Mapped["用户"] = relationship(back_populates="todos")
     todo_tags: Mapped[list["TodoTag"]] = relationship(secondary="todo_tag_relations", back_populates="todos")
 
     @property
@@ -113,16 +102,11 @@ class TodoTag(Base):
 
     __tablename__ = "todo_tags"
     __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_todo_tags_user_id_name"),
-        Index("ix_todo_tags_user_id_name", "user_id", "name"),
+        UniqueConstraint("name", name="uq_todo_tags_name"),
+        Index("ix_todo_tags_name", "name"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -153,16 +137,11 @@ class TodoCompletionEvent(Base):
     __table_args__ = (
         CheckConstraint("delta <> 0", name="ck_todo_completion_events_delta_nonzero"),
         CheckConstraint("target_count_snapshot >= 1", name="ck_todo_completion_events_target_count_snapshot_min"),
-        Index("ix_todo_completion_events_user_id_occurred_on", "user_id", "occurred_on"),
+        Index("ix_todo_completion_events_occurred_on", "occurred_on"),
         Index("ix_todo_completion_events_todo_id_occurred_on", "todo_id", "occurred_on"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    user_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     todo_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     todo_title_snapshot: Mapped[str] = mapped_column(String(300), nullable=False)
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False)

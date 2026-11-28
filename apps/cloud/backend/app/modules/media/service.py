@@ -172,7 +172,6 @@ async def _按ID获取用户文娱资源(
     result = await db.execute(
         select(文娱资源).where(
             文娱资源.id == asset_id,
-            文娱资源.user_id == user.id,
         )
     )
     asset = result.scalar_one_or_none()
@@ -207,7 +206,6 @@ async def get_media_or_404(db: AsyncSession, user: 用户, media_id: str) -> 文
     result = await db.execute(
         文娱条目查询().where(
             文娱条目.id == media_id,
-            文娱条目.user_id == user.id,
             文娱条目.is_deleted.is_(False),
         )
     )
@@ -237,7 +235,6 @@ async def 获取已删文娱或404(db: AsyncSession, user: 用户, media_id: str
     result = await db.execute(
         文娱条目查询().where(
             文娱条目.id == media_id,
-            文娱条目.user_id == user.id,
             文娱条目.is_deleted.is_(True),
         )
     )
@@ -266,7 +263,7 @@ async def 列出文娱类型(db: AsyncSession, user: 用户) -> list[文娱筛�
             文娱条目.media_type.label("name"),
             func.count(文娱条目.id).label("count"),
         )
-        .where(文娱条目.user_id == user.id, 文娱条目.is_deleted.is_(False))
+        .where(文娱条目.is_deleted.is_(False))
         .group_by(文娱条目.media_type)
         .order_by(func.count(文娱条目.id).desc(), 文娱条目.media_type.asc())
     )
@@ -291,7 +288,7 @@ async def 列出文娱标签(
     query = select(
         func.unnest(array_column).label("name"),
         func.count(文娱条目.id).label("count"),
-    ).where(文娱条目.user_id == user.id, 文娱条目.is_deleted.is_(False))
+    ).where(文娱条目.is_deleted.is_(False))
     if media_type:
         query = query.where(文娱条目.media_type == 解析文娱主分类(media_type))
 
@@ -319,7 +316,6 @@ async def 列出文娱创作者建议(
         文娱条目.creator.label("name"),
         func.count(文娱条目.id).label("count"),
     ).where(
-        文娱条目.user_id == user.id,
         文娱条目.is_deleted.is_(False),
         文娱条目.creator.is_not(None),
         func.length(func.btrim(文娱条目.creator)) > 0,
@@ -360,7 +356,7 @@ async def 列出文娱(
     """获取当前用户的文娱条目列表。"""
     logger.debug("查询作品管理列表：排序字段=%s，方向=%s，页码=%s", sort_by, sort_order, page)
     全部文娱最后更新时间 = await 获取全部文娱最后更新时间(db)
-    query = select(文娱条目).where(文娱条目.user_id == user.id, 文娱条目.is_deleted.is_(is_deleted))
+    query = select(文娱条目).where(文娱条目.is_deleted.is_(is_deleted))
     if media_type:
         query = query.where(文娱条目.media_type == 解析文娱主分类(media_type))
     if status:
@@ -497,7 +493,6 @@ async def 创建文娱(db: AsyncSession, user: 用户, body: 文娱条目创建)
     """创建文娱条目。"""
     primary_cover_asset = await _按ID获取用户文娱资源(db, user, body.primary_cover_asset_id)
     item = 文娱条目(
-        user_id=user.id,
         title=body.title,
         original_title=body.original_title,
         media_type=body.media_type,

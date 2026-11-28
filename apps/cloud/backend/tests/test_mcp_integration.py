@@ -315,7 +315,6 @@ class MCP接入基础测试(unittest.TestCase):
         """最近操作列表不返回完整快照。"""
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="todos.create",
             status=MCP操作状态.success,
             target_type="todo",
@@ -336,7 +335,6 @@ class MCP接入基础测试(unittest.TestCase):
     def test_已撤销操作不能再次撤销(self) -> None:
         """已撤销操作不能重复撤销。"""
         operation = MCP操作日志(
-            user_id=uuid4(),
             tool_name="todos.create",
             status=MCP操作状态.undone,
             is_undoable=True,
@@ -351,7 +349,6 @@ class MCP接入基础测试(unittest.TestCase):
         """撤销窗口内的成功操作通过可撤销校验。"""
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="todos.create",
             status=MCP操作状态.success,
             target_type="todo",
@@ -367,7 +364,6 @@ class MCP接入基础测试(unittest.TestCase):
         """撤销窗口过期的操作必须被拒绝，不能变成永久可撤销。"""
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="todos.create",
             status=MCP操作状态.success,
             target_type="todo",
@@ -394,7 +390,6 @@ class MCP动态撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="moments.update",
             status=MCP操作状态.success,
             target_type="moment",
@@ -428,7 +423,6 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="media.create",
             status=MCP操作状态.success,
             target_type="media",
@@ -457,7 +451,6 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="media.metadata.update",
             status=MCP操作状态.success,
             target_type="media",
@@ -488,7 +481,6 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="media.delete",
             status=MCP操作状态.success,
             target_type="media",
@@ -517,7 +509,6 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="media.restore",
             status=MCP操作状态.success,
             target_type="media",
@@ -550,7 +541,6 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="materials.update",
             status=MCP操作状态.success,
             target_type="material",
@@ -581,7 +571,6 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="materials.delete",
             status=MCP操作状态.success,
             target_type="material",
@@ -610,7 +599,6 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="materials.convert.to_article",
             status=MCP操作状态.success,
             target_type="article",
@@ -639,7 +627,6 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="materials.convert.to_todo",
             status=MCP操作状态.success,
             target_type="todo",
@@ -672,7 +659,6 @@ class MCP文件撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="files.file.rename",
             status=MCP操作状态.success,
             target_type="file",
@@ -703,7 +689,6 @@ class MCP文件撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            user_id=uuid4(),
             tool_name="files.folder.delete",
             status=MCP操作状态.success,
             target_type="file_folder",

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import HTTPException
 from slugify import slugify
 from datetime import datetime
@@ -93,14 +91,13 @@ async def 列出可见分类(db: AsyncSession, user: 用户 | None) -> tuple[lis
     return sorted(categories.values(), key=lambda item: item.name), last_modified
 
 
-async def 列出我的有文章分类(db: AsyncSession, user_id: UUID, *, is_deleted: bool = False) -> list[分类信息]:
+async def 列出我的有文章分类(db: AsyncSession, *, is_deleted: bool = False) -> list[分类信息]:
     """获取当前用户有文章的分类列表，并按当前用户文章数计数。"""
     article_count = func.count(文章.id).label("article_count")
     result = await db.execute(
         select(分类, article_count)
         .join(文章, 文章.category_id == 分类.id)
         .where(
-            文章.author_id == user_id,
             文章.is_deleted.is_(is_deleted),
         )
         .group_by(分类.id)

@@ -326,13 +326,12 @@ def 解析模板发生时间(month_value: str, day_of_month: int) -> datetime:
     return datetime(year, month, actual_day, 9, 0, tzinfo=current_local_timezone).astimezone(timezone.utc)
 
 
-def 构建默认账户值(user_id: UUID, *, now: datetime | None = None) -> list[dict[str, object]]:
+def 构建默认账户值(*, now: datetime | None = None) -> list[dict[str, object]]:
     """构造默认账单账户插入数据。"""
     current_time = now or utcnow()
     return [
         {
             "id": generate_uuid7(),
-            "user_id": user_id,
             "name": item["name"],
             "type": item["type"],
             "initial_balance_cent": item["initial_balance_cent"],
@@ -344,13 +343,12 @@ def 构建默认账户值(user_id: UUID, *, now: datetime | None = None) -> list
     ]
 
 
-def 构建默认分类值(user_id: UUID, *, now: datetime | None = None) -> list[dict[str, object]]:
+def 构建默认分类值(*, now: datetime | None = None) -> list[dict[str, object]]:
     """构造默认账单分类插入数据。"""
     current_time = now or utcnow()
     return [
         {
             "id": generate_uuid7(),
-            "user_id": user_id,
             "type": item["type"],
             "name": item["name"],
             "color": item["color"],
@@ -367,19 +365,19 @@ async def 确保默认账单设置(db: AsyncSession, user: 用户) -> None:
     """确保当前用户已有默认账单账户和分类。"""
     await db.execute(
         pg_insert(BillAccount)
-        .values(构建默认账户值(user.id))
-        .on_conflict_do_nothing(constraint="uq_bill_accounts_user_id_name")
+        .values(构建默认账户值())
+        .on_conflict_do_nothing(constraint="uq_bill_accounts_name")
     )
     await db.execute(
         pg_insert(BillCategory)
-        .values(构建默认分类值(user.id))
-        .on_conflict_do_nothing(constraint="uq_bill_categories_user_id_type_name")
+        .values(构建默认分类值())
+        .on_conflict_do_nothing(constraint="uq_bill_categories_type_name")
     )
 
 
 async def 获取账户记录差值(db: AsyncSession, user: 用户) -> dict[UUID, int]:
     """查询当前用户所有账户的流水增量。"""
-    result = await db.execute(select(BillRecord).where(BillRecord.user_id == user.id))
+    result = await db.execute(select(BillRecord))
     records = result.scalars().all()
     return 计算账户记录差值(records)
 
@@ -389,7 +387,6 @@ async def 获取账单账户或404(db: AsyncSession, user: 用户, account_id: U
     result = await db.execute(
         select(BillAccount).where(
             BillAccount.id == account_id,
-            BillAccount.user_id == user.id,
         )
     )
     account = result.scalar_one_or_none()
@@ -403,7 +400,6 @@ async def 获取账单分类或404(db: AsyncSession, user: 用户, category_id: 
     result = await db.execute(
         select(BillCategory).where(
             BillCategory.id == category_id,
-            BillCategory.user_id == user.id,
         )
     )
     category = result.scalar_one_or_none()
@@ -417,7 +413,6 @@ async def 获取账单记录或404(db: AsyncSession, user: 用户, record_id: UU
     result = await db.execute(
         账单记录查询().where(
             BillRecord.id == record_id,
-            BillRecord.user_id == user.id,
         )
     )
     record = result.scalar_one_or_none()
@@ -431,7 +426,6 @@ async def 获取账单模板或404(db: AsyncSession, user: 用户, template_id: 
     result = await db.execute(
         账单模板查询().where(
             BillTemplate.id == template_id,
-            BillTemplate.user_id == user.id,
         )
     )
     template = result.scalar_one_or_none()
@@ -443,13 +437,11 @@ async def 获取账单模板或404(db: AsyncSession, user: 用户, template_id: 
 async def 确保账户名唯一(
     db: AsyncSession,
     *,
-    user_id: UUID,
     name: str,
     exclude_id: UUID | None = None,
 ) -> None:
     """确保账户名称在当前用户下唯一。"""
     query = select(BillAccount.id).where(
-        BillAccount.user_id == user_id,
         BillAccount.name == name,
     )
     if exclude_id is not None:
@@ -462,14 +454,12 @@ async def 确保账户名唯一(
 async def 确保分类名唯一(
     db: AsyncSession,
     *,
-    user_id: UUID,
     category_type: BillCategoryType,
     name: str,
     exclude_id: UUID | None = None,
 ) -> None:
     """确保分类名称在当前用户和分类类型下唯一。"""
     query = select(BillCategory.id).where(
-        BillCategory.user_id == user_id,
         BillCategory.type == category_type,
         BillCategory.name == name,
     )

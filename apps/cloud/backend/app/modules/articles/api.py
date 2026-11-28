@@ -193,7 +193,7 @@ async def 列出我的文章分类(
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前用户有文章的分类列表。"""
-    return await 列出我的有文章分类_service(db, user.id, is_deleted=is_deleted)
+    return await 列出我的有文章分类_service(db, is_deleted=is_deleted)
 
 
 @router.get("/my/{article_id}", response_model=文章信息)
@@ -259,11 +259,11 @@ async def 管理博客列表(
 @router.get("/blog/{article_id}/snapshot", response_model=文章信息)
 async def 预览博客快照(article_id: str, user: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db)):
     """作者预览最近一次发布快照，包括已撤下内容。"""
-    result = await db.execute(博客查询().where(博客发布.id == article_id, 博客发布.author_id == user.id))
+    result = await db.execute(博客查询().where(博客发布.id == article_id))
     blog = result.scalar_one_or_none()
     if blog is None:
         raise HTTPException(status_code=404, detail="没有发布快照")
-    return 构建文章读取响应(blog, sign_file_urls=True)
+    return 构建文章读取响应(blog, user, sign_file_urls=True)
 
 
 @router.post("/blog/{article_id}/publish")
@@ -310,7 +310,9 @@ async def get_article(
     """
     article = await 按标识获取文章(db, slug, user)
     liked = await 访客是否已点赞文章(article.id, request)
-    return 构建文章读取响应(article, sign_file_urls=True, liked=liked)
+    from app.modules.users.common import 获取唯一用户
+
+    return 构建文章读取响应(article, user or await 获取唯一用户(db), sign_file_urls=True, liked=liked)
 
 
 @router.post("/{slug}/like", response_model=文章点赞信息)

@@ -27,9 +27,8 @@ async def dev_login(
     db: AsyncSession = Depends(get_db),
 ):
     """开发模式下一键创建并登录唯一拥有者。"""
-    user = await 开发用户登录(db)
+    await 开发用户登录(db)
     session = await 创建用户会话(
-        str(user.id),
         last_ip=request.client.host if request.client else None,
         last_user_agent=request.headers.get("user-agent"),
     )
@@ -46,7 +45,6 @@ async def 开发登录设备(
     user = await 开发用户登录(db)
     result = await 创建设备会话(
         db,
-        user_id=user.id,
         device_name=body.device_name,
         device_type=body.device_type,
         scope=body.scope,

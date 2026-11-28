@@ -66,7 +66,6 @@ class 设备会话信息(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    user_id: UUID
     device_name: str
     device_type: str
     scope: str
@@ -85,14 +84,13 @@ class 设备会话信息(BaseModel):
         """兼容从 ORM 对象读取枚举字段。"""
         if isinstance(value, Mapping):
             return value
-        if not hasattr(value, "id") or not hasattr(value, "user_id"):
+        if not hasattr(value, "id"):
             return value
 
         device_type = getattr(value, "device_type", "")
         scope = getattr(value, "scope", "")
         return {
             "id": getattr(value, "id"),
-            "user_id": getattr(value, "user_id"),
             "device_name": getattr(value, "device_name"),
             "device_type": getattr(device_type, "value", device_type),
             "scope": getattr(scope, "value", scope),

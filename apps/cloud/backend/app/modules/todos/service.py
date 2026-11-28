@@ -226,13 +226,12 @@ async def _刷新待办们重复状态(db: AsyncSession, todos: list[Todo]) -> N
         await db.flush()
 
 
-async def _清除过期已删待办(db: AsyncSession, *, user_id: UUID, now: datetime | None = None) -> None:
+async def _清除过期已删待办(db: AsyncSession, *, now: datetime | None = None) -> None:
     """清理超过保留期限的回收站待办。"""
     current_time = now or _utcnow()
     expire_before = current_time - timedelta(days=回收站保留天数)
     await db.execute(
         sql_delete(Todo).where(
-            Todo.user_id == user_id,
             Todo.is_deleted.is_(True),
             Todo.deleted_at.is_not(None),
             Todo.deleted_at <= expire_before,
@@ -245,14 +244,13 @@ def _todo_detail_query():
     return select(Todo).options(selectinload(Todo.todo_tags))
 
 
-async def _按名称获取用户标签(db: AsyncSession, user_id: UUID, tag_names: list[str]) -> dict[str, TodoTag]:
+async def _按名称获取用户标签(db: AsyncSession, tag_names: list[str]) -> dict[str, TodoTag]:
     """按名称获取用户标签映射。"""
     if not tag_names:
         return {}
 
     result = await db.execute(
         select(TodoTag).where(
-            TodoTag.user_id == user_id,
             TodoTag.name.in_(tag_names),
         )
     )
@@ -274,13 +272,13 @@ async def _sync_todo_tags(db: AsyncSession, todo: Todo, tag_names: list[str] | N
         todo.todo_tags = []
         return
 
-    existing_tags = await _按名称获取用户标签(db, todo.user_id, normalized_names)
+    existing_tags = await _按名称获取用户标签(db, normalized_names)
     resolved_tags: list[TodoTag] = []
 
     for name in normalized_names:
         tag = existing_tags.get(name)
         if tag is None:
-            tag = TodoTag(user_id=todo.user_id, name=name)
+            tag = TodoTag(name=name)
             db.add(tag)
             await db.flush()
             existing_tags[name] = tag
@@ -302,7 +300,6 @@ async def _记录完成事件(
         return
 
     event = TodoCompletionEvent(
-        user_id=todo.user_id,
         todo_id=todo.id,
         todo_title_snapshot=todo.title,
         occurred_on=occurred_on,
@@ -316,14 +313,12 @@ async def _记录完成事件(
 async def _获取日期完成净值(
     db: AsyncSession,
     *,
-    user_id: UUID,
     todo_id: UUID,
     occurred_on: date,
 ) -> int:
     """获取指定待办在某天的净完成次数。"""
     result = await db.execute(
         select(func.coalesce(func.sum(TodoCompletionEvent.delta), 0)).where(
-            TodoCompletionEvent.user_id == user_id,
             TodoCompletionEvent.todo_id == todo_id,
             TodoCompletionEvent.occurred_on == occurred_on,
         )
@@ -335,14 +330,12 @@ async def _获取日期完成净值(
 async def _获取最近完成日(
     db: AsyncSession,
     *,
-    user_id: UUID,
     todo_id: UUID,
 ) -> date | None:
     """获取指定待办最近一次仍有净完成记录的日期。"""
     result = await db.execute(
         select(TodoCompletionEvent.occurred_on)
         .where(
-            TodoCompletionEvent.user_id == user_id,
             TodoCompletionEvent.todo_id == todo_id,
         )
         .group_by(TodoCompletionEvent.occurred_on)
@@ -406,8 +399,8 @@ async def list_todos(
     sort_desc: bool,
 ) -> list[Todo]:
     """获取当前用户的待办列表。"""
-    await _清除过期已删待办(db, user_id=user.id)
-    query = _todo_detail_query().where(Todo.user_id == user.id, Todo.is_deleted == is_deleted)
+    await _清除过期已删待办(db)
+    query = _todo_detail_query().where(Todo.is_deleted == is_deleted)
 
     if tag:
         query = query.where(Todo.todo_tags.any(TodoTag.name == tag))
@@ -440,7 +433,6 @@ async def list_todo_tags(db: AsyncSession, user: 用户) -> list[TodoTagRead]:
         .join(TodoTagRelation, TodoTagRelation.tag_id == TodoTag.id)
         .join(Todo, Todo.id == TodoTagRelation.todo_id)
         .where(
-            TodoTag.user_id == user.id,
             Todo.is_deleted.is_(False),
         )
         .group_by(TodoTag.id, TodoTag.name)
@@ -457,8 +449,8 @@ async def list_todo_tags(db: AsyncSession, user: 用户) -> list[TodoTagRead]:
 
 async def get_todo_or_404(db: AsyncSession, user: 用户, todo_id: str) -> Todo:
     """获取当前用户的待办事项。"""
-    await _清除过期已删待办(db, user_id=user.id)
-    result = await db.execute(_todo_detail_query().where(Todo.id == todo_id, Todo.user_id == user.id))
+    await _清除过期已删待办(db)
+    result = await db.execute(_todo_detail_query().where(Todo.id == todo_id))
     todo = result.scalar_one_or_none()
     if not todo:
         raise HTTPException(status_code=404, detail="待办事项不存在")
@@ -469,9 +461,9 @@ async def get_todo_or_404(db: AsyncSession, user: 用户, todo_id: str) -> Todo:
 
 async def 获取已删待办或404(db: AsyncSession, user: 用户, todo_id: str) -> Todo:
     """获取当前用户已删除的待办事项。"""
-    await _清除过期已删待办(db, user_id=user.id)
+    await _清除过期已删待办(db)
     result = await db.execute(
-        _todo_detail_query().where(Todo.id == todo_id, Todo.user_id == user.id, Todo.is_deleted.is_(True))
+        _todo_detail_query().where(Todo.id == todo_id, Todo.is_deleted.is_(True))
     )
     todo = result.scalar_one_or_none()
     if not todo:
@@ -490,7 +482,6 @@ async def create_todo(db: AsyncSession, user: 用户, body: TodoCreate) -> Todo:
         body.times_per_interval,
     )
     todo = Todo(
-        user_id=user.id,
         title=body.title,
         description=body.description,
         importance=body.importance,
@@ -600,7 +591,7 @@ async def 取消完成待办(
     """撤销某一天的完成记录。"""
     todo = await get_todo_or_404(db, user, todo_id)
     should_reset_current_state = occurred_on is None
-    target_day = occurred_on or await _获取最近完成日(db, user_id=user.id, todo_id=todo.id)
+    target_day = occurred_on or await _获取最近完成日(db, todo_id=todo.id)
     if target_day is None:
         return todo
 
@@ -608,7 +599,7 @@ async def 取消完成待办(
     if target_day > today:
         raise HTTPException(status_code=422, detail="不能撤销未来日期的完成情况")
 
-    net_count = await _获取日期完成净值(db, user_id=user.id, todo_id=todo.id, occurred_on=target_day)
+    net_count = await _获取日期完成净值(db, todo_id=todo.id, occurred_on=target_day)
     if net_count <= 0:
         return todo
 

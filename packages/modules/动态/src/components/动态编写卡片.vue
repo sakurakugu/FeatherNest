@@ -330,7 +330,7 @@ defineExpose({
       <div class="moment-compose-main">
         <div class="moment-compose-avatar">
           <UniversalAvatar
-            :src="auth.user?.avatar_url || 默认头像地址"
+            :src="默认头像地址"
             :text="avatarText"
             :size="40"
             alt="当前用户头像"

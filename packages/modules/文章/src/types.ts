@@ -1,7 +1,6 @@
 export interface ArticleAuthor {
   id: string
   username: string
-  avatar_url: string | null
 }
 
 export interface CategoryRecord {

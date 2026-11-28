@@ -11,7 +11,7 @@ def 用户可否阅读文章(article: 文章 | 博客发布, user: 用户 | None
     if article.is_deleted:
         return False
     if isinstance(article, 文章):
-        return user is not None and article.author_id == user.id
+        return user is not None
     return article.is_published and (article.status == "public" or user is not None)
 
 
@@ -30,5 +30,5 @@ def 构建博客可见文章条件(user: 用户 | None):
 
 def 确保文章写入权限(article: 文章, user: 用户) -> None:
     """校验当前用户是否可修改文章。"""
-    if article.author_id != user.id:
+    if user is None:
         raise HTTPException(status_code=403, detail="无权操作")

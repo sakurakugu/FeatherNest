@@ -63,7 +63,6 @@ class 动态信息(BaseModel):
     view_count: int
     like_count: int
     liked: bool = False
-    user_id: UUID
     images: list[动态图片信息] = []
     is_deleted: bool = False
     deleted_at: datetime | None = None

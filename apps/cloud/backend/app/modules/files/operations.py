@@ -85,7 +85,6 @@ async def 构建归档载荷(
     if file_ids:
         file_result = await db.execute(
             select(File).where(
-                File.user_id == user.id,
                 File.purpose == FilePurpose.file,
                 File.is_deleted.is_(False),
                 File.id.in_(file_ids),
@@ -98,7 +97,6 @@ async def 构建归档载荷(
             select(文章图片)
             .join(文章, 文章图片.article_id == 文章.id)
             .where(
-                文章.author_id == user.id,
                 文章.is_deleted.is_(False),
                 文章图片.id.in_(file_ids),
             )
@@ -111,7 +109,6 @@ async def 构建归档载荷(
             select(动态图片)
             .join(动态, 动态图片.moment_id == 动态.id)
             .where(
-                动态.user_id == user.id,
                 动态.is_deleted.is_(False),
                 动态图片.id.in_(file_ids),
             )
@@ -126,7 +123,6 @@ async def 构建归档载荷(
     if descendant_folder_ids:
         folder_file_result = await db.execute(
             select(File).where(
-                File.user_id == user.id,
                 File.purpose == FilePurpose.file,
                 File.is_deleted.is_(False),
                 File.folder_id.in_(descendant_folder_ids),
@@ -194,7 +190,7 @@ async def 创建文件夹(
         await get_folder_or_404(db, user, parent_id)
     await 确保文件夹名唯一(db, user, name=name, parent_id=parent_id)
 
-    folder = FileFolder(user_id=user.id, parent_id=parent_id, name=name)
+    folder = FileFolder(parent_id=parent_id, name=name)
     db.add(folder)
     if commit:
         await db.commit()
@@ -296,7 +292,6 @@ async def 按用途上传文件(
     )
 
     record = File(
-        user_id=user.id,
         folder_id=folder_id,
         purpose=purpose,
         original_name=prepared_upload.original_name,
@@ -345,7 +340,6 @@ async def 移动文件(
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
@@ -378,7 +372,6 @@ async def 重命名文件(
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
@@ -398,7 +391,6 @@ async def 重命名文件(
         .join(文章, 文章图片.article_id == 文章.id)
         .where(
             文章图片.id == file_id,
-            文章.author_id == user.id,
             文章.is_deleted.is_(False),
         )
         .options(selectinload(文章图片.article))
@@ -418,7 +410,6 @@ async def 重命名文件(
         .join(动态, 动态图片.moment_id == 动态.id)
         .where(
             动态图片.id == file_id,
-            动态.user_id == user.id,
             动态.is_deleted.is_(False),
         )
         .options(selectinload(动态图片.moment))
@@ -441,7 +432,6 @@ async def 删除文件(db: AsyncSession, user: 用户, file_id: UUID, *, commit:
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
@@ -456,7 +446,6 @@ async def 删除文件(db: AsyncSession, user: 用户, file_id: UUID, *, commit:
         .join(文章, 文章图片.article_id == 文章.id)
         .where(
             文章图片.id == file_id,
-            文章.author_id == user.id,
             文章.is_deleted.is_(False),
         )
     )
@@ -469,7 +458,6 @@ async def 删除文件(db: AsyncSession, user: 用户, file_id: UUID, *, commit:
         .join(动态, 动态图片.moment_id == 动态.id)
         .where(
             动态图片.id == file_id,
-            动态.user_id == user.id,
             动态.is_deleted.is_(False),
         )
     )

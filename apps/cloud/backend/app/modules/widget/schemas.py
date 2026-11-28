@@ -22,7 +22,6 @@ class WidgetTodoSummaryItemRead(BaseModel):
 class WidgetSummaryRead(BaseModel):
     """桌面小工具摘要响应。"""
 
-    user_id: UUID
     username: str
     pending_count: int
     pinned_count: int

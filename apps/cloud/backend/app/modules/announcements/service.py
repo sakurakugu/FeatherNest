@@ -9,7 +9,6 @@ from fastapi import HTTPException
 from sqlalchemy import delete, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.users.models import 用户
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.schemas import (
     AnnouncementCreate,
@@ -162,13 +161,12 @@ def 恢复公告删除状态(announcement: 可软删除对象) -> None:
     announcement.deleted_at = None
 
 
-async def 创建公告(db: AsyncSession, body: AnnouncementCreate, current_user: 用户) -> Announcement:
+async def 创建公告(db: AsyncSession, body: AnnouncementCreate) -> Announcement:
     """创建公告。"""
     announcement = Announcement(
         title=body.title,
         content=body.content,
         is_active=body.is_active,
-        created_by=current_user.id,
     )
     db.add(announcement)
     await db.commit()

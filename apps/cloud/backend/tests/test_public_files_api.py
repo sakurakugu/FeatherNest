@@ -54,10 +54,8 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
     """公开文件读取路由测试。"""
 
     async def test_普通文件未登录时拒绝访问(self) -> None:
-        owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.pdf",
@@ -80,40 +78,11 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(context.exception.status_code, 401)
         self.assertEqual(context.exception.detail, "未登录")
 
-    async def test_普通文件仅_owner_可读取(self) -> None:
-        owner = build_user()
-        other_user = build_user()
-        file_record = File(
-            id=uuid4(),
-            user_id=owner.id,
-            folder_id=None,
-            purpose=FilePurpose.file,
-            original_name="资料.pdf",
-            storage_key="owner/files/readme.pdf",
-            size=128,
-            mime_type="application/pdf",
-            created_at=utc_dt(2026, 4, 8, 17, 5),
-        )
-        db = AsyncMock()
-        db.execute.side_effect = [
-            build_scalars_result(None),
-            build_scalars_result(None),
-            build_scalars_result(None),
-            build_scalars_result(file_record),
-        ]
-
-        with self.assertRaises(HTTPException) as context:
-            await 获取公开文件("owner/files/readme.pdf", user=other_user, db=db)
-
-        self.assertEqual(context.exception.status_code, 404)
-        self.assertEqual(context.exception.detail, "文件不存在")
-
     @patch("app.api.public_files.打开对象流")
     async def test_owner_访问普通文件时返回流式响应(self, 打开对象流) -> None:
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.pdf",
@@ -152,7 +121,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.pdf",
@@ -192,7 +160,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.pdf",
@@ -225,7 +192,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="封面.png",
@@ -264,7 +230,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="封面.png",
@@ -308,7 +273,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         owner = build_user()
         file_record = File(
             id=uuid4(),
-            user_id=owner.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="封面.png",
@@ -347,7 +311,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             slug="signed-article",
             content="![图](/files/owner/articles/cover.avif)",
         revision=1,
-            author_id=uuid4(),
             category_id=None,
             is_deleted=False,
             deleted_at=None,
@@ -397,7 +360,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             slug="deleted-article",
             content="![图](/files/owner/articles/cover.avif)",
         revision=1,
-            author_id=uuid4(),
             category_id=None,
             is_deleted=True,
             deleted_at=utc_dt(2026, 4, 8, 18, 5),
@@ -440,7 +402,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             slug="deleted-article",
             content="![图](/files/owner/articles/cover.avif)",
         revision=1,
-            author_id=owner.id,
             category_id=None,
             is_deleted=True,
             deleted_at=utc_dt(2026, 4, 8, 18, 5),
@@ -473,10 +434,8 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
 
     @patch("app.api.public_files.打开对象流")
     async def test_公开文娱封面未登录可读取并使用公开缓存(self, 打开对象流) -> None:
-        owner = build_user()
         media_item = 文娱条目(
             id=uuid4(),
-            user_id=owner.id,
             title="公开作品",
             media_type="anime",
             status="done",
@@ -490,7 +449,6 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         )
         media_asset = 文娱资源(
             id=uuid4(),
-            user_id=owner.id,
             media_item_id=media_item.id,
             asset_type="cover",
             storage_key="owner/media/item/covers/cover.webp",

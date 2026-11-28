@@ -52,7 +52,7 @@ async def 获取资源管理器数据(
     file_result = await db.execute(
         文件范围查询(
             select(File)
-            .where(File.user_id == user.id, File.purpose == FilePurpose.file)
+            .where(File.purpose == FilePurpose.file)
             .where(File.is_deleted.is_(False))
             .order_by(func.lower(File.original_name), File.created_at.desc()),
             folder_id,
@@ -64,7 +64,7 @@ async def 获取资源管理器数据(
         article_image_result = await db.execute(
             select(文章图片)
             .join(文章, 文章图片.article_id == 文章.id)
-            .where(文章.author_id == user.id, 文章.is_deleted.is_(False))
+            .where(文章.is_deleted.is_(False))
             .options(selectinload(文章图片.article))
             .order_by(func.lower(文章图片.original_name), 文章图片.created_at.desc())
         )
@@ -73,7 +73,7 @@ async def 获取资源管理器数据(
         moment_image_result = await db.execute(
             select(动态图片)
             .join(动态, 动态图片.moment_id == 动态.id)
-            .where(动态.user_id == user.id, 动态.is_deleted.is_(False))
+            .where(动态.is_deleted.is_(False))
             .options(selectinload(动态图片.moment))
             .order_by(func.lower(动态图片.original_name), 动态图片.created_at.desc())
         )
@@ -82,7 +82,7 @@ async def 获取资源管理器数据(
         media_asset_result = await db.execute(
             select(文娱资源)
             .join(文娱条目, 文娱资源.media_item_id == 文娱条目.id)
-            .where(文娱资源.user_id == user.id, 文娱条目.is_deleted.is_(False))
+            .where(文娱条目.is_deleted.is_(False))
             .options(selectinload(文娱资源.media_item))
             .order_by(func.lower(func.coalesce(文娱资源.original_name, 文娱条目.title)), 文娱资源.created_at.desc())
         )
@@ -127,7 +127,6 @@ async def 搜索资源(
     file_result = await db.execute(
         select(File)
         .where(
-            File.user_id == user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
             func.lower(File.original_name).contains(normalized_keyword),
@@ -146,7 +145,6 @@ async def 搜索资源(
         select(文章图片)
         .join(文章, 文章图片.article_id == 文章.id)
         .where(
-            文章.author_id == user.id,
             文章.is_deleted.is_(False),
             or_(
                 func.lower(文章图片.original_name).contains(normalized_keyword),
@@ -164,7 +162,6 @@ async def 搜索资源(
         select(动态图片)
         .join(动态, 动态图片.moment_id == 动态.id)
         .where(
-            动态.user_id == user.id,
             动态.is_deleted.is_(False),
             or_(
                 func.lower(动态图片.original_name).contains(normalized_keyword),
@@ -182,7 +179,6 @@ async def 搜索资源(
         select(文娱资源)
         .join(文娱条目, 文娱资源.media_item_id == 文娱条目.id)
         .where(
-            文娱资源.user_id == user.id,
             文娱条目.is_deleted.is_(False),
             or_(
                 func.lower(func.coalesce(文娱资源.original_name, "")).contains(normalized_keyword),

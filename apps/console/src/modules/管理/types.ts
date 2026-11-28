@@ -113,7 +113,6 @@ export interface AISettings {
 
 export interface AICallLog {
   id: string
-  user_id: string | null
   provider: string
   model: string
   status: string
@@ -152,7 +151,6 @@ export interface MCPTokenCreatePayload {
 
 export interface MCPDeviceSession {
   id: string
-  user_id: string
   device_name: string
   device_type: 'mcp'
   scope: MCPScope

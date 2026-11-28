@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.cookies import 从请求获取会话ID
 from app.modules.auth.sessions import get_session
+from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.auth.device_deps import 从设备令牌可选获取当前用户
 from app.shared.db.session import get_db
@@ -32,15 +30,9 @@ async def 从会话ID获取用户(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="登录已失效")
 
     try:
-        user_id = UUID(session.user_id)
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="无效的会话")
-
-    result = await db.execute(select(用户).where(用户.id == user_id))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
-    return user
+        return await 获取唯一用户(db)
+    except HTTPException:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="账号不存在")
 
 
 async def 从会话ID可选获取用户(

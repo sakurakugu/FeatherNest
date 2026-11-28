@@ -76,7 +76,6 @@ def build_article(user: 用户, *, title: str = "测试文章") -> 文章:
         revision=1,
         excerpt=None,
         cover_url=None,
-        author_id=user.id,
         category_id=None,
         is_deleted=False,
         deleted_at=None,
@@ -104,7 +103,6 @@ def build_moment(user: 用户, *, title: str | None = "测试动态") -> 动态:
         is_published=False,
         view_count=0,
         like_count=0,
-        user_id=user.id,
         is_deleted=False,
         deleted_at=None,
         published_at=None,
@@ -201,10 +199,9 @@ class 文件服务测试(unittest.TestCase):
         self.assertEqual(按内容类型规范化文件名("", "image/avif"), "image.avif")
 
     def test_文件夹树会按层级构造(self) -> None:
-        user_id = uuid4()
-        root_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=None, name="资料库")
-        child_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=root_folder.id, name="封面")
-        leaf_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=child_folder.id, name="文章")
+        root_folder = FileFolder(id=uuid4(), parent_id=None, name="资料库")
+        child_folder = FileFolder(id=uuid4(), parent_id=root_folder.id, name="封面")
+        leaf_folder = FileFolder(id=uuid4(), parent_id=child_folder.id, name="文章")
 
         tree = 构建文件夹树节点([root_folder, child_folder, leaf_folder])
 
@@ -216,10 +213,9 @@ class 文件服务测试(unittest.TestCase):
         self.assertEqual(tree[0].children[0].children[0].name, "文章")
 
     def test_导航栏会包含根目录与当前路径(self) -> None:
-        user_id = uuid4()
-        root_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=None, name="资料库")
-        child_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=root_folder.id, name="封面")
-        leaf_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=child_folder.id, name="文章")
+        root_folder = FileFolder(id=uuid4(), parent_id=None, name="资料库")
+        child_folder = FileFolder(id=uuid4(), parent_id=root_folder.id, name="封面")
+        leaf_folder = FileFolder(id=uuid4(), parent_id=child_folder.id, name="文章")
 
         breadcrumbs = 构建文件夹面包屑(
             {
@@ -235,9 +231,8 @@ class 文件服务测试(unittest.TestCase):
         self.assertEqual(breadcrumbs[-1].id, leaf_folder.id)
 
     def test_完整路径会包含根目录与层级(self) -> None:
-        user_id = uuid4()
-        root_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=None, name="资料库")
-        child_folder = FileFolder(id=uuid4(), user_id=user_id, parent_id=root_folder.id, name="封面")
+        root_folder = FileFolder(id=uuid4(), parent_id=None, name="资料库")
+        child_folder = FileFolder(id=uuid4(), parent_id=root_folder.id, name="封面")
 
         full_path = 构建文件夹完整路径(
             {
@@ -261,7 +256,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         record = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="封面.avif",
@@ -284,7 +278,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         record = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.txt",
@@ -300,7 +293,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             await 删除文件(db, user, record.id)
 
         self.assertTrue(record.is_deleted)
-        self.assertEqual(record.deleted_by, user.id)
         self.assertEqual(record.deleted_at, utc_dt(2026, 6, 6, 10, 0))
         self.assertEqual(record.purge_after, utc_dt(2026, 6, 6, 10, 0) + timedelta(days=回收站保留天数))
         db.commit.assert_awaited_once()
@@ -337,19 +329,16 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         purge_after = deleted_at + timedelta(days=回收站保留天数)
         folder = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=None,
             name="资料库",
             is_deleted=True,
             deleted_at=deleted_at,
-            deleted_by=user.id,
             purge_after=purge_after,
             created_at=utc_dt(2026, 6, 1, 9, 0),
             updated_at=utc_dt(2026, 6, 1, 9, 0),
         )
         nested_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=folder.id,
             purpose=FilePurpose.file,
             original_name="内部.txt",
@@ -358,13 +347,11 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             mime_type="text/plain",
             is_deleted=True,
             deleted_at=deleted_at,
-            deleted_by=user.id,
             purge_after=purge_after,
             created_at=utc_dt(2026, 6, 6, 9, 0),
         )
         root_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="根文件.txt",
@@ -373,7 +360,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             mime_type="text/plain",
             is_deleted=True,
             deleted_at=deleted_at + timedelta(minutes=5),
-            deleted_by=user.id,
             purge_after=purge_after,
             created_at=utc_dt(2026, 6, 6, 9, 5),
         )
@@ -395,17 +381,14 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         folder = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=None,
             name="资料库",
             is_deleted=True,
             deleted_at=utc_dt(2026, 6, 6, 10, 0),
-            deleted_by=user.id,
             purge_after=utc_dt(2026, 7, 6, 10, 0),
         )
         record = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=folder.id,
             purpose=FilePurpose.file,
             original_name="内部.txt",
@@ -414,7 +397,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             mime_type="text/plain",
             is_deleted=True,
             deleted_at=utc_dt(2026, 6, 6, 10, 0),
-            deleted_by=user.id,
             purge_after=utc_dt(2026, 7, 6, 10, 0),
         )
         db = AsyncMock()
@@ -436,7 +418,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         record = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="资料.txt",
@@ -445,7 +426,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             mime_type="text/plain",
             is_deleted=True,
             deleted_at=utc_dt(2026, 6, 6, 10, 0),
-            deleted_by=user.id,
             purge_after=utc_dt(2026, 7, 6, 10, 0),
         )
         db = AsyncMock()
@@ -520,7 +500,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         root_folder = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=None,
             name="资料库",
             created_at=utc_dt(2026, 4, 7, 10, 0),
@@ -528,7 +507,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         child_folder = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=root_folder.id,
             name="封面素材",
             created_at=utc_dt(2026, 4, 7, 10, 5),
@@ -536,7 +514,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         matched_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=child_folder.id,
             purpose=FilePurpose.file,
             original_name="封面图.png",
@@ -647,7 +624,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         media_item = 文娱条目(
             id=uuid4(),
-            user_id=user.id,
             title="星际旅途",
             original_title=None,
             media_type="game",
@@ -667,7 +643,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         media_asset = 文娱资源(
             id=uuid4(),
-            user_id=user.id,
             media_item_id=media_item.id,
             asset_type="cover",
             storage_key="user/media/cover.avif",
@@ -716,7 +691,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         user = build_user()
         first_root = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=None,
             name="素材",
             created_at=utc_dt(2026, 4, 7, 9, 0),
@@ -724,7 +698,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         second_root = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=None,
             name="素材",
             created_at=utc_dt(2026, 4, 7, 9, 10),
@@ -732,7 +705,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         child_folder = FileFolder(
             id=uuid4(),
-            user_id=user.id,
             parent_id=first_root.id,
             name="封面",
             created_at=utc_dt(2026, 4, 7, 9, 20),
@@ -740,7 +712,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         selected_root_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="说明.txt",
@@ -751,7 +722,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         selected_root_file_same_name = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=None,
             purpose=FilePurpose.file,
             original_name="说明.txt",
@@ -762,7 +732,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         nested_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=child_folder.id,
             purpose=FilePurpose.file,
             original_name="cover.png",
@@ -773,7 +742,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         second_root_file = File(
             id=uuid4(),
-            user_id=user.id,
             folder_id=second_root.id,
             purpose=FilePurpose.file,
             original_name="cover.png",

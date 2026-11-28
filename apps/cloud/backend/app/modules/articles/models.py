@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -14,10 +13,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.db.session import Base
 from app.utils.uuid import generate_uuid7
-
-if TYPE_CHECKING:
-    from app.modules.users.models import 用户
-
 
 def utcnow() -> datetime:
     """返回当前 UTC 时间。"""
@@ -90,10 +85,7 @@ class 文章(Base):
             "(is_deleted = FALSE AND deleted_at IS NULL) OR (is_deleted = TRUE AND deleted_at IS NOT NULL)",
             name="ck_articles_deleted_state",
         ),
-        Index("ix_articles_author_id_created_at", "author_id", "created_at"),
         Index("ix_articles_category_id", "category_id"),
-        Index("ix_articles_author_id_is_deleted_created_at", "author_id", "is_deleted", "created_at"),
-        Index("ix_articles_author_organization", "author_id", "organization_state", "last_edited_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
@@ -107,11 +99,6 @@ class 文章(Base):
     cover_url: Mapped[str | None] = mapped_column(String(500))
     revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    author_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-    )
     category_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("categories.id", ondelete="SET NULL"),
@@ -127,7 +114,6 @@ class 文章(Base):
         nullable=False,
     )
 
-    author: Mapped["用户"] = relationship(back_populates="articles")
     category: Mapped["分类 | None"] = relationship(back_populates="articles")
     tags: Mapped[list["标签"]] = relationship(secondary="article_tags", back_populates="articles")
     converted_items: Mapped[list["文章转换记录"]] = relationship(back_populates="article", cascade="all, delete-orphan")
@@ -187,7 +173,6 @@ class 博客发布(Base):
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
-    author_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     slug: Mapped[str] = mapped_column(String(350), unique=True, nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -207,7 +192,6 @@ class 博客发布(Base):
     last_edited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
     article: Mapped[文章] = relationship(back_populates="blog")
-    author: Mapped["用户"] = relationship()
 
     @property
     def category(self):

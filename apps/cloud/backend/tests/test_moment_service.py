@@ -39,7 +39,6 @@ def build_moment() -> 动态:
         is_published=True,
         view_count=0,
         like_count=0,
-        user_id=generate_uuid7(),
         is_deleted=False,
         deleted_at=None,
         published_at=utc_dt(2026, 4, 19, 9, 0),
@@ -184,7 +183,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         draft.published_at = None
         draft.title = "旧标题"
         draft.content = "旧内容"
-        user = build_user(draft.user_id)
+        user = build_user()
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(scalar_one=lambda: draft)
         now = utc_dt(2026, 5, 4, 12, 0)
@@ -215,7 +214,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_更新已发布动态会刷新最后编辑时间(self) -> None:
         moment = build_moment()
-        user = build_user(moment.user_id)
+        user = build_user()
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(scalar_one=lambda: moment)
         edited_time = utc_dt(2026, 5, 5, 13, 0)
@@ -246,7 +245,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_软删除动态会移入回收站(self) -> None:
         moment = build_moment()
-        user = build_user(moment.user_id)
+        user = build_user()
         db = AsyncMock()
         deleted_time = utc_dt(2026, 5, 4, 12, 30)
 
@@ -270,7 +269,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         moment = build_moment()
         moment.is_deleted = True
         moment.deleted_at = utc_dt(2026, 5, 4, 12, 30)
-        user = build_user(moment.user_id)
+        user = build_user()
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(scalar_one=lambda: moment)
 
@@ -291,7 +290,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         moment = build_moment()
         moment.is_deleted = True
         moment.deleted_at = utc_dt(2026, 5, 4, 12, 30)
-        user = build_user(moment.user_id)
+        user = build_user()
         db = AsyncMock()
 
         with (

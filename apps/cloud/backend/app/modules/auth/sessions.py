@@ -15,6 +15,7 @@ from app.shared.kernel.config import settings
 
 T = TypeVar("T")
 _会话活跃刷新间隔秒数 = 300
+_浏览器会话集合键 = "browser_sessions"
 
 
 @dataclass(slots=True)
@@ -22,7 +23,6 @@ class 会话数据:
     """已解析的会话数据。"""
 
     session_id: str
-    user_id: str
     csrf_token: str
     created_at: datetime | None = None
     last_used_at: datetime | None = None
@@ -58,11 +58,6 @@ def 构建会话键(session_id: str) -> str:
     return f"session:{session_id}"
 
 
-def 构建用户会话键(user_id: str) -> str:
-    """构造用户会话索引键。"""
-    return f"user_sessions:{user_id}"
-
-
 def 浏览器会话公开ID(session_id: str) -> str:
     """由 Session ID 派生可展示的公开标识，避免直接返回登录凭证。"""
     return hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:32]
@@ -85,7 +80,6 @@ def _序列化会话载荷(session: 会话数据) -> str:
     """序列化会话载荷。"""
     return json.dumps(
         {
-            "user_id": session.user_id,
             "csrf_token": session.csrf_token,
             "created_at": session.created_at.isoformat() if session.created_at else None,
             "last_used_at": session.last_used_at.isoformat() if session.last_used_at else None,
@@ -97,16 +91,13 @@ def _序列化会话载荷(session: 会话数据) -> str:
 
 
 def _反序列化会话载荷(session_id: str, payload: str) -> 会话数据 | None:
-    """反序列化会话载荷，兼容早期只有用户和 CSRF 字段的数据。"""
+    """反序列化会话载荷。"""
     try:
         data = json.loads(payload)
     except json.JSONDecodeError:
         return None
 
-    user_id = data.get("user_id")
     csrf_token = data.get("csrf_token")
-    if not isinstance(user_id, str) or not user_id:
-        return None
     if not isinstance(csrf_token, str) or not csrf_token:
         return None
 
@@ -119,7 +110,6 @@ def _反序列化会话载荷(session_id: str, payload: str) -> 会话数据 | N
     last_user_agent = data.get("last_user_agent")
     return 会话数据(
         session_id=session_id,
-        user_id=user_id,
         csrf_token=csrf_token,
         created_at=created_at,
         last_used_at=last_used_at,
@@ -160,20 +150,17 @@ async def _刷新会话活跃时间(session: 会话数据) -> None:
         ttl,
         _序列化会话载荷(session),
     )
-    await _解析_redis_结果(redis.expire(构建用户会话键(session.user_id), ttl))
 
 
 async def 创建用户会话(
-    user_id: str,
     *,
     last_ip: str | None = None,
     last_user_agent: str | None = None,
 ) -> 会话数据:
-    """为指定用户创建新的服务端 Session。"""
+    """创建新的服务端 Session。"""
     now = _utcnow()
     session = 会话数据(
         session_id=secrets.token_urlsafe(32),
-        user_id=user_id,
         csrf_token=secrets.token_urlsafe(32),
         created_at=now,
         last_used_at=now,
@@ -188,8 +175,7 @@ async def 创建用户会话(
         ttl,
         _序列化会话载荷(session),
     )
-    await _解析_redis_结果(redis.sadd(构建用户会话键(user_id), session.session_id))
-    await _解析_redis_结果(redis.expire(构建用户会话键(user_id), ttl))
+    await _解析_redis_结果(redis.sadd(_浏览器会话集合键, session.session_id))
     return session
 
 
@@ -231,30 +217,28 @@ async def delete_session(session_id: str | None) -> None:
     if not session_id:
         return
 
-    session = await _读取会话(session_id)
     redis = await get_redis()
     await redis.delete(构建会话键(session_id))
-    if session is not None:
-        await _解析_redis_结果(redis.srem(构建用户会话键(session.user_id), session_id))
+    await _解析_redis_结果(redis.srem(_浏览器会话集合键, session_id))
 
 
-async def _获取用户会话ID列表(user_id: str) -> list[str]:
-    """读取用户的浏览器会话索引。"""
+async def _获取会话ID列表() -> list[str]:
+    """读取全部浏览器会话索引。"""
     redis = await get_redis()
-    session_ids = await _解析_redis_结果(redis.smembers(构建用户会话键(user_id)))
+    session_ids = await _解析_redis_结果(redis.smembers(_浏览器会话集合键))
     return [str(session_id) for session_id in session_ids]
 
 
-async def 列出用户浏览器会话(user_id: str) -> list[浏览器会话]:
-    """列出用户当前有效的浏览器会话。"""
-    session_ids = await _获取用户会话ID列表(user_id)
+async def 列出浏览器会话() -> list[浏览器会话]:
+    """列出当前有效的浏览器会话。"""
+    session_ids = await _获取会话ID列表()
     now = _utcnow()
     result: list[浏览器会话] = []
     for session_id in session_ids:
         session = await _读取会话(session_id)
         if session is None:
             redis = await get_redis()
-            await _解析_redis_结果(redis.srem(构建用户会话键(user_id), session_id))
+            await _解析_redis_结果(redis.srem(_浏览器会话集合键, session_id))
             continue
 
         if session.created_at is None or session.last_used_at is None:
@@ -286,9 +270,9 @@ async def 列出用户浏览器会话(user_id: str) -> list[浏览器会话]:
     return result
 
 
-async def 删除用户浏览器会话(user_id: str, public_id: str) -> bool:
-    """按公开标识删除属于指定用户的浏览器会话。"""
-    for session in await 列出用户浏览器会话(user_id):
+async def 删除浏览器会话(public_id: str) -> bool:
+    """按公开标识删除浏览器会话。"""
+    for session in await 列出浏览器会话():
         if session.public_id != public_id:
             continue
         await delete_session(session.session_id)
@@ -296,14 +280,13 @@ async def 删除用户浏览器会话(user_id: str, public_id: str) -> bool:
     return False
 
 
-async def 撤销用户浏览器会话(
-    user_id: str,
+async def 撤销浏览器会话(
     *,
     exclude_session_id: str | None = None,
 ) -> int:
-    """撤销用户的浏览器会话，可排除当前会话。"""
+    """撤销浏览器会话，可排除当前会话。"""
     removed = 0
-    for session_id in await _获取用户会话ID列表(user_id):
+    for session_id in await _获取会话ID列表():
         if exclude_session_id and session_id == exclude_session_id:
             continue
         await delete_session(session_id)
@@ -311,9 +294,9 @@ async def 撤销用户浏览器会话(
     return removed
 
 
-async def 撤销用户会话(user_id: str) -> None:
-    """撤销指定用户的全部 Session。"""
-    await 撤销用户浏览器会话(user_id)
+async def 撤销全部会话() -> None:
+    """撤销全部浏览器 Session。"""
+    await 撤销浏览器会话()
 
 
 def 解析浏览器信息(user_agent: str | None) -> tuple[str, str | None]:

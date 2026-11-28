@@ -18,6 +18,7 @@ from app.modules.auth.device_models import (
     用户设备会话,
     utcnow,
 )
+from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.kernel.config import settings
 
@@ -80,7 +81,6 @@ def 构建设备会话查询() -> Select[tuple[用户设备会话]]:
 async def 创建设备会话(
     db: AsyncSession,
     *,
-    user_id: UUID,
     device_name: str,
     device_type: 设备会话类型,
     scope: 设备会话范围,
@@ -94,7 +94,6 @@ async def 创建设备会话(
 
     token = 构建设备令牌()
     session = 用户设备会话(
-        user_id=user_id,
         token_hash=构建设备令牌哈希(token),
         device_name=device_name,
         device_type=device_type,
@@ -138,24 +137,18 @@ async def 获取设备会话用户(
     session: 用户设备会话,
 ) -> 用户:
     """根据设备会话读取当前用户。"""
-    result = await db.execute(
-        select(用户).where(用户.id == session.user_id)
-    )
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
-    return user
+    try:
+        return await 获取唯一用户(db)
+    except HTTPException:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="账号不存在")
 
 
 async def 列出用户设备会话(
     db: AsyncSession,
-    *,
-    user_id: UUID,
 ) -> list[用户设备会话]:
     """列出用户设备会话。"""
     result = await db.execute(
         构建设备会话查询()
-        .where(用户设备会话.user_id == user_id)
         .order_by(用户设备会话.created_at.desc())
     )
     return list(result.scalars().all())
@@ -164,7 +157,6 @@ async def 列出用户设备会话(
 async def 吊销同名桌面设备会话(
     db: AsyncSession,
     *,
-    user_id: UUID,
     device_name: str,
 ) -> int:
     """吊销同一用户下同名且未吊销的桌面设备会话。
@@ -174,7 +166,6 @@ async def 吊销同名桌面设备会话(
     """
     result = await db.execute(
         构建设备会话查询().where(
-            用户设备会话.user_id == user_id,
             用户设备会话.device_type == 设备会话类型.desktop,
             用户设备会话.device_name == device_name,
             用户设备会话.revoked_at.is_(None),
@@ -202,7 +193,6 @@ async def 按ID吊销设备会话(
     db: AsyncSession,
     *,
     target_session_id: UUID,
-    current_user: 用户,
 ) -> None:
     """按 ID 吊销设备会话。"""
     result = await db.execute(
@@ -211,20 +201,17 @@ async def 按ID吊销设备会话(
     session = result.scalar_one_or_none()
     if session is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="设备会话不存在")
-    if session.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作该设备会话")
     await 吊销设备会话(session)
 
 
 async def 吊销全部用户设备会话(
     db: AsyncSession,
     *,
-    current_user: 用户,
     exclude_session_id: UUID | None = None,
 ) -> int:
     """吊销当前用户的全部设备会话。"""
     result = await db.execute(
-        构建设备会话查询().where(用户设备会话.user_id == current_user.id)
+        构建设备会话查询()
     )
     sessions = list(result.scalars().all())
     revoked_count = 0

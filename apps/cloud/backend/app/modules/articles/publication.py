@@ -68,7 +68,7 @@ async def 列出博客管理(
 ) -> dict:
     """分页管理全部文章及发布状态，支持可见性 / 封面筛选与排序。"""
     logger.debug("查询博客管理列表：排序字段=%s，方向=%s，页码=%s", sort_by, sort_order, page)
-    query = 文章查询().where(文章.author_id == user.id, 文章.is_deleted.is_(False))
+    query = 文章查询().where(文章.is_deleted.is_(False))
     if search and search.strip():
         query = query.where(文章.title.ilike(f"%{search.strip()}%"))
     if state == "published":
@@ -150,7 +150,6 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
     if blog is None:
         blog = 博客发布(
             id=article.id,
-            author_id=article.author_id,
             slug=article.slug,
             published_at=now,
             created_at=article.created_at,

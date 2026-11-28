@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import 用户
+from app.modules.users.common import 获取唯一用户
 from app.modules.users.profile import (
     修改当前用户密码,
     更新当前用户,
@@ -30,14 +30,8 @@ async def get_me(user: 用户 = Depends(获取当前用户)):
 
 @router.get("/owner", response_model=用户信息)
 async def get_owner(db: AsyncSession = Depends(get_db)):
-    """获取站点主人（最早创建的用户）的公开资料。"""
-    result = await db.execute(
-        select(用户).order_by(用户.created_at.asc(), 用户.id.asc()).limit(1)
-    )
-    owner = result.scalar_one_or_none()
-    if owner is None:
-        raise HTTPException(status_code=404, detail="站点主人不存在")
-    return owner
+    """获取站点唯一账号的公开资料。"""
+    return await 获取唯一用户(db)
 
 
 @router.patch("/me", response_model=用户信息)

@@ -153,7 +153,6 @@ def _文件夹快照(folder: FileFolder) -> dict[str, Any]:
         "parent_id": str(folder.parent_id) if folder.parent_id else None,
         "is_deleted": folder.is_deleted,
         "deleted_at": folder.deleted_at.isoformat() if folder.deleted_at else None,
-        "deleted_by": str(folder.deleted_by) if folder.deleted_by else None,
         "purge_after": folder.purge_after.isoformat() if folder.purge_after else None,
         "created_at": folder.created_at.isoformat(),
         "updated_at": folder.updated_at.isoformat(),
@@ -173,7 +172,6 @@ def _普通文件快照(record: File) -> dict[str, Any]:
         "mime_type": record.mime_type,
         "is_deleted": record.is_deleted,
         "deleted_at": record.deleted_at.isoformat() if record.deleted_at else None,
-        "deleted_by": str(record.deleted_by) if record.deleted_by else None,
         "purge_after": record.purge_after.isoformat() if record.purge_after else None,
         "purged_at": record.purged_at.isoformat() if record.purged_at else None,
         "created_at": record.created_at.isoformat(),
@@ -187,7 +185,6 @@ async def _读取普通文件(context: MCP调用上下文, file_id: UUID, *, is_
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.user_id == context.user.id,
             File.purpose == FilePurpose.file,
             File.is_deleted.is_(is_deleted),
         )
@@ -204,7 +201,6 @@ async def _读取文件夹(context: MCP调用上下文, folder_id: UUID, *, is_d
     result = await db.execute(
         select(FileFolder).where(
             FileFolder.id == folder_id,
-            FileFolder.user_id == context.user.id,
             FileFolder.is_deleted.is_(is_deleted),
         )
     )
@@ -220,7 +216,7 @@ async def _读取文章图片(context: MCP调用上下文, file_id: UUID) -> 文
     result = await db.execute(
         select(文章图片)
         .join(文章, 文章图片.article_id == 文章.id)
-        .where(文章图片.id == file_id, 文章.author_id == context.user.id, 文章.is_deleted.is_(False))
+        .where(文章图片.id == file_id, 文章.is_deleted.is_(False))
         .options(selectinload(文章图片.article))
     )
     return result.scalar_one_or_none()
@@ -232,7 +228,7 @@ async def _读取动态图片(context: MCP调用上下文, file_id: UUID) -> 动
     result = await db.execute(
         select(动态图片)
         .join(动态, 动态图片.moment_id == 动态.id)
-        .where(动态图片.id == file_id, 动态.user_id == context.user.id, 动态.is_deleted.is_(False))
+        .where(动态图片.id == file_id, 动态.is_deleted.is_(False))
         .options(selectinload(动态图片.moment))
     )
     return result.scalar_one_or_none()
@@ -244,7 +240,7 @@ async def _读取文娱资源(context: MCP调用上下文, file_id: UUID) -> 文
     result = await db.execute(
         select(文娱资源)
         .join(文娱条目, 文娱资源.media_item_id == 文娱条目.id)
-        .where(文娱资源.id == file_id, 文娱资源.user_id == context.user.id, 文娱条目.is_deleted.is_(False))
+        .where(文娱资源.id == file_id, 文娱条目.is_deleted.is_(False))
         .options(selectinload(文娱资源.media_item))
     )
     return result.scalar_one_or_none()
