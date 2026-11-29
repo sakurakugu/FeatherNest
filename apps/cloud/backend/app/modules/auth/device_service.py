@@ -82,6 +82,7 @@ async def 创建设备会话(
     db: AsyncSession,
     *,
     device_name: str,
+    client_device_id: str | None = None,
     device_type: 设备会话类型,
     scope: 设备会话范围,
     client_version: str | None = None,
@@ -96,6 +97,7 @@ async def 创建设备会话(
     session = 用户设备会话(
         token_hash=构建设备令牌哈希(token),
         device_name=device_name,
+        client_device_id=client_device_id,
         device_type=device_type,
         scope=scope,
         client_version=client_version,
@@ -152,6 +154,26 @@ async def 列出用户设备会话(
         .order_by(用户设备会话.created_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def 吊销同设备会话(
+    db: AsyncSession,
+    *,
+    client_device_id: str,
+) -> int:
+    """登录时吊销同一安装实例的旧会话。"""
+    result = await db.execute(
+        构建设备会话查询().where(
+            用户设备会话.client_device_id == client_device_id,
+            用户设备会话.revoked_at.is_(None),
+        )
+    )
+    sessions = list(result.scalars().all())
+    revoked_count = 0
+    for session in sessions:
+        await 吊销设备会话(session)
+        revoked_count += 1
+    return revoked_count
 
 
 async def 吊销同名桌面设备会话(

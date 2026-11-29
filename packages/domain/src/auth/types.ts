@@ -31,6 +31,7 @@ export interface DeviceSessionInfo {
 
 export interface DeviceLoginPayload extends LoginPayload {
   device_name: string
+  client_device_id: string
   device_type: DeviceSessionType
   scope: 'full_client'
   client_version?: string

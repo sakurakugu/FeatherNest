@@ -28,6 +28,7 @@ class 会话数据:
     last_used_at: datetime | None = None
     last_ip: str | None = None
     last_user_agent: str | None = None
+    auth_source: str | None = None
 
 
 @dataclass(slots=True)
@@ -85,6 +86,7 @@ def _序列化会话载荷(session: 会话数据) -> str:
             "last_used_at": session.last_used_at.isoformat() if session.last_used_at else None,
             "last_ip": session.last_ip,
             "last_user_agent": session.last_user_agent,
+            "auth_source": session.auth_source,
         },
         ensure_ascii=True,
     )
@@ -115,6 +117,7 @@ def _反序列化会话载荷(session_id: str, payload: str) -> 会话数据 | N
         last_used_at=last_used_at,
         last_ip=last_ip if isinstance(last_ip, str) and last_ip else None,
         last_user_agent=last_user_agent if isinstance(last_user_agent, str) and last_user_agent else None,
+        auth_source=data.get("auth_source") if isinstance(data.get("auth_source"), str) else None,
     )
 
 
@@ -156,6 +159,7 @@ async def 创建用户会话(
     *,
     last_ip: str | None = None,
     last_user_agent: str | None = None,
+    auth_source: str | None = None,
 ) -> 会话数据:
     """创建新的服务端 Session。"""
     now = _utcnow()
@@ -166,6 +170,7 @@ async def 创建用户会话(
         last_used_at=now,
         last_ip=last_ip,
         last_user_agent=last_user_agent,
+        auth_source=auth_source,
     )
     ttl = 构建会话TTL秒数()
     redis = await get_redis()
@@ -177,6 +182,32 @@ async def 创建用户会话(
     )
     await _解析_redis_结果(redis.sadd(_浏览器会话集合键, session.session_id))
     return session
+
+
+async def 删除同环境开发浏览器会话(
+    *,
+    last_ip: str | None,
+    last_user_agent: str | None,
+    exclude_session_id: str | None = None,
+) -> int:
+    """清理开发环境重复登录留下的同浏览器会话。"""
+    if not last_ip or not last_user_agent:
+        return 0
+
+    removed = 0
+    for session_id in await _获取会话ID列表():
+        if session_id == exclude_session_id:
+            continue
+        session = await _读取会话(session_id)
+        if session is None:
+            continue
+        if session.auth_source != "developer":
+            continue
+        if session.last_ip != last_ip or session.last_user_agent != last_user_agent:
+            continue
+        await delete_session(session_id)
+        removed += 1
+    return removed
 
 
 async def get_session(

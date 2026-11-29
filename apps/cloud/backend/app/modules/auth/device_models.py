@@ -6,7 +6,7 @@ import enum
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, Index, String
+from sqlalchemy import DateTime, Enum, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,11 +42,18 @@ class 用户设备会话(Base):
     __tablename__ = "user_device_sessions"
     __table_args__ = (
         Index("ix_user_device_sessions_expires_at", "expires_at"),
+        Index(
+            "uq_user_device_sessions_client_device_id_active",
+            "client_device_id",
+            unique=True,
+            postgresql_where=text("client_device_id IS NOT NULL AND revoked_at IS NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     device_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    client_device_id: Mapped[str | None] = mapped_column(String(64))
     device_type: Mapped[设备会话类型] = mapped_column(
         Enum(设备会话类型, name="devicesessiontype"),
         nullable=False,

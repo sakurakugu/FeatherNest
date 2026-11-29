@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { ArrowLeftBold, Delete } from '@element-plus/icons-vue'
-import { ElButton, ElIcon, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { 获取API错误消息 } from '@feathernest/api'
+import type { LoginSessionInfo } from '@feathernest/domain/auth'
 import {
-  获取全部登录会话,
+  使用认证存储,
   撤销所有浏览器会话,
   撤销所有设备会话,
   撤销浏览器会话,
   撤销设备会话,
-  使用认证存储,
+  获取全部登录会话,
 } from '@feathernest/domain/auth'
-import type { LoginSessionInfo } from '@feathernest/domain/auth'
-import { 获取API错误消息 } from '@feathernest/api'
 import { AppIconButton, RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
+import { ElButton, ElIcon, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AccountProfilePanel from './账号资料面板.vue'
 
 type SessionTableItem = LoginSessionInfo
@@ -43,6 +43,7 @@ const loading = ref(true)
 const refreshing = ref(false)
 const revokingSessionId = ref<string | null>(null)
 const revokingAll = ref(false)
+const 显示历史会话 = ref(false)
 const sessions = ref<SessionTableItem[]>([])
 const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
 type SessionSortField = 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
@@ -50,6 +51,7 @@ const 会话排序字段 = ref<SessionSortField | ''>('')
 const 会话排序方向 = ref<'asc' | 'desc'>('desc')
 
 const activeSessions = computed(() => sessions.value.filter(isActive))
+const historicalSessions = computed(() => sessions.value.filter((session) => !isActive(session)))
 const emit = defineEmits<{ 'active-device-count-change': [count: number] }>()
 
 function formatDateTime(value: string | null): string {
@@ -184,7 +186,10 @@ function isExpired(session: SessionTableItem): boolean {
 }
 
 function isActive(session: SessionTableItem): boolean {
-  return session.kind === 'browser' || (!session.revoked_at && !isExpired(session))
+  if (session.kind === 'browser') {
+    return new Date(session.expires_at).getTime() > Date.now()
+  }
+  return !session.revoked_at && !isExpired(session)
 }
 
 function canRevoke(session: SessionTableItem): boolean {
@@ -280,7 +285,12 @@ onMounted(async () => {
         </AppIconButton>
         <div>
           <h1>账号与安全</h1>
-          <p>资料、密码与登录会话 · 当前活跃 {{ activeSessions.length }} 个会话</p>
+          <p>
+            资料、密码与登录会话 · {{ activeSessions.length }} 个有效，{{
+              historicalSessions.length
+            }}
+            个历史
+          </p>
         </div>
       </div>
       <div class="manager-head-actions">
@@ -297,7 +307,10 @@ onMounted(async () => {
             <header class="sessions-header">
               <span>登录会话</span>
               <div class="sessions-actions">
-                <span class="state-chip"> <i />当前活跃 {{ activeSessions.length }} 个 </span>
+                <span class="state-chip"> <i />当前有效 {{ activeSessions.length }} 个 </span>
+                <ElButton text size="small" @click="显示历史会话 = !显示历史会话">
+                  {{ 显示历史会话 ? '隐藏历史' : `查看历史 ${historicalSessions.length}` }}
+                </ElButton>
                 <ElButton v-if="会话排序已启用()" text size="small" @click="重置当前会话排序">
                   默认排序
                 </ElButton>
@@ -321,6 +334,9 @@ onMounted(async () => {
 
             <div class="sessions-scroll">
               <div v-if="!sessions.length" class="manager-empty">暂无登录会话记录</div>
+              <div v-else-if="!显示历史会话 && !activeSessions.length" class="manager-empty">
+                暂无有效登录会话
+              </div>
               <div v-else class="manager-table sessions-table">
                 <div
                   class="manager-row manager-row-head"
@@ -375,7 +391,7 @@ onMounted(async () => {
                 </div>
 
                 <div
-                  v-for="session in 排序后会话列表"
+                  v-for="session in 排序后会话列表.filter((item) => 显示历史会话 || isActive(item))"
                   :key="session.id"
                   class="manager-row"
                   :style="{ '--manager-grid-columns': sessionGridColumns }"

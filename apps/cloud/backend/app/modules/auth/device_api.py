@@ -21,6 +21,7 @@ from app.modules.auth.device_schemas import (
 from app.modules.auth.device_service import (
     创建设备会话,
     列出用户设备会话,
+    吊销同设备会话,
     吊销同名桌面设备会话,
     吊销全部用户设备会话,
     吊销设备会话,
@@ -52,9 +53,14 @@ async def login_device(
         db,
         登录请求(username=body.username, password=body.password),
     )
+    revoked_count = await 吊销同设备会话(
+        db,
+        client_device_id=body.client_device_id,
+    )
     result = await 创建设备会话(
         db,
         device_name=body.device_name,
+        client_device_id=body.client_device_id,
         device_type=body.device_type,
         scope=body.scope,
         client_version=body.client_version,
@@ -62,6 +68,11 @@ async def login_device(
         last_ip=request.client.host if request.client else None,
         last_user_agent=request.headers.get("user-agent"),
     )
+    if revoked_count:
+        logger.info(
+            "设备重新登录前吊销同名旧会话",
+            extra={"device_type": body.device_type.value, "revoked": revoked_count},
+        )
     return 设备登录响应(
         token=result.token,
         expires_at=result.session.expires_at,

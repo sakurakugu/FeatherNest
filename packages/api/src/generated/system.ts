@@ -3348,6 +3348,7 @@ export interface components {
       username: string
       password: string
       device_name: string
+      client_device_id: string
       device_type: components['schemas']['app__modules__auth__device_models__________1']
       scope: components['schemas']['app__modules__auth__device_models__________2']
       client_version?: string | null

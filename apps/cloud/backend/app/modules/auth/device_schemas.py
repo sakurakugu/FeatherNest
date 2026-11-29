@@ -20,6 +20,7 @@ class 设备登录请求(BaseModel):
     username: str
     password: str
     device_name: str = Field(min_length=1, max_length=100)
+    client_device_id: str = Field(min_length=1, max_length=64)
     device_type: 设备会话类型
     scope: 设备会话范围
     client_version: str | None = Field(default=None, max_length=50)
@@ -45,6 +46,7 @@ class 设备开发者登录请求(BaseModel):
     """开发环境设备快捷登录请求。"""
 
     device_name: str = Field(min_length=1, max_length=100)
+    client_device_id: str = Field(min_length=1, max_length=64)
     device_type: 设备会话类型
     scope: 设备会话范围
     client_version: str | None = Field(default=None, max_length=50)

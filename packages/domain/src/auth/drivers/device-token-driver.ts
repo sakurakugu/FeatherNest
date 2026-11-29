@@ -8,6 +8,25 @@ import type {
   LoginPayload,
 } from '../types'
 
+const CLIENT_DEVICE_ID_PREFIX = 'feathernest:client-device-id:'
+const clientDeviceIds = new Map<string, string>()
+
+export function 获取客户端设备标识(deviceType: DeviceSessionType): string {
+  const existingId = clientDeviceIds.get(deviceType)
+  if (existingId) {
+    return existingId
+  }
+
+  const storageKey = `${CLIENT_DEVICE_ID_PREFIX}${deviceType}`
+  const storedId = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey)
+  const deviceId = storedId || crypto.randomUUID()
+  if (!storedId && typeof localStorage !== 'undefined') {
+    localStorage.setItem(storageKey, deviceId)
+  }
+  clientDeviceIds.set(deviceType, deviceId)
+  return deviceId
+}
+
 export interface DeviceTokenSessionDriverOptions {
   deviceName: string
   deviceType: DeviceSessionType
@@ -25,6 +44,7 @@ function 构建设备登录负载(
     username: payload.username,
     password: payload.password,
     device_name: options.deviceName,
+    client_device_id: 获取客户端设备标识(options.deviceType),
     device_type: options.deviceType,
     scope: options.scope,
     client_version: options.clientVersion,

@@ -105,8 +105,8 @@ void 更新菜单数量(
 )
 void 更新菜单数量(
   async () => (await 获取全部登录会话()).filter((session) => (
-    session.kind === 'browser'
-    || (!session.revoked_at && new Date(session.expires_at).getTime() > Date.now())
+    new Date(session.expires_at).getTime() > Date.now()
+    && (session.kind === 'browser' || !session.revoked_at)
   )).length,
   (count) => {
     activeDeviceCount.value = count
