@@ -35,7 +35,7 @@ const props = withDefaults(
     parentId: null,
     replyToNickname: '',
     isAdmin: false,
-    adminNickname: '站长',
+    adminNickname: 'Sakurakugu',
     compact: false,
     showCancel: false,
   },
@@ -48,13 +48,11 @@ const emit = defineEmits<{
 
 const 昵称存储键 = 'comment-author-name'
 const 邮箱存储键 = 'comment-author-email'
-const 网址存储键 = 'comment-author-website'
 const 内容最大长度 = 2000
 const 昵称最大长度 = 30
 
 const 昵称 = ref('')
 const 邮箱 = ref('')
-const 网址 = ref('')
 const 内容 = ref('')
 const 提交中 = ref(false)
 const 最近提示 = ref('')
@@ -171,7 +169,6 @@ function 读取作者信息() {
   try {
     昵称.value = window.localStorage.getItem(昵称存储键) ?? ''
     邮箱.value = window.localStorage.getItem(邮箱存储键) ?? ''
-    网址.value = window.localStorage.getItem(网址存储键) ?? ''
   } catch {
     // 隐私模式下 localStorage 可能不可用，忽略即可
   }
@@ -191,16 +188,15 @@ function 保存作者信息() {
     }
     写入(昵称存储键, 昵称.value)
     写入(邮箱存储键, 邮箱.value)
-    写入(网址存储键, 网址.value)
   } catch {
     // 忽略存储失败
   }
 }
 
 /** 校验并返回可提交的身份字段 */
-function 校验身份(): { nickname: string; email: string | null; website: string | null } | null {
+function 校验身份(): { nickname: string; email: string | null } | null {
   if (props.isAdmin) {
-    return { nickname: props.adminNickname.trim() || '站长', email: null, website: null }
+    return { nickname: props.adminNickname.trim() || 'Sakurakugu', email: null }
   }
 
   const 昵称值 = 昵称.value.trim()
@@ -223,24 +219,9 @@ function 校验身份(): { nickname: string; email: string | null; website: stri
     return null
   }
 
-  const 网址值 = 网址.value.trim()
-  if (网址值) {
-    if (!/^https?:\/\//i.test(网址值)) {
-      ElMessage.warning('个人网址需要以 http:// 或 https:// 开头')
-      return null
-    }
-    try {
-      new URL(网址值)
-    } catch {
-      ElMessage.warning('个人网址格式不正确')
-      return null
-    }
-  }
-
   return {
     nickname: 昵称值,
     email: 邮箱值 || null,
-    website: 网址值 || null,
   }
 }
 
@@ -277,7 +258,6 @@ async function 提交() {
       title: props.targetTitle.trim() || null,
       nickname: 身份.nickname,
       email: 身份.email,
-      website: 身份.website,
       content: 内容值,
       parent_id: props.parentId,
     })
@@ -321,7 +301,7 @@ function 取消() {
   emit('cancel')
 }
 
-watch([昵称, 邮箱, 网址], () => {
+watch([昵称, 邮箱], () => {
   保存作者信息()
 })
 
@@ -364,13 +344,6 @@ onMounted(() => {
         maxlength="255"
         placeholder="邮箱（可选，不公开）"
         autocomplete="email"
-      />
-      <ElInput
-        v-model="网址"
-        class="comment-editor-field"
-        maxlength="500"
-        placeholder="网址（可选）"
-        autocomplete="url"
       />
     </div>
     <div v-else class="comment-editor-admin">
@@ -486,7 +459,7 @@ onMounted(() => {
 
 .comment-editor-identity {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
 }
 

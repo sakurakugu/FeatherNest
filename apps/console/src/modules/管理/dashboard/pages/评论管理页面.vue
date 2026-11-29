@@ -1,33 +1,35 @@
 <script setup lang="ts">
 import '@feathernest/ui/styles/manager.css'
-import { PageSectionShell, UniversalAvatar } from '@feathernest/ui'
 import {
-  ChatDotRound,
+  BaseDialog,
+  RefreshButton,
+  SortDirectionIcon,
+  UniversalAvatar,
+  使用长按选择,
+} from '@feathernest/ui'
+import {
   ChatLineSquare,
   Check,
   Close,
   Delete,
-  Pointer,
-  Refresh,
+  Filter,
+  MoreFilled,
   RefreshLeft,
   Search,
 } from '@element-plus/icons-vue'
 import {
   ElButton,
   ElCheckbox,
-  ElDialog,
   ElIcon,
   ElInput,
   ElMessage,
-  ElOption,
-  ElPagination,
   ElPopconfirm,
   ElPopover,
-  ElSelect,
+  ElSkeleton,
   ElTooltip,
 } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
-import { watchDebounced } from '@vueuse/core'
+import { useInfiniteScroll, useStorage, watchDebounced } from '@vueuse/core'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
   删除评论 as 请求删除评论,
@@ -40,7 +42,8 @@ import {
 import type {
   评论路径统计,
   评论批量操作,
-  评论排序选项值,
+  评论排序方向,
+  评论排序字段,
   评论筛选状态,
   评论统计信息,
   评论管理信息,
@@ -49,8 +52,21 @@ import type {
 
 const 每页条数 = 20
 
-// 列表数据
+/** 待审核数量变化时通知侧栏刷新角标 */
+const emit = defineEmits<{ 'comment-pending-count-change': [count: number] }>()
+
+/** 页签值：空字符串表示「全部」，'trash' 表示回收站 */
+type 页签值 = 评论状态 | ''
+
+// 列表与加载状态
+const 初始加载中 = ref(true)
+const 刷新中 = ref(false)
+const 加载更多中 = ref(false)
+const 加载失败 = ref(false)
+const 失败请求为追加 = ref(false)
+const 列表容器 = ref<HTMLElement | null>(null)
 const 评论列表 = ref<评论管理信息[]>([])
+const 分页 = ref({ page: 0, pageSize: 每页条数, total: 0, pageCount: 0 })
 const 统计 = ref<评论统计信息>({
   total: 0,
   pending: 0,
@@ -59,17 +75,46 @@ const 统计 = ref<评论统计信息>({
   trash: 0,
   paths: [],
 })
-const 总数 = ref(0)
-const 当前页 = ref(1)
-const 加载中 = ref(false)
-const 列表容器 = ref<HTMLElement | null>(null)
 
 // 筛选与排序
 const 状态筛选 = ref<评论筛选状态 | ''>('')
-const 页面筛选 = ref<string | undefined>('')
+const 路径筛选 = ref('')
 const 搜索词 = ref('')
 const 已应用搜索 = ref('')
-const 排序值 = ref<评论排序选项值>('newest')
+const 排序字段 = ref<评论排序字段 | ''>('')
+const 排序方向 = ref<评论排序方向>('desc')
+
+// 多选模式：默认不显示复选框，长按任意一条评论进入
+const 多选模式 = ref(false)
+
+// 视图与列显隐
+const 视图 = useStorage<'table' | 'cards'>('feathernest.comment-manager.view', 'table')
+const 评论列 = [
+  { value: 'author', label: '评论者', width: 'minmax(180px, 1.1fr)', minWidth: 180 },
+  { value: 'content', label: '内容', width: 'minmax(260px, 2fr)', minWidth: 260 },
+  { value: 'target', label: '目标页面', width: 'minmax(140px, 1fr)', minWidth: 140 },
+  { value: 'date', label: '时间', width: '132px', minWidth: 132 },
+  { value: 'likes', label: '点赞', width: '62px', minWidth: 62 },
+  { value: 'status', label: '状态', width: '88px', minWidth: 88 },
+] as const
+type 评论列值 = (typeof 评论列)[number]['value']
+const 可见列 = useStorage<评论列值[]>('feathernest.comment-manager.columns', [
+  'author',
+  'content',
+  'target',
+  'date',
+  'likes',
+  'status',
+])
+const 显示列 = computed(() => 评论列.filter((列) => 可见列.value.includes(列.value)))
+// 多选时才插入复选框列，默认不占位
+const 网格列 = computed(() =>
+  [...(多选模式.value ? ['34px'] : []), ...显示列.value.map((列) => 列.width), '104px'].join(' '),
+)
+const 表格最小宽度 = computed(
+  () =>
+    `${(多选模式.value ? 34 : 0) + 显示列.value.reduce((总宽, 列) => 总宽 + 列.minWidth + 16, 0) + 104}px`,
+)
 
 // 批量选择与单条操作状态
 const 选中ID = ref<string[]>([])
@@ -81,98 +126,162 @@ const 回复目标 = ref<评论管理信息 | null>(null)
 const 回复内容 = ref('')
 const 回复提交中 = ref(false)
 
+// 排序选项
+const 排序项 = [
+  { value: 'created_at', label: '评论时间' },
+  { value: 'like_count', label: '点赞数' },
+  { value: 'nickname', label: '评论者' },
+  { value: 'target_title', label: '目标页面' },
+] as const
+
+// 状态页签
+const 状态页签: Array<{ value: 页签值; label: string }> = [
+  { value: '', label: '全部' },
+  { value: 'pending', label: '待审核' },
+  { value: 'approved', label: '已通过' },
+  { value: 'rejected', label: '已拒绝' },
+]
+
 let 请求序号 = 0
 
 const 回收站模式 = computed(() => 状态筛选.value === 'trash')
 const 操作中 = computed(() => 操作中ID.value !== null)
-
-const 状态选项: Array<{ label: string; value: 评论筛选状态 | '' }> = [
-  { label: '全部评论', value: '' },
-  { label: '待审核', value: 'pending' },
-  { label: '已通过', value: 'approved' },
-  { label: '已拒绝', value: 'rejected' },
-  { label: '回收站', value: 'trash' },
-]
-
-const 排序选项: Array<{ label: string; value: 评论排序选项值 }> = [
-  { label: '最新评论', value: 'newest' },
-  { label: '最旧评论', value: 'oldest' },
-  { label: '点赞最多', value: 'hot' },
-]
-
-// 统计卡片顺序与筛选联动
-const 统计卡列表 = computed<Array<{ key: 评论筛选状态; label: string; count: number }>>(() => [
-  { key: 'pending', label: '待审核', count: 统计.value.pending },
-  { key: 'approved', label: '已通过', count: 统计.value.approved },
-  { key: 'rejected', label: '已拒绝', count: 统计.value.rejected },
-  { key: 'trash', label: '回收站', count: 统计.value.trash },
-])
-
-const 当前页全选 = computed(
+const 还有更多 = computed(() => 分页.value.page < 分页.value.pageCount)
+const 显示骨架屏 = computed(() => 初始加载中.value && 评论列表.value.length === 0)
+const 筛选条件数 = computed(() => (路径筛选.value ? 1 : 0))
+const 当前列表全选 = computed(
   () => 评论列表.value.length > 0 && 评论列表.value.every((评论) => 选中ID.value.includes(评论.id)),
 )
-const 部分选中 = computed(() => 选中ID.value.length > 0 && !当前页全选.value)
-
+const 部分选中 = computed(() => 选中ID.value.length > 0 && !当前列表全选.value)
+const 页头统计 = computed(() =>
+  回收站模式.value
+    ? `共 ${统计.value.trash} 条已删除评论`
+    : `共 ${统计.value.total} 条评论 · ${统计.value.pending} 条待审核`,
+)
 const 空状态文案 = computed(() => {
   if (回收站模式.value) return '回收站暂无评论'
-  if (已应用搜索.value || 页面筛选.value || 状态筛选.value) return '没有符合条件的评论'
+  if (已应用搜索.value || 路径筛选.value || 状态筛选.value) return '暂无符合条件的评论'
   return '暂无评论'
 })
 
 /* ==========================================================================
    数据请求
    ========================================================================== */
-function 构建排序参数() {
-  if (排序值.value === 'oldest') return { sortBy: 'created_at' as const, sortOrder: 'asc' as const }
-  if (排序值.value === 'hot') return { sortBy: 'like_count' as const, sortOrder: 'desc' as const }
-  return { sortBy: 'created_at' as const, sortOrder: 'desc' as const }
-}
-
-async function 拉取评论(选项: { 重置滚动?: boolean } = {}) {
-  const 序号 = ++请求序号
-  加载中.value = true
+async function 拉取评论(追加 = false) {
+  if (追加 && (加载更多中.value || 刷新中.value || 初始加载中.value || !还有更多.value)) return
+  const 序号 = 追加 ? 请求序号 : ++请求序号
+  const 请求页 = 追加 ? 分页.value.page + 1 : 1
+  if (追加) {
+    加载更多中.value = true
+  } else {
+    刷新中.value = !初始加载中.value
+    加载更多中.value = false
+  }
+  加载失败.value = false
   try {
-    const 排序参数 = 构建排序参数()
     const 数据 = await 请求获取评论管理列表({
-      page: 当前页.value,
+      page: 请求页,
       pageSize: 每页条数,
-      status: 状态筛选.value && 状态筛选.value !== 'trash' ? 状态筛选.value : undefined,
+      status:
+        状态筛选.value && 状态筛选.value !== 'trash' ? (状态筛选.value as 评论状态) : undefined,
       isDeleted: 回收站模式.value,
-      path: 页面筛选.value || undefined,
+      path: 路径筛选.value || undefined,
       search: 已应用搜索.value || undefined,
-      sortBy: 排序参数.sortBy,
-      sortOrder: 排序参数.sortOrder,
+      sortBy: 排序字段.value || 'created_at',
+      sortOrder: 排序方向.value,
     })
     if (序号 !== 请求序号) return
 
-    评论列表.value = 数据.items
+    评论列表.value = 追加 ? [...评论列表.value, ...数据.items] : 数据.items
+    分页.value = {
+      page: 数据.page,
+      pageSize: 数据.page_size,
+      total: 数据.total,
+      pageCount: 数据.pages,
+    }
     统计.value = 数据.counts
-    总数.value = 数据.total
-    当前页.value = 数据.page
-    if (选项.重置滚动 && 列表容器.value) 列表容器.value.scrollTop = 0
-
-    // 当前页被删空时回退到最后一页，避免停在空白页
-    if (数据.items.length === 0 && 数据.page > 1 && 数据.pages < 数据.page) {
-      当前页.value = Math.max(1, 数据.pages)
-      void 拉取评论()
+    emit('comment-pending-count-change', 数据.counts.pending)
+    if (!追加) {
+      选中ID.value = []
+      多选模式.value = false
+      if (列表容器.value) 列表容器.value.scrollTop = 0
     }
   } catch (错误) {
-    记录加载错误(错误)
+    if (序号 !== 请求序号) return
+    加载失败.value = true
+    失败请求为追加.value = 追加
+    console.error('评论管理：加载评论列表失败', {
+      页: 请求页,
+      追加,
+      状态: 状态筛选.value,
+      错误,
+    })
     ElMessage.error(获取API错误消息(错误, '加载评论列表失败'))
   } finally {
-    if (序号 === 请求序号) 加载中.value = false
+    if (序号 === 请求序号) {
+      刷新中.value = false
+      初始加载中.value = false
+      加载更多中.value = false
+    }
   }
 }
 
-function 记录加载错误(错误: unknown) {
-  console.error('评论管理：加载评论列表失败', { 页面: 当前页.value, 状态: 状态筛选.value, 错误 })
+function 页签计数(值: 页签值) {
+  if (值 === '') return 统计.value.total
+  return 统计.value[值]
 }
 
-// 筛选条件或排序变化时回到第一页
-watch([状态筛选, 页面筛选, 已应用搜索, 排序值], () => {
-  当前页.value = 1
-  选中ID.value = []
-  void 拉取评论({ 重置滚动: true })
+function 切换状态(值: 页签值) {
+  if (状态筛选.value === 值) return
+  状态筛选.value = 值
+}
+
+function 切换回收站() {
+  状态筛选.value = 回收站模式.value ? '' : 'trash'
+}
+
+function 切换路径(值: string) {
+  路径筛选.value = 路径筛选.value === 值 ? '' : 值
+}
+
+function 切换排序(字段: 评论排序字段) {
+  if (排序字段.value !== 字段) {
+    排序字段.value = 字段
+    排序方向.value = 'asc'
+  } else if (排序方向.value === 'asc') {
+    排序方向.value = 'desc'
+  } else {
+    排序字段.value = ''
+    排序方向.value = 'desc'
+  }
+}
+
+function 排序图标方向(字段: 评论排序字段): 'asc' | 'desc' | '' {
+  if (排序字段.value !== 字段) return ''
+  return 排序方向.value
+}
+
+function 清除筛选() {
+  if (!路径筛选.value) return
+  路径筛选.value = ''
+}
+
+function 切换列(列: 评论列值) {
+  可见列.value = 可见列.value.includes(列)
+    ? 可见列.value.filter((项) => 项 !== 列)
+    : [...可见列.value, 列]
+}
+
+function 路径选项文案(项: 评论路径统计) {
+  return 项.title?.trim() || 项.path
+}
+
+function 刷新列表() {
+  void 拉取评论()
+}
+
+watch([状态筛选, 路径筛选, 已应用搜索, 排序字段, 排序方向], () => {
+  void 拉取评论()
 })
 
 watchDebounced(
@@ -183,49 +292,74 @@ watchDebounced(
   { debounce: 300 },
 )
 
+useInfiniteScroll(列表容器, () => 拉取评论(true), {
+  distance: 160,
+  canLoadMore: () =>
+    还有更多.value && !初始加载中.value && !刷新中.value && !加载更多中.value && !加载失败.value,
+})
+
 /* ==========================================================================
-   统计卡片与筛选
+   批量选择：默认不显示复选框，长按任意一条评论进入多选
    ========================================================================== */
-function 统计是否激活(key: 评论筛选状态) {
-  if (key === 'trash') return 回收站模式.value
-  return !回收站模式.value && 状态筛选.value === key
+const { startLongPress, cancelLongPress, consumeLongPress } = 使用长按选择<评论管理信息>({
+  getId: (评论) => 评论.id,
+  onLongPress: (评论) => 进入多选(评论),
+})
+
+let 按下起点: { x: number; y: number } | null = null
+
+function 进入多选(评论: 评论管理信息) {
+  if (回收站模式.value) return
+  多选模式.value = true
+  if (!选中ID.value.includes(评论.id)) {
+    选中ID.value = [...选中ID.value, 评论.id]
+  }
 }
 
-function 切换统计分类(key: 评论筛选状态) {
-  // 再次点击当前统计卡片时回到全部评论
-  状态筛选.value = 统计是否激活(key) ? '' : key
-}
-
-function 路径选项文案(项: 评论路径统计) {
-  const 标题 = 项.title?.trim()
-  return 标题 ? `${项.path} · ${标题}（${项.count}）` : `${项.path}（${项.count}）`
-}
-
-function 切换页码(页码: number) {
-  当前页.value = 页码
+function 退出多选() {
+  多选模式.value = false
   选中ID.value = []
-  void 拉取评论({ 重置滚动: true })
 }
 
-function 刷新列表() {
-  void 拉取评论()
+/** 按下时记录起点并启动长按计时；移动超过阈值视为滚动，取消长按 */
+function 处理行按下(评论: 评论管理信息, event: PointerEvent) {
+  if (回收站模式.value) return
+  按下起点 = { x: event.clientX, y: event.clientY }
+  startLongPress(评论, event)
 }
 
-/* ==========================================================================
-   批量选择
-   ========================================================================== */
+function 处理行移动(评论: 评论管理信息, event: PointerEvent) {
+  if (!按下起点) return
+  if (Math.abs(event.clientX - 按下起点.x) > 8 || Math.abs(event.clientY - 按下起点.y) > 8) {
+    cancelLongPress(评论)
+  }
+}
+
+function 处理行抬起(评论: 评论管理信息) {
+  cancelLongPress(评论)
+  按下起点 = null
+}
+
+/** 长按刚触发的那次点击不再当成普通点击，避免进入多选后又取消选中 */
+function 处理行点击(评论: 评论管理信息) {
+  if (consumeLongPress(评论)) return
+  if (!多选模式.value || 回收站模式.value) return
+  切换选中(评论.id)
+}
+
 function 切换选中(id: string) {
-  选中ID.value = 选中ID.value.includes(id)
-    ? 选中ID.value.filter((项) => 项 !== id)
-    : [...选中ID.value, id]
+  if (!选中ID.value.includes(id)) {
+    选中ID.value = [...选中ID.value, id]
+    return
+  }
+  const 剩余 = 选中ID.value.filter((项) => 项 !== id)
+  选中ID.value = 剩余
+  // 取消最后一条等价于退出多选，避免复选框列留着却看不到操作条
+  if (!剩余.length) 多选模式.value = false
 }
 
 function 切换全选(选中: string | number | boolean) {
   选中ID.value = 选中 ? 评论列表.value.map((评论) => 评论.id) : []
-}
-
-function 清空选中() {
-  选中ID.value = []
 }
 
 /* ==========================================================================
@@ -382,163 +516,304 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container">
-    <PageSectionShell
-      class="comments-shell"
-      title="评论管理"
-      :icon="ChatDotRound"
-      title-tag="h2"
-      fill-body
-    >
-      <div class="manager-page comments-manager">
-        <!-- 统计卡片：点击切换筛选 -->
-        <section class="comment-stats" aria-label="评论统计">
-          <button
-            v-for="卡片 in 统计卡列表"
-            :key="卡片.key"
-            type="button"
-            class="comment-stat"
-            :class="{ 'is-active': 统计是否激活(卡片.key) }"
-            :aria-pressed="统计是否激活(卡片.key)"
-            @click="切换统计分类(卡片.key)"
-          >
-            <span class="comment-stat__label">
-              <i class="comment-stat__dot" :class="`comment-stat__dot--${卡片.key}`" />
-              {{ 卡片.label }}
-            </span>
-            <span class="comment-stat__count">{{ 卡片.count }}</span>
-          </button>
-        </section>
+  <div
+    class="manager-page comments-manager"
+    :class="{ 'is-card-view': 视图 === 'cards', 'is-picking': 多选模式 }"
+  >
+    <header class="manager-head">
+      <div>
+        <h1>{{ 回收站模式 ? '回收站' : '评论管理' }}</h1>
+        <p>{{ 页头统计 }}</p>
+      </div>
+      <div class="manager-head-actions">
+        <RefreshButton :loading="刷新中" @click="刷新列表" />
+      </div>
+    </header>
 
-        <!-- 工具栏 -->
-        <div class="manager-toolbar comment-toolbar">
-          <div class="comment-toolbar__filters">
-            <ElSelect
-              v-model="状态筛选"
-              class="comment-select comment-select--status"
-              placeholder="全部评论"
-              aria-label="状态筛选"
-            >
-              <ElOption
-                v-for="选项 in 状态选项"
-                :key="选项.value"
-                :label="选项.label"
-                :value="选项.value"
-              />
-            </ElSelect>
-            <ElSelect
-              v-model="页面筛选"
-              class="comment-select comment-select--path"
-              placeholder="全部页面"
-              clearable
-              filterable
-              aria-label="目标页面筛选"
-            >
-              <ElOption label="全部页面" value="" />
-              <ElOption
-                v-for="项 in 统计.paths"
-                :key="项.path"
-                :label="路径选项文案(项)"
-                :value="项.path"
-              />
-            </ElSelect>
-            <ElInput
-              v-model="搜索词"
-              class="comment-search"
-              placeholder="搜索昵称、内容或邮箱"
-              clearable
-              maxlength="200"
-              :prefix-icon="Search"
-              aria-label="搜索评论"
-            />
-            <ElSelect v-model="排序值" class="comment-select comment-select--sort" aria-label="评论排序">
-              <ElOption
-                v-for="选项 in 排序选项"
-                :key="选项.value"
-                :label="选项.label"
-                :value="选项.value"
-              />
-            </ElSelect>
-            <ElButton class="comment-refresh" :loading="加载中" :icon="Refresh" @click="刷新列表">
-              刷新
-            </ElButton>
-          </div>
-        </div>
-
-        <!-- 批量操作条 -->
-        <div v-if="选中ID.length && !回收站模式" class="comment-batch">
-          <span class="comment-batch__count">
-            已选 <strong>{{ 选中ID.length }}</strong> 条
-          </span>
-          <div class="comment-batch__actions">
-            <ElButton size="small" :disabled="操作中" @click="执行批量操作('approve')">
-              批量通过
-            </ElButton>
-            <ElButton size="small" :disabled="操作中" @click="执行批量操作('reject')">
-              批量拒绝
-            </ElButton>
-            <ElPopconfirm
-              title="确定删除选中的评论？删除后可在回收站恢复。"
-              @confirm="执行批量操作('delete')"
-            >
-              <template #reference>
-                <ElButton size="small" type="danger" plain :disabled="操作中">批量删除</ElButton>
-              </template>
-            </ElPopconfirm>
-            <ElButton size="small" text :disabled="操作中" @click="清空选中">取消选择</ElButton>
-          </div>
-        </div>
-
-        <!-- 评论列表 -->
-        <div
-          ref="列表容器"
-          v-loading="加载中"
-          class="manager-list-body comment-list-body"
-          :aria-busy="加载中"
+    <div class="manager-toolbar">
+      <div class="manager-mode-nav" role="group" aria-label="评论视图切换">
+        <button
+          type="button"
+          class="manager-mode-nav__item"
+          :class="{ 'is-active': 视图 === 'table' }"
+          title="列表"
+          @click="视图 = 'table'"
         >
-          <div v-if="!评论列表.length && !加载中" class="manager-empty">
-            {{ 空状态文案 }}
-          </div>
+          <ElIcon>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+            </svg>
+          </ElIcon>
+          <span>列表</span>
+        </button>
+        <button
+          type="button"
+          class="manager-mode-nav__item"
+          :class="{ 'is-active': 视图 === 'cards' }"
+          title="卡片"
+          @click="视图 = 'cards'"
+        >
+          <ElIcon>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="8" height="7" rx="1" />
+              <rect x="13" y="4" width="8" height="7" rx="1" />
+              <rect x="3" y="13" width="8" height="7" rx="1" />
+              <rect x="13" y="13" width="8" height="7" rx="1" />
+            </svg>
+          </ElIcon>
+          <span>卡片</span>
+        </button>
+      </div>
 
-          <div v-else class="manager-table comment-table" role="table" aria-label="评论列表">
-            <div class="manager-row manager-row-head comment-row" role="row">
-              <div class="comment-check" role="columnheader">
+      <div class="manager-filters">
+        <ElPopover
+          popper-class="manager-popover"
+          placement="bottom-end"
+          :width="330"
+          trigger="click"
+        >
+          <template #reference>
+            <button
+              type="button"
+              class="manager-filter-button"
+              :class="{ 'is-active': 筛选条件数 > 0 }"
+              aria-label="筛选评论"
+            >
+              <ElIcon><Filter /></ElIcon>
+              <span>筛选</span>
+              <small v-if="筛选条件数">{{ 筛选条件数 }}</small>
+            </button>
+          </template>
+          <div class="manager-filter-panel">
+            <div class="manager-filter-group">
+              <label>目标页面</label>
+              <div class="manager-filter-chips comment-path-chips">
+                <button
+                  v-for="项 in 统计.paths"
+                  :key="项.path"
+                  type="button"
+                  class="manager-filter-chip"
+                  :class="{ 'is-active': 路径筛选 === 项.path }"
+                  :title="项.path"
+                  :aria-pressed="路径筛选 === 项.path"
+                  @click="切换路径(项.path)"
+                >
+                  {{ 路径选项文案(项) }}
+                  <small class="comment-path-chip__count">{{ 项.count }}</small>
+                </button>
+                <span v-if="!统计.paths.length" class="comment-filter-empty">暂无可筛选页面</span>
+              </div>
+            </div>
+            <div class="manager-filter-group">
+              <label>排序</label>
+              <div class="manager-sort-options">
+                <button
+                  v-for="选项 in 排序项"
+                  :key="选项.value"
+                  type="button"
+                  class="manager-filter-chip manager-sort-option"
+                  :class="{ 'is-active': 排序字段 === 选项.value }"
+                  :aria-label="`${选项.label}，${排序字段 === 选项.value ? (排序方向 === 'asc' ? '升序' : '降序') : '未排序'}`"
+                  :aria-pressed="排序字段 === 选项.value"
+                  @click="切换排序(选项.value)"
+                >
+                  <span>{{ 选项.label }}</span>
+                  <ElIcon><SortDirectionIcon :direction="排序图标方向(选项.value)" /></ElIcon>
+                </button>
+              </div>
+            </div>
+            <div class="manager-filter-footer">
+              <span>{{ 筛选条件数 ? `已选 ${筛选条件数} 个条件` : '未设置筛选条件' }}</span>
+              <ElButton text :disabled="!筛选条件数" @click="清除筛选">清除筛选</ElButton>
+            </div>
+          </div>
+        </ElPopover>
+
+        <label class="manager-search">
+          <ElIcon><Search /></ElIcon>
+          <input
+            v-model="搜索词"
+            type="search"
+            placeholder="搜索昵称、内容或邮箱"
+            aria-label="搜索评论"
+            maxlength="200"
+          />
+        </label>
+      </div>
+    </div>
+
+    <div class="manager-tabs-row">
+      <nav class="manager-tabs" aria-label="评论状态">
+        <button
+          v-for="选项 in 状态页签"
+          :key="选项.value || 'all'"
+          type="button"
+          class="manager-tab"
+          :class="{ 'is-active': !回收站模式 && 状态筛选 === 选项.value }"
+          :aria-pressed="!回收站模式 && 状态筛选 === 选项.value"
+          @click="切换状态(选项.value)"
+        >
+          {{ 选项.label }} <small>{{ 页签计数(选项.value) }}</small>
+        </button>
+      </nav>
+      <button
+        type="button"
+        class="manager-tab"
+        :class="{ 'is-active': 回收站模式 }"
+        :aria-pressed="回收站模式"
+        @click="切换回收站"
+      >
+        回收站 <small>{{ 统计.trash }}</small>
+      </button>
+    </div>
+
+    <ElSkeleton :loading="显示骨架屏" animated>
+      <div
+        ref="列表容器"
+        v-loading="刷新中"
+        class="manager-list-body comment-list-body"
+        :aria-busy="刷新中 || 加载更多中"
+      >
+        <div v-if="!评论列表.length && !加载失败" class="manager-empty" role="status">
+          {{ 空状态文案 }}
+        </div>
+
+        <template v-else-if="评论列表.length">
+          <!-- 列表视图 -->
+          <div
+            class="manager-table"
+            :class="{ 'is-picking': 多选模式 }"
+            role="table"
+            aria-label="评论列表"
+            :style="{ minWidth: 表格最小宽度, '--manager-grid-columns': 网格列 }"
+          >
+            <div class="manager-row manager-row-head" role="row">
+              <div v-if="多选模式" class="comment-check" role="columnheader">
                 <ElCheckbox
-                  v-if="!回收站模式"
-                  :model-value="当前页全选"
+                  :model-value="当前列表全选"
                   :indeterminate="部分选中"
-                  aria-label="全选当前页评论"
+                  aria-label="全选已加载的评论"
                   @change="切换全选"
                 />
               </div>
-              <div role="columnheader">评论者</div>
-              <div role="columnheader">内容</div>
-              <div role="columnheader">目标页面</div>
-              <div role="columnheader">时间</div>
-              <div class="comment-likes-head" role="columnheader">点赞</div>
-              <div role="columnheader">状态</div>
+              <div v-if="可见列.includes('author')" role="columnheader">
+                <button
+                  type="button"
+                  class="manager-sort-heading"
+                  :class="{ 'is-active': 排序字段 === 'nickname' }"
+                  @click="切换排序('nickname')"
+                >
+                  评论者<ElIcon><SortDirectionIcon :direction="排序图标方向('nickname')" /></ElIcon>
+                </button>
+              </div>
+              <div v-if="可见列.includes('content')" role="columnheader">内容</div>
+              <div v-if="可见列.includes('target')" role="columnheader">
+                <button
+                  type="button"
+                  class="manager-sort-heading"
+                  :class="{ 'is-active': 排序字段 === 'target_title' }"
+                  @click="切换排序('target_title')"
+                >
+                  目标页面<ElIcon
+                    ><SortDirectionIcon :direction="排序图标方向('target_title')"
+                  /></ElIcon>
+                </button>
+              </div>
+              <div v-if="可见列.includes('date')" role="columnheader">
+                <button
+                  type="button"
+                  class="manager-sort-heading"
+                  :class="{ 'is-active': 排序字段 === 'created_at' }"
+                  @click="切换排序('created_at')"
+                >
+                  时间<ElIcon><SortDirectionIcon :direction="排序图标方向('created_at')" /></ElIcon>
+                </button>
+              </div>
+              <div v-if="可见列.includes('likes')" class="comment-likes-head" role="columnheader">
+                <button
+                  type="button"
+                  class="manager-sort-heading"
+                  :class="{ 'is-active': 排序字段 === 'like_count' }"
+                  @click="切换排序('like_count')"
+                >
+                  点赞<ElIcon><SortDirectionIcon :direction="排序图标方向('like_count')" /></ElIcon>
+                </button>
+              </div>
+              <div v-if="可见列.includes('status')" role="columnheader">状态</div>
               <div class="manager-column-actions manager-fixed-actions" role="columnheader">
-                操作
+                <span>操作</span>
+                <ElPopover
+                  popper-class="manager-popover"
+                  placement="bottom-end"
+                  :width="180"
+                  trigger="click"
+                >
+                  <template #reference>
+                    <button type="button" title="设置显示列" aria-label="设置显示列">
+                      <ElIcon class="manager-column-more"><MoreFilled /></ElIcon>
+                    </button>
+                  </template>
+                  <div class="manager-column-settings">
+                    <label v-for="列 in 评论列" :key="列.value">
+                      <input
+                        type="checkbox"
+                        :checked="可见列.includes(列.value)"
+                        @change="切换列(列.value)"
+                      />
+                      {{ 列.label }}
+                    </label>
+                  </div>
+                </ElPopover>
               </div>
             </div>
 
-            <div v-for="评论 in 评论列表" :key="评论.id" class="manager-row comment-row" role="row">
-              <div class="comment-check" role="cell">
+            <div
+              v-for="评论 in 评论列表"
+              :key="评论.id"
+              class="manager-row"
+              :class="{ 'is-selected': 选中ID.includes(评论.id) }"
+              role="row"
+              @pointerdown="处理行按下(评论, $event)"
+              @pointermove="处理行移动(评论, $event)"
+              @pointerup="处理行抬起(评论)"
+              @pointercancel="处理行抬起(评论)"
+              @pointerleave="处理行抬起(评论)"
+              @click="处理行点击(评论)"
+            >
+              <div v-if="多选模式" class="comment-check" role="cell" @click.stop>
                 <ElCheckbox
-                  v-if="!回收站模式"
                   :model-value="选中ID.includes(评论.id)"
                   :aria-label="`选择 ${评论.nickname} 的评论`"
                   @change="切换选中(评论.id)"
                 />
               </div>
 
-              <div class="manager-cell comment-author" role="cell">
+              <div v-if="可见列.includes('author')" class="manager-cell comment-author" role="cell">
                 <UniversalAvatar :src="评论.avatar" :text="评论.nickname" :size="32" />
                 <div class="comment-author__main">
                   <div class="comment-author__name">
                     <span class="comment-name" :title="评论.nickname">{{ 评论.nickname }}</span>
-                    <span v-if="评论.is_admin" class="comment-badge comment-badge--admin">站长</span>
-                    <span v-if="评论.status === 'pending'" class="comment-badge comment-badge--pending">
+                    <span v-if="评论.is_admin" class="comment-badge comment-badge--admin"
+                      >站长</span
+                    >
+                    <span
+                      v-if="评论.status === 'pending'"
+                      class="comment-badge comment-badge--pending"
+                    >
                       待审核
                     </span>
                   </div>
@@ -548,7 +823,11 @@ onMounted(() => {
                 </div>
               </div>
 
-              <div class="manager-cell comment-content" role="cell">
+              <div
+                v-if="可见列.includes('content')"
+                class="manager-cell comment-content"
+                role="cell"
+              >
                 <span v-if="评论.parent_id" class="comment-reply-to">
                   回复 @{{ 评论.reply_to_nickname || '已删除的评论' }}
                 </span>
@@ -559,7 +838,12 @@ onMounted(() => {
                   popper-class="manager-popover comment-popover"
                 >
                   <template #reference>
-                    <button type="button" class="comment-content__text" :title="评论.content">
+                    <button
+                      type="button"
+                      class="comment-content__text"
+                      :title="评论.content"
+                      @click.stop
+                    >
                       {{ 评论.content }}
                     </button>
                   </template>
@@ -578,16 +862,23 @@ onMounted(() => {
                 </ElPopover>
               </div>
 
-              <div class="manager-cell comment-target" role="cell">
-                <span class="comment-target__title" :title="评论.target_title || undefined">
+              <div v-if="可见列.includes('target')" class="manager-cell comment-target" role="cell">
+                <a
+                  class="comment-target__title"
+                  :href="评论.target_path"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="`${评论.target_title || 评论.target_path}（新窗口打开）`"
+                  @click.stop
+                >
                   {{ 评论.target_title || '未命名页面' }}
-                </span>
+                </a>
                 <span class="comment-target__path" :title="评论.target_path">
                   {{ 评论.target_path }}
                 </span>
               </div>
 
-              <div class="manager-cell" role="cell">
+              <div v-if="可见列.includes('date')" class="manager-cell" role="cell">
                 <ElTooltip
                   :content="完整时间(评论.created_at)"
                   placement="top"
@@ -597,20 +888,24 @@ onMounted(() => {
                 </ElTooltip>
               </div>
 
-              <div class="manager-cell comment-likes" role="cell">
-                <ElIcon><Pointer /></ElIcon>
+              <div v-if="可见列.includes('likes')" class="manager-cell comment-likes" role="cell">
+                <svg class="comment-like-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"
+                  />
+                </svg>
                 <span>{{ 评论.like_count }}</span>
               </div>
 
-              <div class="manager-cell" role="cell">
+              <div v-if="可见列.includes('status')" class="manager-cell" role="cell">
                 <span class="manager-status">
                   <i :class="状态点类(评论.status)" />
                   {{ 状态文案(评论.status) }}
                 </span>
               </div>
 
-              <div class="manager-fixed-actions" role="cell">
-                <div class="manager-ops comment-ops">
+              <div class="manager-fixed-actions" role="cell" @click.stop>
+                <div class="manager-ops">
                   <template v-if="回收站模式">
                     <button
                       type="button"
@@ -689,31 +984,180 @@ onMounted(() => {
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- 分页 -->
-        <div class="comment-pagination">
-          <ElPagination
-            layout="prev, pager, next, total"
-            :total="总数"
-            :page-size="每页条数"
-            :current-page="当前页"
-            :pager-count="7"
-            background
-            @current-change="切换页码"
-          />
+          <!-- 卡片视图 -->
+          <div class="manager-cards comment-cards" :class="{ 'is-picking': 多选模式 }">
+            <article
+              v-for="评论 in 评论列表"
+              :key="评论.id"
+              class="manager-card comment-card"
+              :class="{ 'is-selected': 选中ID.includes(评论.id) }"
+              @pointerdown="处理行按下(评论, $event)"
+              @pointermove="处理行移动(评论, $event)"
+              @pointerup="处理行抬起(评论)"
+              @pointercancel="处理行抬起(评论)"
+              @pointerleave="处理行抬起(评论)"
+              @click="处理行点击(评论)"
+            >
+              <div class="comment-card__head">
+                <ElCheckbox
+                  v-if="多选模式"
+                  :model-value="选中ID.includes(评论.id)"
+                  :aria-label="`选择 ${评论.nickname} 的评论`"
+                  @click.stop
+                  @change="切换选中(评论.id)"
+                />
+                <UniversalAvatar :src="评论.avatar" :text="评论.nickname" :size="26" />
+                <span class="comment-card__name" :title="评论.nickname">{{ 评论.nickname }}</span>
+                <span v-if="评论.is_admin" class="comment-badge comment-badge--admin">站长</span>
+                <span class="manager-status comment-card__status">
+                  <i :class="状态点类(评论.status)" />{{ 状态文案(评论.status) }}
+                </span>
+              </div>
+
+              <span v-if="评论.parent_id" class="comment-reply-to">
+                回复 @{{ 评论.reply_to_nickname || '已删除的评论' }}
+              </span>
+
+              <div class="comment-card__content">{{ 评论.content }}</div>
+
+              <div class="comment-card__target">
+                <a
+                  class="comment-target__title"
+                  :href="评论.target_path"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="`${评论.target_title || 评论.target_path}（新窗口打开）`"
+                  @click.stop
+                >
+                  {{ 评论.target_title || '未命名页面' }}
+                </a>
+                <span class="comment-target__path" :title="评论.target_path">
+                  {{ 评论.target_path }}
+                </span>
+              </div>
+
+              <footer>
+                <ElTooltip
+                  :content="完整时间(评论.created_at)"
+                  placement="top"
+                  popper-class="manager-date-tooltip"
+                >
+                  <span class="manager-date">{{ 相对时间(评论.created_at) }}</span>
+                </ElTooltip>
+                <span class="comment-card__likes">
+                  <svg class="comment-like-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"
+                    />
+                  </svg>
+                  {{ 评论.like_count }}
+                </span>
+                <div class="manager-ops" @click.stop>
+                  <template v-if="回收站模式">
+                    <button
+                      type="button"
+                      title="恢复评论"
+                      aria-label="恢复评论"
+                      :disabled="操作中"
+                      @click="恢复评论记录(评论)"
+                    >
+                      <ElIcon><RefreshLeft /></ElIcon>
+                    </button>
+                    <ElPopconfirm
+                      title="彻底删除后无法恢复，确定继续？"
+                      width="220"
+                      @confirm="删除评论记录(评论, true)"
+                    >
+                      <template #reference>
+                        <button
+                          type="button"
+                          class="manager-delete"
+                          title="彻底删除"
+                          aria-label="彻底删除"
+                          :disabled="操作中"
+                        >
+                          <ElIcon><Delete /></ElIcon>
+                        </button>
+                      </template>
+                    </ElPopconfirm>
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      title="通过"
+                      aria-label="通过"
+                      :disabled="评论.status === 'approved' || 操作中"
+                      @click="审核评论(评论, 'approved')"
+                    >
+                      <ElIcon><Check /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      title="拒绝"
+                      aria-label="拒绝"
+                      :disabled="评论.status === 'rejected' || 操作中"
+                      @click="审核评论(评论, 'rejected')"
+                    >
+                      <ElIcon><Close /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      title="回复评论"
+                      aria-label="回复评论"
+                      :disabled="操作中"
+                      @click="打开回复(评论)"
+                    >
+                      <ElIcon><ChatLineSquare /></ElIcon>
+                    </button>
+                    <ElPopconfirm
+                      title="删除后进入回收站，可随时恢复。"
+                      width="220"
+                      @confirm="删除评论记录(评论, false)"
+                    >
+                      <template #reference>
+                        <button
+                          type="button"
+                          class="manager-delete"
+                          title="删除"
+                          aria-label="删除"
+                          :disabled="操作中"
+                        >
+                          <ElIcon><Delete /></ElIcon>
+                        </button>
+                      </template>
+                    </ElPopconfirm>
+                  </template>
+                </div>
+              </footer>
+            </article>
+          </div>
+        </template>
+
+        <div
+          v-if="加载失败 || 加载更多中 || 还有更多 || 评论列表.length"
+          class="manager-list-status"
+          :class="{ 'manager-list-status--end': !加载失败 && !加载更多中 && !还有更多 }"
+          role="status"
+        >
+          <template v-if="加载失败">
+            <span>加载失败</span>
+            <button type="button" @click="拉取评论(失败请求为追加)">重试</button>
+          </template>
+          <span v-else-if="加载更多中">正在加载更多评论…</span>
+          <button v-else-if="还有更多" type="button" @click="拉取评论(true)">加载更多</button>
+          <span v-else-if="评论列表.length">已显示全部评论</span>
         </div>
       </div>
-    </PageSectionShell>
+    </ElSkeleton>
 
     <!-- 回复弹窗 -->
-    <ElDialog
+    <BaseDialog
       v-model="回复弹窗打开"
       class="manager-dialog comment-reply-dialog"
+      modal-class="manager-dialog-overlay"
       width="560px"
-      align-center
-      append-to-body
-      :lock-scroll="false"
+      style="max-width: 94vw"
       :close-on-click-modal="!回复提交中"
       :close-on-press-escape="!回复提交中"
       :show-close="!回复提交中"
@@ -765,233 +1209,66 @@ onMounted(() => {
           </ElButton>
         </div>
       </template>
-    </ElDialog>
+    </BaseDialog>
+
+    <!-- 多选操作条：进入多选后浮在页面底部，与文件页一致 -->
+    <div
+      v-if="多选模式 && !回收站模式"
+      class="comment-selection-bar"
+      role="region"
+      aria-label="批量操作"
+    >
+      <span class="comment-selection-bar__count">
+        已选 <strong>{{ 选中ID.length }}</strong> 项
+      </span>
+      <div class="comment-selection-bar__actions">
+        <ElButton @click="切换全选(!当前列表全选)">
+          {{ 当前列表全选 ? '取消全选' : '全选' }}
+        </ElButton>
+        <ElButton
+          type="primary"
+          plain
+          :disabled="!选中ID.length || 操作中"
+          @click="执行批量操作('approve')"
+        >
+          批量通过
+        </ElButton>
+        <ElButton :disabled="!选中ID.length || 操作中" @click="执行批量操作('reject')">
+          批量拒绝
+        </ElButton>
+        <ElPopconfirm
+          title="确定删除选中的评论？删除后可在回收站恢复。"
+          @confirm="执行批量操作('delete')"
+        >
+          <template #reference>
+            <ElButton type="danger" plain :disabled="!选中ID.length || 操作中"> 批量删除 </ElButton>
+          </template>
+        </ElPopconfirm>
+        <ElButton text @click="退出多选">退出选择</ElButton>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 /* ==========================================================================
-   页面骨架：保留 PageSectionShell 页头，主体铺满剩余高度
+   页面骨架：与其他管理页一致，主体由 manager.css 提供
    ========================================================================== */
-.page-container {
+.comments-manager :deep(.el-skeleton) {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: 24px;
-}
-
-.comments-shell {
-  flex: 1;
   min-height: 0;
 }
 
-.comments-manager {
-  --comment-avatar-size: 32px;
-  flex: 1;
-  min-height: 0;
-  height: auto;
-  padding: 0;
-  overflow: hidden;
-  background: transparent;
-}
-
-.comments-shell :deep(.page-section-shell__body) {
-  min-height: 0;
-}
-
-/* ==========================================================================
-   统计卡片
-   ========================================================================== */
-.comment-stats {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.comment-stat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  padding: 11px 14px;
-  border: 1px solid var(--manager-line);
-  border-radius: 7px;
-  background: var(--manager-bg);
-  color: var(--manager-ink-2);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.14s,
-    background 0.14s;
-}
-
-.comment-stat:hover {
-  border-color: var(--el-border-color-dark, #d4d7de);
-}
-
-.comment-stat.is-active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-.comment-stat__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: var(--manager-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.comment-stat__dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--manager-muted);
-}
-
-.comment-stat__dot--pending {
-  background: var(--manager-warning);
-}
-
-.comment-stat__dot--approved {
-  background: var(--manager-success);
-}
-
-.comment-stat__dot--rejected {
-  background: var(--manager-danger);
-}
-
-.comment-stat__dot--trash {
-  background: var(--manager-placeholder);
-}
-
-.comment-stat__count {
-  flex: none;
-  color: var(--manager-ink);
-  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ==========================================================================
-   工具栏
-   ========================================================================== */
-.comment-toolbar {
-  margin-top: 14px;
-}
-
-.comment-toolbar__filters {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.comment-toolbar :deep(.el-select__wrapper),
-.comment-toolbar :deep(.el-input__wrapper) {
-  min-height: 30px;
-  border-radius: 5px;
-  font-size: 12px;
-}
-
-.comment-toolbar :deep(.el-button) {
-  height: 30px;
-  border-radius: 5px;
-  font-size: 12px;
-}
-
-.comment-select--status {
-  width: 118px;
-}
-
-.comment-select--path {
-  width: 230px;
-}
-
-.comment-select--sort {
-  width: 118px;
-}
-
-.comment-search {
-  flex: 1 1 210px;
-  width: auto;
-  min-width: 170px;
-  max-width: 320px;
-}
-
-.comment-refresh {
-  flex: none;
-}
-
-/* ==========================================================================
-   批量操作条
-   ========================================================================== */
-.comment-batch {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--el-color-primary-light-7);
-  border-radius: 6px;
-  background: var(--el-color-primary-light-9);
-}
-
-.comment-batch__count {
-  color: var(--manager-ink-2);
-  font-size: 12px;
-}
-
-.comment-batch__count strong {
-  color: var(--el-color-primary);
-  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-}
-
-.comment-batch__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.comment-batch :deep(.el-button) {
-  border-radius: 5px;
-  font-size: 12px;
+/* 始终预留滚动条轨道，切换筛选时内容宽度不抖动 */
+.comment-list-body {
+  scrollbar-gutter: stable;
 }
 
 /* ==========================================================================
    列表
    ========================================================================== */
-.comment-list-body {
-  margin-top: 6px;
-  /* 始终预留滚动条轨道，切换筛选时内容宽度不抖动 */
-  scrollbar-gutter: stable;
-}
-
-.comment-table {
-  --manager-grid-columns: 34px minmax(180px, 1.1fr) minmax(260px, 2fr) minmax(140px, 1fr) 132px 62px 88px
-    118px;
-  min-width: 1120px;
-}
-
-.comment-row {
-  gap: 16px;
-}
-
 .comment-check {
   display: flex;
   align-items: center;
@@ -1105,11 +1382,19 @@ onMounted(() => {
 }
 
 .comment-target__title {
+  display: block;
   overflow: hidden;
   color: var(--manager-ink-2);
   font-size: 12px;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.comment-target__title:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .comment-target__path {
@@ -1130,20 +1415,16 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.comment-likes .el-icon {
-  font-size: 13px;
+/* 与前台评论区一致的实心/轮廓心形，管理页只展示数量，用轮廓心形 */
+.comment-like-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
 }
 
 .comment-likes-head {
   text-align: left;
-}
-
-.comment-ops {
-  gap: 1px;
-}
-
-.comment-ops .el-icon {
-  font-size: 14px;
 }
 
 /* 内容全文弹层 */
@@ -1180,17 +1461,185 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-/* 分页 */
-.comment-pagination {
+/* ==========================================================================
+   筛选面板里的目标页面
+   ========================================================================== */
+.comments-manager .comment-path-chips {
   display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 10px 0 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
-.comment-pagination :deep(.el-pagination) {
+.comments-manager .comment-path-chips .manager-filter-chip {
+  max-width: 100%;
+}
+
+.comment-path-chip__count {
+  flex: none;
+  color: var(--manager-placeholder);
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+}
+
+.comment-path-chips .manager-filter-chip.is-active .comment-path-chip__count {
+  color: rgb(255 255 255 / 75%);
+}
+
+.comment-filter-empty {
+  color: var(--manager-placeholder);
+  font-size: 11.5px;
+}
+
+/* ==========================================================================
+   多选：行选中态与底部操作条
+   ========================================================================== */
+.comments-manager .manager-row,
+.comments-manager .comment-card {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.comments-manager .manager-row.is-selected {
+  --manager-row-bg: var(--manager-active);
+  background: var(--manager-active);
+}
+
+/* 多选模式：内容与目标页面区域不再拦截点击，整行都能切换选中 */
+.comments-manager .manager-table.is-picking .comment-content,
+.comments-manager .manager-table.is-picking .comment-target,
+.comments-manager .comment-cards.is-picking .comment-card__content,
+.comments-manager .comment-cards.is-picking .comment-card__target {
+  pointer-events: none;
+}
+
+/* 底部浮条出现时给列表留出空间，最后一条能滚到浮条上方 */
+.comments-manager.is-picking .comment-list-body {
+  padding-bottom: 72px;
+}
+
+.comments-manager .comment-card.is-selected {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.comment-selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(920px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+  background: var(--manager-bg);
+  box-shadow: 0 14px 36px rgb(23 23 23 / 12%);
+  transform: translateX(-50%);
+}
+
+.comment-selection-bar__count {
+  flex-shrink: 0;
+  color: var(--manager-ink);
   font-size: 12px;
+  font-weight: 500;
+}
+
+.comment-selection-bar__count strong {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+}
+
+.comment-selection-bar__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.comment-selection-bar__actions :deep(.el-button) {
+  margin-left: 0;
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+/* ==========================================================================
+   卡片视图
+   ========================================================================== */
+.comments-manager .manager-cards {
+  display: none;
+}
+
+.comments-manager.is-card-view .manager-table {
+  display: none;
+}
+
+.comments-manager.is-card-view .manager-cards {
+  display: grid;
+}
+
+.comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.comment-card__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.comment-card__name {
+  overflow: hidden;
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-card__status {
+  flex: none;
+  margin-left: auto;
+}
+
+.comment-card__content {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--manager-ink-2);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.comment-card__target {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.comment-card__likes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--manager-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-card__likes .comment-like-icon {
+  width: 12px;
+  height: 12px;
 }
 
 /* ==========================================================================
@@ -1200,7 +1649,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: calc(90dvh - 160px);
 }
 
 .comment-quote {
@@ -1262,49 +1710,25 @@ onMounted(() => {
    窄屏适配
    ========================================================================== */
 @media (max-width: 768px) {
-  .page-container {
-    padding: 16px;
+  .comment-selection-bar {
+    bottom: 12px;
+    width: calc(100vw - 20px);
+    padding: 10px;
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .comment-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .comment-selection-bar__actions {
+    justify-content: stretch;
   }
 
-  .comment-toolbar {
-    flex-wrap: wrap;
+  .comment-selection-bar__actions :deep(.el-button) {
+    flex: 1 1 calc(50% - 3px);
+    min-width: 0;
   }
 
-  .comment-toolbar__filters {
-    flex: 1 1 100%;
-  }
-
-  .comment-select--path {
-    flex: 1 1 100%;
-    width: auto;
-  }
-
-  .comment-search {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-
-  .comment-select--status,
-  .comment-select--sort {
-    flex: 1 1 0;
-    width: auto;
-  }
-
-  .comment-row {
-    gap: 12px;
-  }
-
-  .comment-pagination {
-    justify-content: center;
-    padding: 10px 0;
-  }
-
-  .comment-pagination :deep(.el-pagination__total) {
-    display: none;
+  .manager-dialog-footer > span {
+    font-size: 10px;
   }
 }
 </style>

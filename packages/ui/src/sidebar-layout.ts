@@ -7,7 +7,8 @@ export type 侧栏菜单项 = {
   key: string
   icon: Component
   iconPath?: string
-  count?: number
+  /** 侧栏数字角标：数字会自动格式化，字符串用于金额等自定义文案；为空或 0 时不显示 */
+  count?: number | string
   disabled?: boolean
   dividerBefore?: boolean
   exact?: boolean

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, TypeAdapter, field_validator
@@ -22,7 +21,6 @@ class 评论提交(BaseModel):
     title: str | None = Field(default=None, max_length=200, description="目标标题，可空")
     nickname: str | None = Field(default=None, max_length=100, description="游客昵称，站长评论时忽略")
     email: str | None = Field(default=None, max_length=255, description="游客邮箱，不公开，站长评论时忽略")
-    website: str | None = Field(default=None, max_length=500, description="游客网址，站长评论时忽略")
     content: str = Field(min_length=1, max_length=2000, description="评论纯文本内容")
     parent_id: UUID | None = Field(default=None, description="回复的一级评论或回复 ID")
 
@@ -54,25 +52,6 @@ class 评论提交(BaseModel):
         if not 规范化:
             return None
         return str(TypeAdapter(EmailStr).validate_python(规范化))
-
-    @field_validator("website")
-    @classmethod
-    def 校验网址(cls, value: str | None) -> str | None:
-        """校验可选的个人网址，仅允许 HTTP/HTTPS。"""
-        if value is None:
-            return None
-        规范化 = value.strip()
-        if not 规范化:
-            return None
-        try:
-            解析结果 = urlsplit(规范化)
-            if 解析结果.scheme.lower() not in {"http", "https"} or not 解析结果.hostname:
-                raise ValueError
-            if any(字符.isspace() or ord(字符) < 32 for 字符 in 规范化) or "\\" in 规范化:
-                raise ValueError
-        except ValueError as exc:
-            raise ValueError("请输入有效的 HTTP 或 HTTPS 网址") from exc
-        return 规范化
 
     @field_validator("content")
     @classmethod
@@ -144,7 +123,6 @@ class 评论信息(BaseModel):
     reply_to_id: UUID | None = None
     reply_to_nickname: str | None = None
     nickname: str
-    website: str | None = None
     # Gravatar 地址；无邮箱时为 null，前端用首字母头像兜底
     avatar: str | None = None
     content: str

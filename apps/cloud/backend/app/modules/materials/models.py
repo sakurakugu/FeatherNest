@@ -31,6 +31,7 @@ class 资料类型(str, enum.Enum):
 class 资料状态(str, enum.Enum):
     """资料库整理状态。"""
 
+    pending = "pending"
     active = "active"
     archived = "archived"
 
@@ -59,7 +60,7 @@ class 资料(Base):
     note: Mapped[str | None] = mapped_column(Text)
     status: Mapped[资料状态] = mapped_column(
         Enum(资料状态, name="materialstatus"),
-        default=资料状态.active,
+        default=资料状态.pending,
         nullable=False,
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

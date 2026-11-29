@@ -62,3 +62,51 @@ export interface PageViewPayload {
   path: string
   article_id?: string
 }
+
+/** 单次请求事件（错误 / 慢请求明细） */
+export interface SystemRequestEvent {
+  method: string
+  path: string
+  status_code: number
+  duration_ms: number
+  happened_at: string
+  detail: string | null
+}
+
+/** 按接口聚合后的请求摘要 */
+export interface SystemRequestAggregate {
+  method: string
+  path: string
+  count: number
+  last_status_code: number
+  last_happened_at: string
+  max_duration_ms: number
+  avg_duration_ms: number
+  detail: string | null
+}
+
+/** 后端运行时监控快照 */
+export interface SystemRuntimeSnapshot {
+  recent_window_minutes: number
+  slow_request_threshold_ms: number
+  error_count: number
+  slow_request_count: number
+  top_error_routes: SystemRequestAggregate[]
+  top_slow_routes: SystemRequestAggregate[]
+  recent_errors: SystemRequestEvent[]
+  recent_slow_requests: SystemRequestEvent[]
+}
+
+/** 系统状态：资源占用、依赖健康度与运行摘要 */
+export interface SystemStatus {
+  cpu_percent: number
+  memory_total_gb: number
+  memory_used_gb: number
+  memory_percent: number
+  disk_total_gb: number
+  disk_used_gb: number
+  disk_percent: number
+  uptime_seconds: number
+  health: HealthCheckRead
+  runtime: SystemRuntimeSnapshot
+}

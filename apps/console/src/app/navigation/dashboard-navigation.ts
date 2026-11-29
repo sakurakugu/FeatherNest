@@ -14,7 +14,6 @@ const 导航图标路径: Record<string, string> = {
   DashboardMedia: 'M3 4h18v16H3ZM10 8l6 4-6 4Z',
   DashboardAccount: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',
   DashboardDataStats: 'M4 3v17h17M7 14l4-4 4 2 6-7',
-  SystemStatus: 'M3 4h18v13H3ZM8 21h8M12 17v4M6 11h3l2-4 3 7 2-3h2',
   AnnouncementsManage: 'M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3ZM10 21h4M12 1v2',
   FriendLinksManage:
     'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',

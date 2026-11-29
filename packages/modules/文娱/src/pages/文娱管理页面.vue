@@ -421,21 +421,20 @@ async function 拉取列表(追加 = false) {
   }
 }
 
-/** 主分类角标、公开 / 回收站数量与侧栏作品数 */
+/** 主分类角标、公开 / 回收站数量与侧栏作品数（只统计想做、在做） */
 async function 刷新角标() {
   try {
-    const [类型统计, 回收站数据, 公开数据] = await Promise.all([
+    const [类型统计, 回收站数据, 公开数据, 想做数据, 在做数据] = await Promise.all([
       获取文娱类型统计(),
       获取文娱列表({ page: 1, page_size: 1, is_deleted: true }),
       获取公开文娱列表({ page: 1, page_size: 1 }),
+      获取文娱列表({ page: 1, page_size: 1, status: 'planned' }),
+      获取文娱列表({ page: 1, page_size: 1, status: 'doing' }),
     ])
     主分类统计.value = 类型统计
     回收站总数.value = 回收站数据.total
     公开总数.value = 公开数据.total
-    emit(
-      'media-count-change',
-      类型统计.reduce((合计, 项) => 合计 + 项.count, 0),
-    )
+    emit('media-count-change', 想做数据.total + 在做数据.total)
   } catch (错误) {
     console.error('[文娱管理] 角标统计加载失败', 错误)
   }

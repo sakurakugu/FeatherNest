@@ -92,3 +92,19 @@ async def 单次标记键(key: str, *, expire_seconds: int | None = None) -> boo
     redis = await get_redis()
     created = await _解析_redis_结果(redis.set(key, "1", nx=True, ex=expire_seconds))
     return bool(created)
+
+
+async def 读取计数器(key: str) -> int:
+    """读取 Redis 计数器当前值，键不存在时按 0 计算。"""
+    redis = await get_redis()
+    当前值 = await _解析_redis_结果(redis.get(key))
+    return int(当前值 or 0)
+
+
+async def 累加计数器(key: str, *, 过期秒数: int) -> int:
+    """累加 Redis 计数器，首次写入时设置过期时间，返回累加后的值。"""
+    redis = await get_redis()
+    计数 = int(await _解析_redis_结果(redis.incr(key)))
+    if 计数 == 1:
+        await _解析_redis_结果(redis.expire(key, 过期秒数))
+    return 计数

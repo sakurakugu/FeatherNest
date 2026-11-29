@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import unittest
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -20,7 +21,9 @@ from app.modules.comments.service import (
     解析评论状态,
     计算内容哈希,
     计算回复挂载,
+    计算评论额度窗口,
     评论对访客可见,
+    评论额度已用完,
     读取游客评论是否需审核,
     生成评论头像,
     统计内容链接数量,
@@ -117,6 +120,36 @@ class 评论反垃圾测试(unittest.TestCase):
         self.assertEqual(计算内容哈希("你好"), hashlib.sha256("你好".encode()).hexdigest())
         self.assertEqual(计算内容哈希("你好"), 计算内容哈希("你好"))
         self.assertNotEqual(计算内容哈希("你好"), 计算内容哈希("你好！"))
+
+
+class 评论额度测试(unittest.TestCase):
+    """提交额度的固定窗口计算与判定。"""
+
+    def test_额度未用完(self) -> None:
+        self.assertFalse(评论额度已用完(分钟计数=2, 小时计数=19))
+
+    def test_分钟额度用完(self) -> None:
+        self.assertTrue(评论额度已用完(分钟计数=3, 小时计数=3))
+
+    def test_小时额度用完(self) -> None:
+        self.assertTrue(评论额度已用完(分钟计数=0, 小时计数=20))
+
+    def test_同一窗口内键稳定且剩余时间正确(self) -> None:
+        时间 = datetime(2026, 11, 29, 12, 0, 30, tzinfo=timezone.utc)
+        窗口 = 计算评论额度窗口("1.2.3.4", 时间)
+
+        self.assertEqual(窗口.分钟剩余, 30)
+        self.assertEqual(窗口.小时剩余, 3570)
+        self.assertEqual(窗口.分钟键, 计算评论额度窗口("1.2.3.4", 时间.replace(second=45)).分钟键)
+        self.assertNotEqual(
+            窗口.分钟键,
+            计算评论额度窗口("1.2.3.4", 时间.replace(minute=1)).分钟键,
+        )
+        self.assertEqual(
+            窗口.小时键,
+            计算评论额度窗口("1.2.3.4", 时间.replace(minute=59)).小时键,
+        )
+        self.assertNotEqual(窗口.分钟键, 计算评论额度窗口("5.6.7.8", 时间).分钟键)
 
 
 class 评论状态判断测试(unittest.TestCase):

@@ -39,6 +39,15 @@ export async function 获取文娱列表(query: MediaListQuery = {}): Promise<Me
   return data
 }
 
+/** 统计想做和在做中的作品数量，用于侧栏推荐角标 */
+export async function 获取想在做作品数量(): Promise<number> {
+  const [想做, 在做] = await Promise.all([
+    获取文娱列表({ page: 1, page_size: 1, status: 'planned' }),
+    获取文娱列表({ page: 1, page_size: 1, status: 'doing' }),
+  ])
+  return 想做.total + 在做.total
+}
+
 export async function 获取公开文娱列表(query: MediaListQuery = {}): Promise<MediaListResponse> {
   const { data } = await api.get<MediaListResponse>('/media/public', {
     params: 构建列表参数(query),

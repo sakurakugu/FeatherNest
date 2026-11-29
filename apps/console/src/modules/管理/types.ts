@@ -1,4 +1,4 @@
-import type { HealthCheckRead, PublicSettings } from '../../modules/系统/types'
+import type { PublicSettings } from '../../modules/系统/types'
 
 /** 后台管理设置：在公开设置基础上增加仅后台可见的开关 */
 export type AdminSettings = PublicSettings & {
@@ -44,56 +44,12 @@ export interface AnnouncementPayload {
   is_active: boolean
 }
 
-export interface SystemRequestEvent {
-  method: string
-  path: string
-  status_code: number
-  duration_ms: number
-  happened_at: string
-  detail: string | null
-}
-
-export interface SystemRequestAggregate {
-  method: string
-  path: string
-  count: number
-  last_status_code: number
-  last_happened_at: string
-  max_duration_ms: number
-  avg_duration_ms: number
-  detail: string | null
-}
-
-export interface SystemRuntimeSnapshot {
-  recent_window_minutes: number
-  slow_request_threshold_ms: number
-  error_count: number
-  slow_request_count: number
-  top_error_routes: SystemRequestAggregate[]
-  top_slow_routes: SystemRequestAggregate[]
-  recent_errors: SystemRequestEvent[]
-  recent_slow_requests: SystemRequestEvent[]
-}
-
-export interface SystemStatus {
-  cpu_percent: number
-  memory_total_gb: number
-  memory_used_gb: number
-  memory_percent: number
-  disk_total_gb: number
-  disk_used_gb: number
-  disk_percent: number
-  uptime_seconds: number
-  health: HealthCheckRead
-  runtime: SystemRuntimeSnapshot
-}
-
 export type 评论状态 = 'pending' | 'approved' | 'rejected'
 
 /** 筛选值：'trash' 表示回收站（已删除的评论） */
 export type 评论筛选状态 = 评论状态 | 'trash'
 
-export type 评论排序字段 = 'created_at' | 'like_count'
+export type 评论排序字段 = 'created_at' | 'like_count' | 'nickname' | 'target_title'
 
 export type 评论排序方向 = 'asc' | 'desc'
 
@@ -123,7 +79,6 @@ export interface 评论管理信息 {
   reply_to_id: string | null
   reply_to_nickname: string | null
   nickname: string
-  website: string | null
   avatar: string | null
   content: string
   is_admin: boolean
@@ -245,7 +200,16 @@ export interface MCPTokenCreateResponse {
   session: MCPDeviceSession
 }
 
-export type PushProvider = 'bark' | 'serverchan' | 'pushplus' | 'wxpusher' | 'wecom' | 'feishu' | 'dingtalk' | 'webhook' | 'resend'
+export type PushProvider =
+  | 'bark'
+  | 'serverchan'
+  | 'pushplus'
+  | 'wxpusher'
+  | 'wecom'
+  | 'feishu'
+  | 'dingtalk'
+  | 'webhook'
+  | 'resend'
 
 export interface PushChannel {
   id: string

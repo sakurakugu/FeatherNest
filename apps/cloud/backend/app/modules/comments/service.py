@@ -12,7 +12,7 @@ import logging
 import math
 import re
 from datetime import datetime, timezone
-from typing import Literal, cast
+from typing import Literal, NamedTuple, cast
 from uuid import UUID
 
 from fastapi import HTTPException, Request, Response
@@ -39,6 +39,8 @@ from app.shared.engagement import (
     包含集合成员,
     确保访客ID,
     获取访客ID,
+    读取计数器,
+    累加计数器,
     移除集合成员,
 )
 from app.shared.kernel.pagination import PaginatedResponse
@@ -46,6 +48,11 @@ from app.shared.kernel.pagination import PaginatedResponse
 logger = logging.getLogger(__name__)
 
 每页回复上限 = 200
+# 站长评论统一使用固定昵称，不暴露登录用户名。
+站长昵称 = "Sakurakugu"
+# 游客评论额度：按固定窗口计次，且只统计成功发布的评论。
+评论分钟额度 = 3
+评论小时额度 = 20
 _内容链接正则 = re.compile(r"https?://", re.IGNORECASE)
 _昵称禁用片段 = ("http://", "https://", "www.")
 _头像地址模板 = "https://www.gravatar.com/avatar/{哈希}?d=identicon&s=80"
@@ -154,6 +161,74 @@ async def 读取游客评论是否需审核(db: AsyncSession) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# 提交额度
+# ---------------------------------------------------------------------------
+
+
+class 评论额度窗口(NamedTuple):
+    """评论额度固定窗口的计数键与剩余秒数。"""
+
+    分钟键: str
+    分钟剩余: int
+    小时键: str
+    小时剩余: int
+
+
+def 计算评论额度窗口(ip: str, 时间: datetime) -> 评论额度窗口:
+    """按固定窗口生成计数键，跨过窗口边界自动换新键归零。"""
+    return 评论额度窗口(
+        分钟键=f"comment:limit:minute:{ip}:{时间:%Y%m%d%H%M}",
+        分钟剩余=60 - 时间.second,
+        小时键=f"comment:limit:hour:{ip}:{时间:%Y%m%d%H}",
+        小时剩余=3600 - 时间.minute * 60 - 时间.second,
+    )
+
+
+def 评论额度已用完(*, 分钟计数: int, 小时计数: int) -> bool:
+    """判断分钟或小时额度是否已经用完。"""
+    return 分钟计数 >= 评论分钟额度 or 小时计数 >= 评论小时额度
+
+
+async def 校验评论提交额度(ip_address: str | None) -> None:
+    """校验游客评论额度，用完时抛 429 并提示需要等待的秒数。
+
+    额度只统计成功发布的评论，写错重发、校验失败与重复内容都不占额度。
+    """
+    窗口 = 计算评论额度窗口(ip_address or "unknown", datetime.now(timezone.utc))
+    分钟计数, 小时计数 = await asyncio.gather(
+        读取计数器(窗口.分钟键),
+        读取计数器(窗口.小时键),
+    )
+    if not 评论额度已用完(分钟计数=分钟计数, 小时计数=小时计数):
+        return
+
+    等待秒数 = max(
+        窗口.分钟剩余 if 分钟计数 >= 评论分钟额度 else 0,
+        窗口.小时剩余 if 小时计数 >= 评论小时额度 else 0,
+        1,
+    )
+    logger.warning(
+        "拦截超频评论：IP=%s，分钟计数=%s，小时计数=%s",
+        ip_address,
+        分钟计数,
+        小时计数,
+    )
+    raise HTTPException(
+        status_code=429,
+        detail=f"评论提交过于频繁，请 {等待秒数} 秒后再试",
+    )
+
+
+async def 记录评论提交(ip_address: str | None) -> None:
+    """评论创建成功后累加该 IP 的分钟与小时计数。"""
+    窗口 = 计算评论额度窗口(ip_address or "unknown", datetime.now(timezone.utc))
+    await asyncio.gather(
+        累加计数器(窗口.分钟键, 过期秒数=窗口.分钟剩余 + 5),
+        累加计数器(窗口.小时键, 过期秒数=窗口.小时剩余 + 5),
+    )
+
+
+# ---------------------------------------------------------------------------
 # 展示数据构建
 # ---------------------------------------------------------------------------
 
@@ -172,7 +247,6 @@ def _构建评论信息(
         reply_to_id=评论对象.reply_to_id,
         reply_to_nickname=nickname_map.get(评论对象.reply_to_id) if 评论对象.reply_to_id else None,
         nickname=评论对象.nickname,
-        website=评论对象.website,
         avatar=生成评论头像(评论对象.email),
         content=评论对象.content,
         is_admin=评论对象.is_admin,
@@ -197,7 +271,6 @@ def _构建评论管理信息(
         reply_to_id=评论对象.reply_to_id,
         reply_to_nickname=nickname_map.get(评论对象.reply_to_id) if 评论对象.reply_to_id else None,
         nickname=评论对象.nickname,
-        website=评论对象.website,
         avatar=生成评论头像(评论对象.email),
         content=评论对象.content,
         is_admin=评论对象.is_admin,
@@ -443,7 +516,7 @@ async def 列出管理评论(
     is_deleted: bool,
     path: str | None,
     search: str | None,
-    sort_by: Literal["created_at", "like_count"],
+    sort_by: Literal["created_at", "like_count", "nickname", "target_title"],
     sort_order: Literal["asc", "desc"],
     visitor_id: str | None,
 ) -> 评论管理列表响应:
@@ -463,7 +536,13 @@ async def 列出管理评论(
         )
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
 
-    排序列 = 评论.created_at if sort_by == "created_at" else 评论.like_count
+    排序列映射 = {
+        "created_at": 评论.created_at,
+        "like_count": 评论.like_count,
+        "nickname": 评论.nickname,
+        "target_title": 评论.target_title,
+    }
+    排序列 = 排序列映射[sort_by]
     排序方向 = 排序列.asc() if sort_order == "asc" else 排序列.desc()
     主键方向 = 评论.id.asc() if sort_order == "asc" else 评论.id.desc()
     评论列表 = (
@@ -532,15 +611,20 @@ async def 创建评论(
 ) -> 评论提交结果:
     """发表评论：站长直接通过审核，游客按系统设置决定是否待审核。"""
     是否站长 = 当前用户 is not None
+    ip_address = request.client.host if request.client else None
+
+    # 反刷额度只约束游客，且只在评论真正创建成功后计数，
+    # 因此写错重发、校验失败和被拦截的请求都不会消耗额度。
+    if not 是否站长:
+        await 校验评论提交额度(ip_address)
+
     if 是否站长:
-        昵称 = str(getattr(当前用户, "username", "") or "").strip() or "站长"
+        昵称 = 站长昵称
         邮箱 = None
-        网址 = None
         状态 = 评论状态.approved
     else:
         昵称 = 校验评论昵称(body.nickname)
         邮箱 = body.email
-        网址 = body.website
         状态 = 评论状态.pending if await 读取游客评论是否需审核(db) else 评论状态.approved
     内容 = 校验评论内容(body.content)
 
@@ -556,7 +640,6 @@ async def 创建评论(
             被回复评论父ID=父评论.parent_id,
         )
 
-    ip_address = request.client.host if request.client else None
     user_agent = (request.headers.get("user-agent") or "")[:500] or None
 
     重复内容键 = f"comment:dup:{ip_address or 'unknown'}:{计算内容哈希(内容)}"
@@ -571,7 +654,6 @@ async def 创建评论(
         reply_to_id=回复目标ID,
         nickname=昵称,
         email=邮箱,
-        website=网址,
         content=内容,
         is_admin=是否站长,
         status=状态,
@@ -581,6 +663,8 @@ async def 创建评论(
     )
     db.add(评论对象)
     await db.flush()
+    if not 是否站长:
+        await 记录评论提交(ip_address)
 
     logger.info(
         "新评论已创建：%s，路径=%s，站长=%s，状态=%s",
@@ -653,7 +737,6 @@ async def 回复评论(
     comment_id: UUID,
     content: str,
     *,
-    当前用户: object,
     request: Request,
     visitor_id: str | None,
 ) -> 评论管理信息:
@@ -664,7 +747,7 @@ async def 回复评论(
         被回复评论ID=目标评论.id,
         被回复评论父ID=目标评论.parent_id,
     )
-    昵称 = str(getattr(当前用户, "username", "") or "").strip() or "站长"
+    昵称 = 站长昵称
     回复对象 = 评论(
         target_path=目标评论.target_path,
         target_title=目标评论.target_title,
@@ -672,7 +755,6 @@ async def 回复评论(
         reply_to_id=回复目标ID,
         nickname=昵称,
         email=None,
-        website=None,
         content=内容,
         is_admin=True,
         status=评论状态.approved,

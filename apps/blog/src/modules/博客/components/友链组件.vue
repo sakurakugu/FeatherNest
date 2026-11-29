@@ -565,7 +565,7 @@ onUnmounted(() => {
                         <label>你的友链页面 <span class="opt">选填</span></label>
                         <input v-model="申请.友链页" placeholder="https://example.com/friends" autocomplete="off">
                       </div>
-                      <p class="tstep-text">用于检测并自动通过友链，否则要等一会让人工挂上去。</p>
+                      <p class="tstep-text">用于检测并自动处理，防止乱七八糟网站自动被添加上去。</p>
                       <button class="apply-btn" type="button" :disabled="提交中" @click="提交申请">
                         <span v-if="提交中" class="spinner" />
                         {{ 提交中 ? '提交中…' : '提交申请' }}

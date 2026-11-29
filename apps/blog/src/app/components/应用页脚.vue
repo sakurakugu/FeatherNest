@@ -71,6 +71,14 @@ function 切换备案域名() {
             </button>
           </ElTooltip>
         </div>
+        <div class="footer-line">
+          <a
+            class="footer-link"
+            href="https://icp.gov.moe/?keyword=20260220"
+            target="_blank"
+            rel="noopener noreferrer"
+          >萌ICP备20260220号</a>
+        </div>
         <div class="footer-line powered-by">
           Powered by
           <a class="footer-link" href="https://cn.vuejs.org/" target="_blank" rel="noopener noreferrer">Vue3</a>

@@ -3,15 +3,14 @@ import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref } from 'vue'
 import { 获取博客统计, type BlogStats } from '@feathernest/domain/system'
 
-// 站点开始日期，可配置
-const SITE_START_DATE = '2026-03-26'
+// 站点首次运行时刻：2026-03-26 15:54（服务器首次启动博客容器的时间，东八区）
+const SITE_START_AT = new Date('2026-03-26T15:54:00+08:00')
 
 const statsData = ref<BlogStats | null>(null)
 
 const runningDays = computed(() => {
-  const start = new Date(SITE_START_DATE)
-  const today = new Date()
-  const diff = Math.ceil((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+  // 按已运行满的完整天数计算，首次运行当天为 0 天
+  const diff = Math.floor((Date.now() - SITE_START_AT.getTime()) / (1000 * 60 * 60 * 24))
   return Math.max(0, diff)
 })
 

@@ -15,7 +15,6 @@ import type {
   PushProvider,
   PushToken,
   PushTokenCreated,
-  SystemStatus,
   评论管理列表查询,
   评论管理列表响应,
   评论管理信息,
@@ -77,11 +76,6 @@ export async function 更新管理设置(
   >,
 ): Promise<AdminSettings> {
   const { data } = await api.patch<AdminSettings>('/system/settings', payload)
-  return data
-}
-
-export async function 获取系统状态(): Promise<SystemStatus> {
-  const { data } = await api.get<SystemStatus>('/system/status')
   return data
 }
 

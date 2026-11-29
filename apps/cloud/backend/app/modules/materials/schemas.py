@@ -34,7 +34,7 @@ class 资料创建(BaseModel):
     title: str | None = Field(default=None, max_length=300)
     content_text: str | None = None
     note: str | None = None
-    status: 资料状态 = 资料状态.active
+    status: 资料状态 = 资料状态.pending
     tags: list[str] | None = None
     assets: list[资料资产输入] | None = None
 

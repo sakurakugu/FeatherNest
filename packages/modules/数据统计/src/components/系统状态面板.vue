@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -20,12 +20,15 @@ import {
   Timer,
   WarningFilled,
 } from '@element-plus/icons-vue'
+import { 获取API错误消息 } from '@feathernest/api'
+import {
+  获取系统状态,
+  type HealthComponentStatus,
+  type SystemRequestAggregate,
+  type SystemRequestEvent,
+  type SystemStatus,
+} from '@feathernest/domain/system'
 import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
-import '@feathernest/ui/styles/manager.css'
-import { 获取系统状态 } from '../../api'
-import type { SystemRequestAggregate, SystemRequestEvent, SystemStatus } from '../../types'
-import type { HealthComponentStatus } from '../../../../modules/系统/types'
-import { 获取API错误消息 } from '../../../../shared/api'
 
 interface AlertItem {
   key: string
@@ -52,6 +55,8 @@ const lastRefreshAt = ref<Date | null>(null)
 const pageHidden = ref(document.hidden)
 const expandedDetailMap = ref<Record<string, boolean>>({})
 let refreshTimer: number | undefined
+/** 页面是否处于激活状态，被 KeepAlive 缓存时置否，避免后台继续轮询 */
+let 是否激活 = true
 
 const sys = ref<SystemStatus>({
   cpu_percent: 0,
@@ -331,7 +336,7 @@ function stopTimer() {
 
 function startTimer() {
   stopTimer()
-  if (!autoRefresh.value || pageHidden.value) return
+  if (!是否激活 || !autoRefresh.value || pageHidden.value) return
   refreshTimer = window.setInterval(() => {
     void loadSystemStatus({ silent: true })
   }, samplingSeconds.value * 1000)
@@ -343,6 +348,8 @@ function handleVisibilityChange() {
     stopTimer()
     return
   }
+  // 页面被 KeepAlive 缓存但不在前台时，不因为浏览器重新可见就补刷新
+  if (!是否激活) return
   void loadSystemStatus({ silent: true })
   startTimer()
 }
@@ -350,6 +357,13 @@ function handleVisibilityChange() {
 async function refreshNow() {
   await loadSystemStatus()
 }
+
+/** 供外层页面刷新按钮调用：静默刷新，不强制转圈，避免和手动刷新重复提示 */
+async function refreshSilently() {
+  await loadSystemStatus({ silent: true })
+}
+
+defineExpose({ refreshNow, refreshSilently })
 
 watch(samplingSeconds, (value) => {
   const normalized = Math.min(MAX_SAMPLING_SECONDS, Math.max(MIN_SAMPLING_SECONDS, value))
@@ -370,19 +384,42 @@ onMounted(async () => {
   startTimer()
 })
 
+/** 控制台标签用 KeepAlive 缓存，切到其他标签时暂停轮询，切回来再补一次刷新 */
+let 已首次激活 = false
+
+onActivated(() => {
+  是否激活 = true
+  if (!已首次激活) {
+    已首次激活 = true
+    return
+  }
+  void loadSystemStatus({ silent: true })
+  startTimer()
+})
+
+onDeactivated(() => {
+  是否激活 = false
+  stopTimer()
+})
+
 onUnmounted(() => {
+  是否激活 = false
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   stopTimer()
 })
 </script>
 
 <template>
-  <div class="manager-page system-page">
-    <header class="manager-head">
-      <div class="system-head-main">
-        <h1>系统状态</h1>
+  <section class="system-status">
+    <header class="system-status-head">
+      <div class="system-status-title">
+        <h2>系统状态</h2>
+        <span class="manager-muted">系统资源、依赖服务与运行摘要</span>
+        <span class="system-status-time">
+          {{ lastRefreshAt ? '· 更新于 ' + formatDateTime(lastRefreshAt) : '· 正在加载' }}
+        </span>
       </div>
-      <div class="manager-head-actions system-actions">
+      <div class="system-actions">
         <label class="system-toggle">
           <span>自动刷新</span>
           <ElSwitch v-model="autoRefresh" />
@@ -404,190 +441,166 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <div class="system-subtitle">
-      <span class="system-subtitle-text">系统资源、依赖服务与运行摘要</span>
-      <span class="system-subtitle-time">
-        {{ lastRefreshAt ? '更新于 ' + formatDateTime(lastRefreshAt) : '正在加载' }}
-      </span>
+    <div v-if="errorMessage || alertItems.length" class="system-alerts">
+      <ElAlert
+        v-if="errorMessage"
+        title="刷新失败"
+        :description="errorMessage"
+        type="error"
+        show-icon
+        :closable="false"
+      />
+      <ElAlert
+        v-for="alert in alertItems"
+        :key="alert.key"
+        :title="alert.title"
+        :description="alert.description"
+        :type="alert.type"
+        show-icon
+        :closable="false"
+      />
     </div>
 
-    <div class="system-body">
-      <div v-if="errorMessage || alertItems.length" class="system-alerts">
-        <ElAlert
-          v-if="errorMessage"
-          title="刷新失败"
-          :description="errorMessage"
-          type="error"
-          show-icon
-          :closable="false"
-        />
-        <ElAlert
-          v-for="alert in alertItems"
-          :key="alert.key"
-          :title="alert.title"
-          :description="alert.description"
-          :type="alert.type"
-          show-icon
-          :closable="false"
-        />
-      </div>
+    <ElSkeleton :loading="loading" animated>
+      <div class="system-stack">
+        <section class="manager-panel overview-panel">
+          <header>
+            <span>系统总览</span>
+          </header>
 
-      <ElSkeleton :loading="loading" animated>
-        <div class="system-stack">
-          <section class="manager-panel overview-panel">
-            <header>
-              <span>系统总览</span>
-            </header>
-
-            <div class="overview-body">
-              <div class="overview-lead">
-                <ElIcon class="overview-icon" :class="'is-' + overallStatus.tagType">
-                  <component :is="overallStatus.icon" />
-                </ElIcon>
-                <div class="overview-copy">
-                  <strong>{{ overallStatus.label }}</strong>
-                  <p>{{ overallStatus.description }}</p>
-                </div>
+          <div class="overview-body">
+            <div class="overview-lead">
+              <ElIcon class="overview-icon" :class="'is-' + overallStatus.tagType">
+                <component :is="overallStatus.icon" />
+              </ElIcon>
+              <div class="overview-copy">
+                <strong>{{ overallStatus.label }}</strong>
+                <p>{{ overallStatus.description }}</p>
               </div>
-
-              <dl class="overview-facts">
-                <div>
-                  <dt>最近刷新</dt>
-                  <dd>{{ formatDateTime(lastRefreshAt) }}</dd>
-                </div>
-                <div>
-                  <dt>健康检查</dt>
-                  <dd>{{ formatDateTime(sys.health.checked_at || null) }}</dd>
-                </div>
-                <div>
-                  <dt>请求耗时</dt>
-                  <dd>{{ requestDurationMs === null ? '未记录' : requestDurationMs + ' ms' }}</dd>
-                </div>
-                <div>
-                  <dt>自动刷新</dt>
-                  <dd>
-                    <template v-if="autoRefresh">
-                      {{
-                        pageHidden
-                          ? '已暂停 · ' + samplingSeconds + ' 秒'
-                          : '开启 · ' + samplingSeconds + ' 秒'
-                      }}
-                    </template>
-                    <template v-else>已关闭</template>
-                  </dd>
-                </div>
-              </dl>
             </div>
 
-            <div class="overview-tags">
-              <span class="soft-chip" :class="alertItems.length ? 'is-warning' : 'is-success'">
-                {{ alertItems.length ? alertItems.length + ' 条待处理提醒' : '当前没有待处理告警' }}
-              </span>
-              <span v-if="sys.runtime.error_count" class="soft-chip is-danger">
-                最近错误 {{ sys.runtime.error_count }}
-              </span>
-              <span v-if="sys.runtime.slow_request_count" class="soft-chip is-warning">
-                慢请求 {{ sys.runtime.slow_request_count }}
-              </span>
+            <dl class="overview-facts">
+              <div>
+                <dt>最近刷新</dt>
+                <dd>{{ formatDateTime(lastRefreshAt) }}</dd>
+              </div>
+              <div>
+                <dt>健康检查</dt>
+                <dd>{{ formatDateTime(sys.health.checked_at || null) }}</dd>
+              </div>
+              <div>
+                <dt>请求耗时</dt>
+                <dd>{{ requestDurationMs === null ? '未记录' : requestDurationMs + ' ms' }}</dd>
+              </div>
+              <div>
+                <dt>自动刷新</dt>
+                <dd>
+                  <template v-if="autoRefresh">
+                    {{
+                      pageHidden
+                        ? '已暂停 · ' + samplingSeconds + ' 秒'
+                        : '开启 · ' + samplingSeconds + ' 秒'
+                    }}
+                  </template>
+                  <template v-else>已关闭</template>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="overview-tags">
+            <span class="soft-chip" :class="alertItems.length ? 'is-warning' : 'is-success'">
+              {{ alertItems.length ? alertItems.length + ' 条待处理提醒' : '当前没有待处理告警' }}
+            </span>
+            <span v-if="sys.runtime.error_count" class="soft-chip is-danger">
+              最近错误 {{ sys.runtime.error_count }}
+            </span>
+            <span v-if="sys.runtime.slow_request_count" class="soft-chip is-warning">
+              慢请求 {{ sys.runtime.slow_request_count }}
+            </span>
+          </div>
+        </section>
+
+        <div class="metric-grid">
+          <section class="manager-panel metric-panel">
+            <div class="metric-head">
+              <span><ElIcon><Cpu /></ElIcon>CPU</span>
+              <span class="manager-muted">阈值 {{ CPU_ALERT_THRESHOLD }}%</span>
+            </div>
+            <div class="metric-main">
+              <ElProgress
+                type="circle"
+                :percentage="Number(sys.cpu_percent.toFixed(1))"
+                :color="statusColor(sys.cpu_percent)"
+                :width="86"
+                :stroke-width="6"
+              />
+              <strong>{{ formatPercent(sys.cpu_percent) }}</strong>
             </div>
           </section>
 
-          <div class="metric-grid">
-            <section class="manager-panel metric-panel">
-              <div class="metric-head">
-                <span><ElIcon><Cpu /></ElIcon>CPU</span>
-                <span class="manager-muted">阈值 {{ CPU_ALERT_THRESHOLD }}%</span>
-              </div>
-              <div class="metric-main">
-                <ElProgress
-                  type="circle"
-                  :percentage="Number(sys.cpu_percent.toFixed(1))"
-                  :color="statusColor(sys.cpu_percent)"
-                  :width="86"
-                  :stroke-width="6"
-                />
-                <strong>{{ formatPercent(sys.cpu_percent) }}</strong>
-              </div>
-            </section>
+          <section class="manager-panel metric-panel">
+            <div class="metric-head">
+              <span><ElIcon><Collection /></ElIcon>内存</span>
+              <span class="manager-muted">阈值 {{ MEMORY_ALERT_THRESHOLD }}%</span>
+            </div>
+            <div class="metric-main">
+              <ElProgress
+                type="circle"
+                :percentage="Number(sys.memory_percent.toFixed(1))"
+                :color="statusColor(sys.memory_percent)"
+                :width="86"
+                :stroke-width="6"
+              />
+              <strong>
+                {{ formatNumber(sys.memory_used_gb) }} / {{ formatNumber(sys.memory_total_gb) }} GB
+              </strong>
+            </div>
+          </section>
 
-            <section class="manager-panel metric-panel">
-              <div class="metric-head">
-                <span><ElIcon><Collection /></ElIcon>内存</span>
-                <span class="manager-muted">阈值 {{ MEMORY_ALERT_THRESHOLD }}%</span>
-              </div>
-              <div class="metric-main">
-                <ElProgress
-                  type="circle"
-                  :percentage="Number(sys.memory_percent.toFixed(1))"
-                  :color="statusColor(sys.memory_percent)"
-                  :width="86"
-                  :stroke-width="6"
-                />
-                <strong>
-                  {{ formatNumber(sys.memory_used_gb) }} / {{ formatNumber(sys.memory_total_gb) }} GB
-                </strong>
-              </div>
-            </section>
+          <section class="manager-panel metric-panel">
+            <div class="metric-head">
+              <span><ElIcon><FirstAidKit /></ElIcon>磁盘</span>
+              <span class="manager-muted">阈值 {{ DISK_ALERT_THRESHOLD }}%</span>
+            </div>
+            <div class="metric-main">
+              <ElProgress
+                type="circle"
+                :percentage="Number(sys.disk_percent.toFixed(1))"
+                :color="statusColor(sys.disk_percent)"
+                :width="86"
+                :stroke-width="6"
+              />
+              <strong>
+                {{ formatNumber(sys.disk_used_gb) }} / {{ formatNumber(sys.disk_total_gb) }} GB
+              </strong>
+            </div>
+          </section>
 
-            <section class="manager-panel metric-panel">
-              <div class="metric-head">
-                <span><ElIcon><FirstAidKit /></ElIcon>磁盘</span>
-                <span class="manager-muted">阈值 {{ DISK_ALERT_THRESHOLD }}%</span>
-              </div>
-              <div class="metric-main">
-                <ElProgress
-                  type="circle"
-                  :percentage="Number(sys.disk_percent.toFixed(1))"
-                  :color="statusColor(sys.disk_percent)"
-                  :width="86"
-                  :stroke-width="6"
-                />
-                <strong>
-                  {{ formatNumber(sys.disk_used_gb) }} / {{ formatNumber(sys.disk_total_gb) }} GB
-                </strong>
-              </div>
-            </section>
+          <section class="manager-panel metric-panel">
+            <div class="metric-head">
+              <span><ElIcon><Timer /></ElIcon>运行时间</span>
+              <span class="manager-muted">Uptime</span>
+            </div>
+            <div class="uptime-main">
+              <strong>{{ formatUptime(sys.uptime_seconds) }}</strong>
+              <span class="manager-muted">系统启动后已连续运行</span>
+            </div>
+          </section>
+        </div>
 
-            <section class="manager-panel metric-panel">
-              <div class="metric-head">
-                <span><ElIcon><Timer /></ElIcon>运行时间</span>
-                <span class="manager-muted">Uptime</span>
-              </div>
-              <div class="uptime-main">
-                <strong>{{ formatUptime(sys.uptime_seconds) }}</strong>
-                <span class="manager-muted">系统启动后已连续运行</span>
-              </div>
-            </section>
-          </div>
-
-          <section class="manager-panel deps-panel">
-            <header>
-              <span>依赖服务</span>
-              <div class="panel-actions">
-                <span class="manager-muted">以最近一次健康检查为准</span>
-              </div>
-            </header>
-            <div class="dep-list">
-              <div v-for="dependency in dependencies" :key="dependency.key" class="dep-row">
-                <div class="dep-name">
-                  <i
-                    class="dot"
-                    :class="
-                      dependency.component.status === 'healthy'
-                        ? 'is-success'
-                        : dependency.component.status === 'unhealthy'
-                          ? 'is-danger'
-                          : 'is-muted'
-                    "
-                  />
-                  <strong>{{ dependency.label }}</strong>
-                </div>
-                <span class="dep-desc">{{ dependencyDescription(dependency.component) }}</span>
-                <span class="manager-muted dep-time">
-                  检查于 {{ formatDateTime(sys.health.checked_at || null) }}
-                </span>
-                <span
-                  class="state-chip"
+        <section class="manager-panel deps-panel">
+          <header>
+            <span>依赖服务</span>
+            <div class="panel-actions">
+              <span class="manager-muted">以最近一次健康检查为准</span>
+            </div>
+          </header>
+          <div class="dep-list">
+            <div v-for="dependency in dependencies" :key="dependency.key" class="dep-row">
+              <div class="dep-name">
+                <i
+                  class="dot"
                   :class="
                     dependency.component.status === 'healthy'
                       ? 'is-success'
@@ -595,298 +608,315 @@ onUnmounted(() => {
                         ? 'is-danger'
                         : 'is-muted'
                   "
-                >
-                  <i />{{ dependencyStatusLabel(dependency.component.status) }}
+                />
+                <strong>{{ dependency.label }}</strong>
+              </div>
+              <span class="dep-desc">{{ dependencyDescription(dependency.component) }}</span>
+              <span class="manager-muted dep-time">
+                检查于 {{ formatDateTime(sys.health.checked_at || null) }}
+              </span>
+              <span
+                class="state-chip"
+                :class="
+                  dependency.component.status === 'healthy'
+                    ? 'is-success'
+                    : dependency.component.status === 'unhealthy'
+                      ? 'is-danger'
+                      : 'is-muted'
+                "
+              >
+                <i />{{ dependencyStatusLabel(dependency.component.status) }}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <div class="runtime-grid">
+          <section class="manager-panel runtime-panel">
+            <header>
+              <span>最近错误</span>
+              <div class="panel-actions">
+                <span class="soft-chip" :class="sys.runtime.error_count ? 'is-danger' : ''">
+                  {{ sys.runtime.error_count }} 条
                 </span>
               </div>
-            </div>
+            </header>
+            <p class="panel-note">
+              展示最近出现的 5xx 错误，便于快速定位异常接口 · {{ runtimeWindowLabel }}
+            </p>
+
+            <template v-if="hasErrorRuntimeContent">
+              <div class="runtime-block">
+                <div class="runtime-block-title">
+                  错误接口 Top{{ sys.runtime.top_error_routes.length || 0 }}
+                </div>
+                <div v-if="hasErrorRouteAggregates" class="runtime-list">
+                  <div
+                    v-for="item in sys.runtime.top_error_routes"
+                    :key="'error-top-' + item.method + item.path"
+                    class="runtime-item is-error"
+                  >
+                    <div class="runtime-item-top">
+                      <div class="runtime-path">
+                        <span class="method">{{ item.method }}</span>
+                        <code>{{ item.path }}</code>
+                      </div>
+                      <span class="runtime-count">{{ item.count }} 次</span>
+                    </div>
+                    <div class="runtime-meta">
+                      <span>{{ formatAggregateSubtitle(item) }}</span>
+                      <span>最近状态 {{ item.last_status_code }}</span>
+                      <span>{{ formatDateTime(item.last_happened_at) }}</span>
+                    </div>
+                    <div v-if="item.detail" class="runtime-detail">
+                      <div>
+                        {{
+                          isDetailExpanded(buildAggregateDetailKey('error-top', item))
+                            ? item.detail
+                            : getDetailPreview(item.detail)
+                        }}
+                      </div>
+                      <ElButton
+                        v-if="shouldCollapseDetail(item.detail)"
+                        link
+                        type="primary"
+                        size="small"
+                        class="detail-toggle"
+                        @click="toggleDetail(buildAggregateDetailKey('error-top', item))"
+                      >
+                        {{
+                          isDetailExpanded(buildAggregateDetailKey('error-top', item))
+                            ? '收起详情'
+                            : '展开详情'
+                        }}
+                      </ElButton>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="runtime-empty">最近没有异常接口聚合</div>
+              </div>
+
+              <div v-if="hasRecentErrors" class="runtime-block">
+                <div class="runtime-block-title">最近明细</div>
+                <div class="runtime-list">
+                  <div
+                    v-for="item in sys.runtime.recent_errors"
+                    :key="item.happened_at + item.path + item.status_code"
+                    class="runtime-item is-error"
+                  >
+                    <div class="runtime-item-top">
+                      <div class="runtime-path">
+                        <span class="method">{{ item.method }}</span>
+                        <code>{{ item.path }}</code>
+                      </div>
+                      <span class="runtime-code is-danger">{{ item.status_code }}</span>
+                    </div>
+                    <div class="runtime-meta">
+                      <span>{{ formatDuration(item.duration_ms) }}</span>
+                      <span>{{ formatDateTime(item.happened_at) }}</span>
+                    </div>
+                    <div v-if="item.detail" class="runtime-detail">
+                      <div>
+                        {{
+                          isDetailExpanded(buildEventDetailKey('error-detail', item))
+                            ? item.detail
+                            : getDetailPreview(item.detail)
+                        }}
+                      </div>
+                      <ElButton
+                        v-if="shouldCollapseDetail(item.detail)"
+                        link
+                        type="primary"
+                        size="small"
+                        class="detail-toggle"
+                        @click="toggleDetail(buildEventDetailKey('error-detail', item))"
+                      >
+                        {{
+                          isDetailExpanded(buildEventDetailKey('error-detail', item))
+                            ? '收起详情'
+                            : '展开详情'
+                        }}
+                      </ElButton>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <div v-else class="runtime-empty">最近没有异常请求</div>
           </section>
 
-          <div class="runtime-grid">
-            <section class="manager-panel runtime-panel">
-              <header>
-                <span>最近错误</span>
-                <div class="panel-actions">
-                  <span class="soft-chip" :class="sys.runtime.error_count ? 'is-danger' : ''">
-                    {{ sys.runtime.error_count }} 条
-                  </span>
-                </div>
-              </header>
-              <p class="panel-note">
-                展示最近出现的 5xx 错误，便于快速定位异常接口 · {{ runtimeWindowLabel }}
-              </p>
+          <section class="manager-panel runtime-panel">
+            <header>
+              <span>慢请求摘要</span>
+              <div class="panel-actions">
+                <span class="soft-chip" :class="sys.runtime.slow_request_count ? 'is-warning' : ''">
+                  {{ sys.runtime.slow_request_count }} 条
+                </span>
+              </div>
+            </header>
+            <p class="panel-note">
+              阈值 {{ formatDuration(sys.runtime.slow_request_threshold_ms) }}，用于观察接口抖动或性能退化
+              · {{ runtimeWindowLabel }}
+            </p>
 
-              <template v-if="hasErrorRuntimeContent">
-                <div class="runtime-block">
-                  <div class="runtime-block-title">
-                    错误接口 Top{{ sys.runtime.top_error_routes.length || 0 }}
-                  </div>
-                  <div v-if="hasErrorRouteAggregates" class="runtime-list">
-                    <div
-                      v-for="item in sys.runtime.top_error_routes"
-                      :key="'error-top-' + item.method + item.path"
-                      class="runtime-item is-error"
-                    >
-                      <div class="runtime-item-top">
-                        <div class="runtime-path">
-                          <span class="method">{{ item.method }}</span>
-                          <code>{{ item.path }}</code>
-                        </div>
-                        <span class="runtime-count">{{ item.count }} 次</span>
+            <template v-if="hasSlowRuntimeContent">
+              <div class="runtime-block">
+                <div class="runtime-block-title">
+                  慢请求接口 Top{{ sys.runtime.top_slow_routes.length || 0 }}
+                </div>
+                <div v-if="hasSlowRouteAggregates" class="runtime-list">
+                  <div
+                    v-for="item in sys.runtime.top_slow_routes"
+                    :key="'slow-top-' + item.method + item.path"
+                    class="runtime-item is-warning"
+                  >
+                    <div class="runtime-item-top">
+                      <div class="runtime-path">
+                        <span class="method">{{ item.method }}</span>
+                        <code>{{ item.path }}</code>
                       </div>
-                      <div class="runtime-meta">
-                        <span>{{ formatAggregateSubtitle(item) }}</span>
-                        <span>最近状态 {{ item.last_status_code }}</span>
-                        <span>{{ formatDateTime(item.last_happened_at) }}</span>
-                      </div>
-                      <div v-if="item.detail" class="runtime-detail">
-                        <div>
-                          {{
-                            isDetailExpanded(buildAggregateDetailKey('error-top', item))
-                              ? item.detail
-                              : getDetailPreview(item.detail)
-                          }}
-                        </div>
-                        <ElButton
-                          v-if="shouldCollapseDetail(item.detail)"
-                          link
-                          type="primary"
-                          size="small"
-                          class="detail-toggle"
-                          @click="toggleDetail(buildAggregateDetailKey('error-top', item))"
-                        >
-                          {{
-                            isDetailExpanded(buildAggregateDetailKey('error-top', item))
-                              ? '收起详情'
-                              : '展开详情'
-                          }}
-                        </ElButton>
-                      </div>
+                      <span class="runtime-count">{{ item.count }} 次</span>
                     </div>
-                  </div>
-                  <div v-else class="runtime-empty">最近没有异常接口聚合</div>
-                </div>
-
-                <div v-if="hasRecentErrors" class="runtime-block">
-                  <div class="runtime-block-title">最近明细</div>
-                  <div class="runtime-list">
-                    <div
-                      v-for="item in sys.runtime.recent_errors"
-                      :key="item.happened_at + item.path + item.status_code"
-                      class="runtime-item is-error"
-                    >
-                      <div class="runtime-item-top">
-                        <div class="runtime-path">
-                          <span class="method">{{ item.method }}</span>
-                          <code>{{ item.path }}</code>
-                        </div>
-                        <span class="runtime-code is-danger">{{ item.status_code }}</span>
+                    <div class="runtime-meta">
+                      <span>{{ formatAggregateSubtitle(item) }}</span>
+                      <span>最近状态 {{ item.last_status_code }}</span>
+                      <span>{{ formatDateTime(item.last_happened_at) }}</span>
+                    </div>
+                    <div v-if="item.detail" class="runtime-detail">
+                      <div>
+                        {{
+                          isDetailExpanded(buildAggregateDetailKey('slow-top', item))
+                            ? item.detail
+                            : getDetailPreview(item.detail)
+                        }}
                       </div>
-                      <div class="runtime-meta">
-                        <span>{{ formatDuration(item.duration_ms) }}</span>
-                        <span>{{ formatDateTime(item.happened_at) }}</span>
-                      </div>
-                      <div v-if="item.detail" class="runtime-detail">
-                        <div>
-                          {{
-                            isDetailExpanded(buildEventDetailKey('error-detail', item))
-                              ? item.detail
-                              : getDetailPreview(item.detail)
-                          }}
-                        </div>
-                        <ElButton
-                          v-if="shouldCollapseDetail(item.detail)"
-                          link
-                          type="primary"
-                          size="small"
-                          class="detail-toggle"
-                          @click="toggleDetail(buildEventDetailKey('error-detail', item))"
-                        >
-                          {{
-                            isDetailExpanded(buildEventDetailKey('error-detail', item))
-                              ? '收起详情'
-                              : '展开详情'
-                          }}
-                        </ElButton>
-                      </div>
+                      <ElButton
+                        v-if="shouldCollapseDetail(item.detail)"
+                        link
+                        type="primary"
+                        size="small"
+                        class="detail-toggle"
+                        @click="toggleDetail(buildAggregateDetailKey('slow-top', item))"
+                      >
+                        {{
+                          isDetailExpanded(buildAggregateDetailKey('slow-top', item))
+                            ? '收起详情'
+                            : '展开详情'
+                        }}
+                      </ElButton>
                     </div>
                   </div>
                 </div>
-              </template>
-              <div v-else class="runtime-empty">最近没有异常请求</div>
-            </section>
+                <div v-else class="runtime-empty">最近没有慢请求聚合</div>
+              </div>
 
-            <section class="manager-panel runtime-panel">
-              <header>
-                <span>慢请求摘要</span>
-                <div class="panel-actions">
-                  <span class="soft-chip" :class="sys.runtime.slow_request_count ? 'is-warning' : ''">
-                    {{ sys.runtime.slow_request_count }} 条
-                  </span>
-                </div>
-              </header>
-              <p class="panel-note">
-                阈值 {{ formatDuration(sys.runtime.slow_request_threshold_ms) }}，用于观察接口抖动或性能退化
-                · {{ runtimeWindowLabel }}
-              </p>
-
-              <template v-if="hasSlowRuntimeContent">
-                <div class="runtime-block">
-                  <div class="runtime-block-title">
-                    慢请求接口 Top{{ sys.runtime.top_slow_routes.length || 0 }}
-                  </div>
-                  <div v-if="hasSlowRouteAggregates" class="runtime-list">
-                    <div
-                      v-for="item in sys.runtime.top_slow_routes"
-                      :key="'slow-top-' + item.method + item.path"
-                      class="runtime-item is-warning"
-                    >
-                      <div class="runtime-item-top">
-                        <div class="runtime-path">
-                          <span class="method">{{ item.method }}</span>
-                          <code>{{ item.path }}</code>
-                        </div>
-                        <span class="runtime-count">{{ item.count }} 次</span>
+              <div v-if="hasRecentSlowRequests" class="runtime-block">
+                <div class="runtime-block-title">最近明细</div>
+                <div class="runtime-list">
+                  <div
+                    v-for="item in sys.runtime.recent_slow_requests"
+                    :key="item.happened_at + item.path + item.duration_ms"
+                    class="runtime-item is-warning"
+                  >
+                    <div class="runtime-item-top">
+                      <div class="runtime-path">
+                        <span class="method">{{ item.method }}</span>
+                        <code>{{ item.path }}</code>
                       </div>
-                      <div class="runtime-meta">
-                        <span>{{ formatAggregateSubtitle(item) }}</span>
-                        <span>最近状态 {{ item.last_status_code }}</span>
-                        <span>{{ formatDateTime(item.last_happened_at) }}</span>
-                      </div>
-                      <div v-if="item.detail" class="runtime-detail">
-                        <div>
-                          {{
-                            isDetailExpanded(buildAggregateDetailKey('slow-top', item))
-                              ? item.detail
-                              : getDetailPreview(item.detail)
-                          }}
-                        </div>
-                        <ElButton
-                          v-if="shouldCollapseDetail(item.detail)"
-                          link
-                          type="primary"
-                          size="small"
-                          class="detail-toggle"
-                          @click="toggleDetail(buildAggregateDetailKey('slow-top', item))"
-                        >
-                          {{
-                            isDetailExpanded(buildAggregateDetailKey('slow-top', item))
-                              ? '收起详情'
-                              : '展开详情'
-                          }}
-                        </ElButton>
-                      </div>
+                      <span
+                        class="runtime-code"
+                        :class="item.status_code >= 500 ? 'is-danger' : 'is-warning'"
+                      >
+                        {{ item.status_code }}
+                      </span>
                     </div>
-                  </div>
-                  <div v-else class="runtime-empty">最近没有慢请求聚合</div>
-                </div>
-
-                <div v-if="hasRecentSlowRequests" class="runtime-block">
-                  <div class="runtime-block-title">最近明细</div>
-                  <div class="runtime-list">
-                    <div
-                      v-for="item in sys.runtime.recent_slow_requests"
-                      :key="item.happened_at + item.path + item.duration_ms"
-                      class="runtime-item is-warning"
-                    >
-                      <div class="runtime-item-top">
-                        <div class="runtime-path">
-                          <span class="method">{{ item.method }}</span>
-                          <code>{{ item.path }}</code>
-                        </div>
-                        <span
-                          class="runtime-code"
-                          :class="item.status_code >= 500 ? 'is-danger' : 'is-warning'"
-                        >
-                          {{ item.status_code }}
-                        </span>
+                    <div class="runtime-meta">
+                      <span>{{ formatDuration(item.duration_ms) }}</span>
+                      <span>{{ formatDateTime(item.happened_at) }}</span>
+                    </div>
+                    <div v-if="item.detail" class="runtime-detail">
+                      <div>
+                        {{
+                          isDetailExpanded(buildEventDetailKey('slow-detail', item))
+                            ? item.detail
+                            : getDetailPreview(item.detail)
+                        }}
                       </div>
-                      <div class="runtime-meta">
-                        <span>{{ formatDuration(item.duration_ms) }}</span>
-                        <span>{{ formatDateTime(item.happened_at) }}</span>
-                      </div>
-                      <div v-if="item.detail" class="runtime-detail">
-                        <div>
-                          {{
-                            isDetailExpanded(buildEventDetailKey('slow-detail', item))
-                              ? item.detail
-                              : getDetailPreview(item.detail)
-                          }}
-                        </div>
-                        <ElButton
-                          v-if="shouldCollapseDetail(item.detail)"
-                          link
-                          type="primary"
-                          size="small"
-                          class="detail-toggle"
-                          @click="toggleDetail(buildEventDetailKey('slow-detail', item))"
-                        >
-                          {{
-                            isDetailExpanded(buildEventDetailKey('slow-detail', item))
-                              ? '收起详情'
-                              : '展开详情'
-                          }}
-                        </ElButton>
-                      </div>
+                      <ElButton
+                        v-if="shouldCollapseDetail(item.detail)"
+                        link
+                        type="primary"
+                        size="small"
+                        class="detail-toggle"
+                        @click="toggleDetail(buildEventDetailKey('slow-detail', item))"
+                      >
+                        {{
+                          isDetailExpanded(buildEventDetailKey('slow-detail', item))
+                            ? '收起详情'
+                            : '展开详情'
+                        }}
+                      </ElButton>
                     </div>
                   </div>
                 </div>
-              </template>
-              <div v-else class="runtime-empty">最近没有慢请求</div>
-            </section>
-          </div>
+              </div>
+            </template>
+            <div v-else class="runtime-empty">最近没有慢请求</div>
+          </section>
         </div>
-      </ElSkeleton>
-    </div>
-  </div>
+      </div>
+    </ElSkeleton>
+  </section>
 </template>
+
 <style scoped>
 @import '@feathernest/ui/styles/media.css';
 
-.system-page .manager-head {
-  flex-wrap: nowrap;
-  align-items: flex-start;
+.system-status {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--manager-line);
 }
 
-.system-head-main {
+.system-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.system-status-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   min-width: 0;
 }
 
-.system-subtitle {
-  display: flex;
-  flex: none;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 6px;
-  color: var(--manager-muted);
-  font-size: 12px;
+.system-status-title h2 {
+  margin: 0;
+  color: var(--manager-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.system-status-title .manager-muted {
+  font-size: 11.5px;
+}
+
+.system-status-time {
+  color: var(--manager-placeholder);
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
-.system-subtitle-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.system-subtitle-time {
-  flex: none;
-  color: var(--manager-placeholder);
-}
-
-.system-page .system-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 24px;
-}
-
 .system-actions {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
   align-items: center;
+  gap: 4px;
   min-width: 0;
   margin-left: auto;
 }
@@ -918,7 +948,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 14px;
+  padding-top: 12px;
 }
 
 .system-alerts :deep(.el-alert) {
@@ -939,7 +969,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-top: 16px;
+  padding-top: 14px;
 }
 
 .manager-panel {
@@ -1202,6 +1232,7 @@ onUnmounted(() => {
   display: block;
   margin-top: 6px;
 }
+
 .dep-list {
   display: flex;
   flex-direction: column;
@@ -1392,7 +1423,7 @@ onUnmounted(() => {
   text-align: center;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1409,11 +1440,19 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 760px) {
-  .system-page {
-    padding: 20px 16px 0;
+@media (--mobile-viewport) {
+  .system-status-head {
+    flex-wrap: wrap;
   }
 
+  .system-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
   .dep-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -1439,18 +1478,6 @@ onUnmounted(() => {
   .dep-row > .state-chip {
     grid-area: status;
     justify-self: end;
-  }
-}
-
-@media (max-width: 430px) {
-  .system-page .manager-head {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .system-actions {
-    width: 100%;
-    justify-content: flex-start;
   }
 }
 

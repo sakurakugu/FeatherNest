@@ -75,7 +75,6 @@ class 评论(Base):
     nickname: Mapped[str] = mapped_column(String(100), nullable=False)
     # 邮箱仅后台展示，不公开
     email: Mapped[str | None] = mapped_column(String(255))
-    website: Mapped[str | None] = mapped_column(String(500))
     # 纯文本内容，不允许 HTML
     content: Mapped[str] = mapped_column(Text, nullable=False)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

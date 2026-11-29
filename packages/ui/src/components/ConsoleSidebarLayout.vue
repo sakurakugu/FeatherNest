@@ -45,6 +45,21 @@ const 当前激活菜单Key = computed(() => {
 
   return 前缀匹配项?.key ?? route.path
 })
+
+/** 数字 0、空字符串都视为没有角标，不占侧栏位置 */
+function 显示侧栏数量(count: number | string | undefined): boolean {
+  if (count === undefined || count === null) {
+    return false
+  }
+  return typeof count === 'number' ? count > 0 : count.trim() !== ''
+}
+
+function 格式化侧栏数量(count: number | string | undefined): string {
+  if (count === undefined || count === null) {
+    return ''
+  }
+  return typeof count === 'number' ? count.toLocaleString() : count
+}
 </script>
 
 <template>
@@ -104,9 +119,9 @@ const 当前激活菜单Key = computed(() => {
             <template #title
               ><span class="ps-console-sider__label">{{ item.label }}</span
               ><span
-                v-if="item.count !== undefined && !isCompact"
+                v-if="显示侧栏数量(item.count) && !isCompact"
                 class="ps-console-sider__count"
-                >{{ item.count.toLocaleString() }}</span
+                >{{ 格式化侧栏数量(item.count) }}</span
               ></template
             >
           </ElMenuItem>

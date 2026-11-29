@@ -6,6 +6,7 @@ import type {
   HealthCheckRead,
   PageViewPayload,
   PublicSettings,
+  SystemStatus,
 } from './types'
 
 export async function 获取公开设置(): Promise<PublicSettings> {
@@ -27,6 +28,11 @@ export async function 获取健康检查(): Promise<HealthCheckRead> {
   const { data } = await api.get<HealthCheckRead>('/health', {
     validateStatus: (status: number) => status === 200 || status === 503,
   })
+  return data
+}
+
+export async function 获取系统状态(): Promise<SystemStatus> {
+  const { data } = await api.get<SystemStatus>('/system/status')
   return data
 }
 

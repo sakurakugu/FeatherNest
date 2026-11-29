@@ -63,7 +63,7 @@ const props = withDefaults(defineProps<{
 const route = useRoute()
 const router = useRouter()
 const openedTargetId = ref('')
-const emit = defineEmits<{ 'organized-material-count-change': [count: number] }>()
+const emit = defineEmits<{ 'pending-material-count-change': [count: number] }>()
 
 interface CollectionFormState {
   type: MaterialType
@@ -109,7 +109,7 @@ const 已应用关键词 = ref('')
 const 选中的上传目录 = ref<string | null>(null)
 const 选中的上传目录路径 = ref('全部文件')
 const 视图 = useStorage<'table' | 'cards'>('feathernest.material-manager.view', 'table')
-const 统计 = ref({ 全部: 0, 已整理: 0, 已归档: 0, 回收站: 0 })
+const 统计 = ref({ 全部: 0, 待整理: 0, 已整理: 0, 已归档: 0, 回收站: 0 })
 
 /* ==========================================================================
    列配置、列显隐与排序
@@ -251,7 +251,7 @@ function createEmptyForm(): CollectionFormState {
     title: '',
     content_text: '',
     note: '',
-    status: 'active',
+    status: 'pending',
     tags_text: '',
     assets: [],
   }
@@ -266,6 +266,7 @@ const typeOptions: Array<{ label: string, value: MaterialType }> = [
   { label: '文件', value: 'file' },
 ]
 const statusOptions: Array<{ label: string, value: MaterialStatus }> = [
+  { label: '待整理', value: 'pending' },
   { label: '已整理', value: 'active' },
   { label: '已归档', value: 'archived' },
 ]
@@ -303,10 +304,11 @@ const 页头标题 = computed(() => showRecycleBin.value ? '回收站' : '资料
 const 页头统计 = computed(() => (
   showRecycleBin.value
     ? `共 ${统计.value.回收站} 条已删除资料`
-    : `共 ${统计.value.全部} 条资料 · ${统计.value.已归档} 条已归档`
+    : `共 ${统计.value.全部} 条资料 · ${统计.value.待整理} 条待整理 · ${统计.value.已归档} 条已归档`
 ))
 const 状态页签 = computed<Array<{ value: MaterialStatus | '', label: string, count: number }>>(() => [
   { value: '', label: '全部', count: 统计.value.全部 },
+  { value: 'pending', label: '待整理', count: 统计.value.待整理 },
   { value: 'active', label: '已整理', count: 统计.value.已整理 },
   { value: 'archived', label: '已归档', count: 统计.value.已归档 },
 ])
@@ -573,21 +575,24 @@ async function 获取指定可见数量的收藏(targetVisibleCount: number) {
   }
 }
 
-/** 统计各状态数量，用于页签角标与页头说明。 */
+/** 统计各状态数量，用于页签角标、页头说明与侧栏待整理数字。 */
 async function 刷新统计() {
   try {
-    const [全部, 已整理, 已归档, 回收站] = await Promise.all([
+    const [全部, 待整理, 已整理, 已归档, 回收站] = await Promise.all([
       获取资料列表({ page: 1, page_size: 1, is_deleted: false }),
+      获取资料列表({ page: 1, page_size: 1, status: 'pending', is_deleted: false }),
       获取资料列表({ page: 1, page_size: 1, status: 'active', is_deleted: false }),
       获取资料列表({ page: 1, page_size: 1, status: 'archived', is_deleted: false }),
       获取资料列表({ page: 1, page_size: 1, is_deleted: true }),
     ])
     统计.value = {
       全部: 全部.total,
+      待整理: 待整理.total,
       已整理: 已整理.total,
       已归档: 已归档.total,
       回收站: 回收站.total,
     }
+    emit('pending-material-count-change', 待整理.total)
   } catch (error) {
     console.error('[资料库] 加载统计失败', error)
   }
@@ -607,9 +612,6 @@ async function reloadCollections(
   try {
     const data = await 获取指定可见数量的收藏(targetVisibleCount)
     collections.value = data.items
-    if (!showRecycleBin.value && filters.value.status === 'archived') {
-      emit('organized-material-count-change', data.total)
-    }
     pagination.value = {
       page: data.page,
       pageSize: data.pageSize,

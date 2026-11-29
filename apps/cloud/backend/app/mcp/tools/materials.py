@@ -32,7 +32,7 @@ from app.modules.materials.service import (
 from app.modules.todos.schemas import TodoCreate, TodoRead
 from app.modules.todos.service import create_todo
 
-资料状态参数 = Literal["active", "archived"]
+资料状态参数 = Literal["pending", "active", "archived"]
 资料类型参数 = Literal["link", "text", "image", "file"]
 
 
@@ -83,7 +83,7 @@ class 资料转资料库参数(BaseModel):
     title: str | None = Field(default=None, max_length=300, description="目标标题，默认沿用来源")
     content_text: str | None = Field(default=None, description="目标正文，默认沿用来源")
     note: str | None = Field(default=None, description="目标备注，默认沿用来源")
-    status: 资料状态参数 = Field(default="active", description="目标资料状态")
+    status: 资料状态参数 = Field(default="pending", description="目标资料状态")
     tags: list[str] | None = Field(default=None, description="目标标签，默认沿用来源标签")
     include_assets: bool = Field(default=True, description="是否复制附件关系")
 

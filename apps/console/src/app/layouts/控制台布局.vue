@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { 获取我的文章列表 } from '@feathernest/module-articles'
 import { 获取待办列表 } from '@feathernest/domain/todos'
-import { 获取文娱列表 } from '@feathernest/module-media'
-import { 获取已发布动态 } from '@feathernest/module-moments'
+import { 获取想在做作品数量 } from '@feathernest/module-media'
 import { 获取资料列表 } from '@feathernest/module-materials'
+import { 获取账单汇总 } from '@feathernest/module-bills'
 import { 获取全部登录会话 } from '@feathernest/domain/auth'
-import { 获取公告列表, 获取推送令牌 } from '../../modules/管理/api'
+import { 获取评论管理列表 } from '../../modules/管理/api'
+import { 获取脚本任务 } from '../../modules/管理/scheduled-tasks'
 import { 获取已发布博客总数 } from '@feathernest/module-blog/publication'
 import { 获取友链列表 } from '../../modules/友链/api'
 import { RouterView, useRoute, useRouter } from 'vue-router'
@@ -21,33 +21,52 @@ const route = useRoute()
 const router = useRouter()
 const tabsStore = 使用控制台标签存储()
 
-const articleCount = ref<number>()
 const todoCount = ref<number>()
-const announcementCount = ref<number>()
 const friendLinkCount = ref<number>()
-const pushCount = ref<number>()
 const mediaCount = ref<number>()
 const publishedBlogCount = ref<number>()
-const momentCount = ref<number>()
-const organizedMaterialCount = ref<number>()
+/** 资料库待整理数量 */
+const materialPendingCount = ref<number>()
 const activeDeviceCount = ref<number>()
+/** 评论管理角标显示待审核数量 */
+const commentPendingCount = ref<number>()
+/** 账单管理角标显示今日收支净额（带正负号） */
+const billTodayNetText = ref<string>()
+/** 定时任务角标显示今天待执行的任务数 */
+const scheduledTaskCount = ref<number>()
 const menuOptions = computed<控制台菜单项[]>(() =>
   过滤仪表盘菜单项().map((item) => ({
     ...item,
     count: ({
-      '/admin/articles': articleCount.value,
       '/admin/todos': todoCount.value,
-      '/admin/announcements': announcementCount.value,
+      '/admin/announcements': undefined,
       '/admin/friend-links': friendLinkCount.value,
-      '/admin/push': pushCount.value,
       '/admin/media': mediaCount.value,
       '/admin/blog': publishedBlogCount.value,
-      '/admin/moments': momentCount.value,
-      '/admin/materials': organizedMaterialCount.value,
+      '/admin/moments': undefined,
+      '/admin/materials': materialPendingCount.value,
       '/admin/account': activeDeviceCount.value,
-    } as Record<string, number | undefined>)[item.key],
+      '/admin/comments': commentPendingCount.value,
+      '/admin/bills': billTodayNetText.value,
+      '/admin/scheduled-tasks': scheduledTaskCount.value,
+      '/admin/articles': undefined,
+      '/admin/push': undefined,
+    } as Record<string, number | string | undefined>)[item.key],
   })),
 )
+
+/** 生成 YYYY-MM-DD 本地日期键 */
+function 本地日期键(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/** 账单金额文案：正数带 +，负数带 -，与账单页面格式保持一致 */
+function 格式化净额(amountCent: number): string {
+  return `${amountCent > 0 ? '+' : '-'}¥${(Math.abs(amountCent) / 100).toFixed(2)}`
+}
 
 async function 更新菜单数量<T>(读取: () => Promise<T>, 更新: (数据: T) => void) {
   try {
@@ -57,23 +76,33 @@ async function 更新菜单数量<T>(读取: () => Promise<T>, 更新: (数据: 
   }
 }
 
-void 更新菜单数量(() => 获取我的文章列表(1, 1), (data) => { articleCount.value = data.total })
-void 更新菜单数量(async () => (await 获取待办列表()).length, (count) => { todoCount.value = count })
-void 更新菜单数量(() => 获取公告列表({ page: 1, pageSize: 1 }), (data) => {
-  announcementCount.value = data.active_total
+/** 待审核为 0 时不显示角标 */
+function 更新待审核评论数(count: number) {
+  commentPendingCount.value = count > 0 ? count : undefined
+}
+
+// 待办只统计未完成（含部分完成）
+void 更新菜单数量(async () => (await 获取待办列表({ status: 'todo' })).length, (count) => {
+  todoCount.value = count
 })
-void 更新菜单数量(() => 获取友链列表(1, 1), (data) => { friendLinkCount.value = data.total })
-void 更新菜单数量(async () => (await 获取推送令牌()).length, (count) => { pushCount.value = count })
-void 更新菜单数量(async () => (await 获取文娱列表({ page: 1, page_size: 1 })).total, (count) => {
+// 友链只统计待审核数量
+void 更新菜单数量(async () => (await 获取友链列表(1, 1)).counts.pending, (count) => {
+  friendLinkCount.value = count
+})
+// 作品推荐只统计想做和在做
+void 更新菜单数量(获取想在做作品数量, (count) => {
   mediaCount.value = count
 })
 void 更新菜单数量(获取已发布博客总数, (count) => {
   publishedBlogCount.value = count
 })
-void 更新菜单数量(async () => (await 获取已发布动态(1, 1)).total, (count) => { momentCount.value = count })
-void 更新菜单数量(async () => (await 获取资料列表({ page: 1, page_size: 1, status: 'archived' })).total, (count) => {
-  organizedMaterialCount.value = count
-})
+// 资料库只统计待整理数量
+void 更新菜单数量(
+  async () => (await 获取资料列表({ page: 1, page_size: 1, status: 'pending' })).total,
+  (count) => {
+    materialPendingCount.value = count
+  },
+)
 void 更新菜单数量(
   async () => (await 获取全部登录会话()).filter((session) => (
     session.kind === 'browser'
@@ -81,6 +110,40 @@ void 更新菜单数量(
   )).length,
   (count) => {
     activeDeviceCount.value = count
+  },
+)
+// 评论管理角标只统计待审核数量
+void 更新菜单数量(
+  async () => (await 获取评论管理列表({ page: 1, pageSize: 1 })).counts.pending,
+  (count) => {
+    更新待审核评论数(count)
+  },
+)
+// 账单角标统计今天收入减支出后的净额
+void 更新菜单数量(
+  async () => {
+    const now = new Date()
+    return 获取账单汇总(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+  },
+  (summary) => {
+    const 今日 = summary.daily_totals.find((item) => item.date === 本地日期键(new Date()))
+    const 净额 = (今日?.income_cent ?? 0) - (今日?.expense_cent ?? 0)
+    billTodayNetText.value = 净额 === 0 ? undefined : 格式化净额(净额)
+  },
+)
+// 定时任务角标统计今天还会执行的任务数
+void 更新菜单数量(
+  async () => {
+    const tasks = await 获取脚本任务()
+    const 今日 = 本地日期键(new Date())
+    return tasks.filter((task) => (
+      task.enabled
+      && task.next_run_at !== null
+      && 本地日期键(new Date(task.next_run_at)) === 今日
+    )).length
+  },
+  (count) => {
+    scheduledTaskCount.value = count
   },
 )
 
@@ -119,15 +182,12 @@ const 标签缓存键 = computed(() => {
             <component
               :is="Component"
               :key="标签缓存键"
-              @article-count-change="articleCount = $event"
-              @announcement-count-change="announcementCount = $event"
               @friend-link-count-change="friendLinkCount = $event"
-              @push-count-change="pushCount = $event"
               @media-count-change="mediaCount = $event"
               @published-blog-count-change="publishedBlogCount = $event"
-              @moment-count-change="momentCount = $event"
-              @organized-material-count-change="organizedMaterialCount = $event"
+              @pending-material-count-change="materialPendingCount = $event"
               @active-device-count-change="activeDeviceCount = $event"
+              @comment-pending-count-change="更新待审核评论数($event)"
             />
           </KeepAlive>
         </RouterView>

@@ -6,11 +6,8 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.modules.comments.schemas import (
     评论信息,
     评论回复请求,
@@ -43,7 +40,6 @@ from app.shared.engagement import 获取访客ID
 from app.shared.kernel.pagination import PaginatedResponse
 
 router = APIRouter(prefix="/comments", tags=["comments"])
-评论限流器 = Limiter(key_func=get_remote_address, storage_uri=settings.REDIS_URL)
 
 
 @router.get("/admin", response_model=评论管理列表响应)
@@ -55,7 +51,9 @@ async def 列出管理评论(
     is_deleted: bool = Query(False, description="是否查看回收站"),
     path: str | None = Query(None, max_length=500, description="按目标路径筛选"),
     search: str | None = Query(None, max_length=200, description="昵称、内容或邮箱搜索"),
-    sort_by: Literal["created_at", "like_count"] = Query("created_at", description="排序字段"),
+    sort_by: Literal["created_at", "like_count", "nickname", "target_title"] = Query(
+        "created_at", description="排序字段"
+    ),
     sort_order: Literal["asc", "desc"] = Query("desc", description="排序方向"),
     current_user: 用户 = Depends(要求当前用户),
     db: AsyncSession = Depends(get_db),
@@ -115,7 +113,6 @@ async def 回复评论(
         db,
         comment_id,
         body.content,
-        当前用户=current_user,
         request=request,
         visitor_id=获取访客ID(request),
     )
@@ -168,7 +165,6 @@ async def 列出评论(
 
 
 @router.post("", response_model=评论提交结果, status_code=status.HTTP_201_CREATED)
-@评论限流器.limit("3/minute; 20/hour")
 async def 发表评论(
     body: 评论提交,
     request: Request,

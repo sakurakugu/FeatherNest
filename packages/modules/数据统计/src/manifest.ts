@@ -8,6 +8,8 @@ export default {
       path: 'stats/other',
       name: 'DashboardDataStats',
       component: () => import('@feathernest/module-stats').then((module) => module.DataStatsPage),
+      // 控制台把系统状态合并到统计页下方，手机端仍复用同一页面但不展示系统状态
+      props: { showSystemStatus: true },
       meta: { title: '数据统计' },
     },
   ],

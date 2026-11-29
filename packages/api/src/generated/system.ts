@@ -3408,7 +3408,6 @@ export interface components {
       title?: string | null
       nickname?: string | null
       email?: string | null
-      website?: string | null
       content: string
       parent_id?: string | null
     }
@@ -3418,7 +3417,6 @@ export interface components {
       reply_to_id?: string | null
       reply_to_nickname?: string | null
       nickname: string
-      website?: string | null
       avatar?: string | null
       content: string
       is_admin: boolean
@@ -3444,7 +3442,6 @@ export interface components {
       reply_to_id?: string | null
       reply_to_nickname?: string | null
       nickname: string
-      website?: string | null
       avatar?: string | null
       content: string
       is_admin: boolean
@@ -3572,7 +3569,7 @@ export interface components {
       category?: string | null
     }
     app__modules__materials__models________1: 'link' | 'text' | 'image' | 'file'
-    app__modules__materials__models________2: 'active' | 'archived'
+    app__modules__materials__models________2: 'pending' | 'active' | 'archived'
     'app__modules__materials__schemas______-Output': {
       id: string
       type: components['schemas']['app__modules__materials__models________1']
@@ -6898,7 +6895,7 @@ export interface operations {
         is_deleted?: boolean
         path?: string | null
         search?: string | null
-        sort_by?: 'created_at' | 'like_count'
+        sort_by?: 'created_at' | 'like_count' | 'nickname' | 'target_title'
         sort_order?: 'asc' | 'desc'
       }
       header?: never

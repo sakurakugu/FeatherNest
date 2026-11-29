@@ -46,7 +46,8 @@ const 每页条数 = 10
 
 const 认证 = 使用认证存储()
 const 站长已登录 = computed(() => 认证.isAuthenticated)
-const 站长昵称 = computed(() => 认证.user?.username || '站长')
+// 站长评论统一使用固定昵称，不显示登录用户名（与后端 comments/service.py 保持一致）。
+const 站长昵称 = 'Sakurakugu'
 const 是移动端 = useMediaQuery('(max-width: 576px)')
 const 头像尺寸 = computed(() => (是移动端.value ? 36 : 40))
 const 回复头像尺寸 = computed(() => (是移动端.value ? 28 : 32))
@@ -92,17 +93,6 @@ function 转义HTML(文本: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-}
-
-/** 仅允许 http/https 链接 */
-function 是否安全网址(网址: string | null): 网址 is string {
-  if (!网址) return false
-  try {
-    const 解析 = new URL(网址)
-    return 解析.protocol === 'http:' || 解析.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 const 链接匹配规则 = /(https?:\/\/[^\s<>"']+)/g
@@ -363,7 +353,7 @@ watch(站长已登录, () => {
             :class="{ 'comment-list--refreshing': 加载中 && 评论列表.length > 0 }"
           >
             <div v-if="加载中 && 评论列表.length === 0 && !错误信息" class="comment-skeleton">
-              <ElSkeleton animated :rows="5" />
+              <ElSkeleton animated :rows="3" />
             </div>
 
             <div v-else-if="错误信息" class="comment-state comment-state--inline">
@@ -394,15 +384,7 @@ watch(站长已登录, () => {
                   />
                   <div class="comment-body">
                     <div class="comment-meta">
-                      <a
-                        v-if="是否安全网址(评论.website)"
-                        class="comment-nickname"
-                        :href="评论.website ?? undefined"
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                        >{{ 评论.nickname }}</a
-                      >
-                      <span v-else class="comment-nickname">{{ 评论.nickname }}</span>
+                      <span class="comment-nickname">{{ 评论.nickname }}</span>
                       <span v-if="评论.is_admin" class="comment-badge comment-badge--admin"
                         >博主</span
                       >
@@ -473,15 +455,7 @@ watch(站长已登录, () => {
                       />
                       <div class="comment-body">
                         <div class="comment-meta">
-                          <a
-                            v-if="是否安全网址(回复.website)"
-                            class="comment-nickname"
-                            :href="回复.website ?? undefined"
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            >{{ 回复.nickname }}</a
-                          >
-                          <span v-else class="comment-nickname">{{ 回复.nickname }}</span>
+                          <span class="comment-nickname">{{ 回复.nickname }}</span>
                           <span v-if="回复.is_admin" class="comment-badge comment-badge--admin"
                             >博主</span
                           >
@@ -812,8 +786,15 @@ watch(站长已登录, () => {
   transition: opacity var(--transition-base);
 }
 
+/* 骨架屏与空状态占同一高度，加载完成时页面高度不跳动 */
 .comment-skeleton {
-  padding: 0.75rem 0.25rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 8rem;
+  padding: 1rem;
+  overflow: hidden;
 }
 
 .comment-item {
@@ -877,12 +858,6 @@ watch(站长已登录, () => {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
-  text-decoration: none;
-}
-
-a.comment-nickname:hover {
-  color: var(--el-color-primary);
-  text-decoration: underline;
 }
 
 .comment-badge {

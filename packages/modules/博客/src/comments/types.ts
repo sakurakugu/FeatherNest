@@ -19,7 +19,6 @@ export interface CommentView {
   /** 被直接回复的评论昵称，用于展示“回复 @昵称” */
   reply_to_nickname: string | null
   nickname: string
-  website: string | null
   /** Gravatar 地址；无邮箱时后端返回 null，前端用首字母头像兜底 */
   avatar: string | null
   /** 纯文本内容，禁止包含 HTML */
@@ -60,7 +59,6 @@ export interface CommentSubmitPayload {
   title?: string | null
   nickname: string
   email?: string | null
-  website?: string | null
   content: string
   /** 被回复评论的 ID；一级评论不传 */
   parent_id?: string | null

@@ -14,15 +14,19 @@ import { ElAlert, ElSkeleton } from 'element-plus'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import SystemStatusPanel from '../components/系统状态面板.vue'
 
 withDefaults(
   defineProps<{
     showBack?: boolean
     backTo?: string
+    /** 是否在统计内容下方展示系统状态（控制台开启，手机端保持关闭） */
+    showSystemStatus?: boolean
   }>(),
   {
     showBack: false,
     backTo: '/',
+    showSystemStatus: false,
   },
 )
 
@@ -35,6 +39,8 @@ const router = useRouter()
 const loading = ref(false)
 const loadError = ref('')
 const 更新时间 = ref('')
+/** 系统状态面板引用，用于让页头刷新按钮同步刷新系统状态 */
+const 系统状态引用 = ref<InstanceType<typeof SystemStatusPanel> | null>(null)
 const todoStore = 使用待办存储()
 const { todos } = storeToRefs(todoStore)
 const stats = ref<Pick<
@@ -233,6 +239,12 @@ async function loadStats() {
   }
 }
 
+/** 页头刷新：统计与系统状态一起更新，系统状态走静默刷新避免两个按钮同时转圈 */
+function 刷新全部() {
+  void loadStats()
+  void 系统状态引用.value?.refreshSilently()
+}
+
 onMounted(() => {
   void loadStats()
 })
@@ -247,11 +259,13 @@ onMounted(() => {
         </button>
         <h1>数据统计</h1>
         <p>
-          内容、待办与账单一页汇总<template v-if="更新时间"> · 数据更新于 {{ 更新时间 }}</template>
+          内容、待办、账单与系统状态一页汇总<template v-if="更新时间">
+            · 数据更新于 {{ 更新时间 }}</template
+          >
         </p>
       </div>
       <div class="manager-head-actions">
-        <RefreshButton :loading="loading" :label="loadError ? '重试' : '刷新'" @click="loadStats" />
+        <RefreshButton :loading="loading" :label="loadError ? '重试' : '刷新'" @click="刷新全部" />
       </div>
     </header>
 
@@ -434,6 +448,9 @@ onMounted(() => {
           <TodoHeatmap :todos="todos" />
         </div>
       </ElSkeleton>
+
+      <!-- 系统状态合并到统计页下方，独立加载，统计失败时也能正常展示 -->
+      <SystemStatusPanel v-if="showSystemStatus" ref="系统状态引用" />
     </div>
   </div>
 </template>

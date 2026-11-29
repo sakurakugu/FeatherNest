@@ -43,7 +43,7 @@ import type {
   FriendLinkStatus,
 } from '../../types'
 import { 获取API错误消息 } from '../../../../shared/api'
-import { BaseDialog, PencilEditIcon, SortDirectionIcon, SortOrderControl } from '@feathernest/ui'
+import { BaseDialog, PencilEditIcon, SortDirectionIcon } from '@feathernest/ui'
 import { FriendLinkIcon } from '@feathernest/module-blog/widgets'
 import {
   创建字符图标,
@@ -215,12 +215,6 @@ function changeSort(field: FriendLinkSortField) {
   }
 }
 
-function 设置排序方向(方向: 'asc' | 'desc') {
-  sortBy.value ||= showRecycleBin.value ? 'deleted_at' : 'created_at'
-  sortOrder.value = 方向
-  console.info('[友链管理] 排序已更新', { 字段: sortBy.value, 方向 })
-}
-
 function clearFilters() {
   statusFilter.value = ''
   categoryFilter.value = ''
@@ -328,7 +322,7 @@ async function fetchFriendLinks(append = false) {
       pageCount: data.pages,
     }
     counts.value = data.counts
-    emit('friend-link-count-change', data.counts.active_total)
+    emit('friend-link-count-change', data.counts.pending)
     if (!append && listBody.value) listBody.value.scrollTop = 0
   } catch (error) {
     if (version !== requestVersion) return
@@ -645,10 +639,6 @@ onMounted(() => {
                   /></ElIcon>
                 </button>
               </div>
-              <SortOrderControl
-                :model-value="sortBy ? sortOrder : ''"
-                @update:model-value="设置排序方向"
-              />
             </div>
             <div class="manager-filter-footer">
               <span>{{ filterCount ? `已选 ${filterCount} 个条件` : '未设置筛选条件' }}</span>
