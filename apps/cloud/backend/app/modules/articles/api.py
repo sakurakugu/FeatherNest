@@ -217,9 +217,12 @@ async def 获取我的文章(
     Returns:
         文章信息: 文章详情
     """
+    # 文章 ORM 上没有 author 关系，必须通过响应构造函数补齐作者字段，否则 FastAPI 响应校验会返回 500。
     if is_deleted:
-        return await 获取我删除的文章_service(db, article_id, user)
-    return await 获取我的文章_service(db, article_id, user)
+        article = await 获取我删除的文章_service(db, article_id, user)
+    else:
+        article = await 获取我的文章_service(db, article_id, user)
+    return 构建文章读取响应(article, user)
 
 
 @router.post("/my/{article_id}/convert/todo", response_model=文章转换信息, status_code=status.HTTP_201_CREATED)
@@ -410,7 +413,8 @@ async def 创建文章(
     Returns:
         文章信息: 新建文章
     """
-    return await 创建文章_service(db, body, user)
+    article = await 创建文章_service(db, body, user)
+    return 构建文章读取响应(article, user)
 
 
 @router.post("/draft", response_model=文章信息, status_code=status.HTTP_201_CREATED)
@@ -430,7 +434,8 @@ async def 创建文章草稿(
     Returns:
         文章信息: 新建草稿文章
     """
-    return await 创建文章草稿_service(db, body, user)
+    article = await 创建文章草稿_service(db, body, user)
+    return 构建文章读取响应(article, user)
 
 
 @router.patch("/{article_id}", response_model=文章信息)
@@ -452,7 +457,8 @@ async def 更新文章(
     Returns:
         文章信息: 更新后的文章
     """
-    return await 更新文章_service(db, article_id, body, user)
+    article = await 更新文章_service(db, article_id, body, user)
+    return 构建文章读取响应(article, user)
 
 
 @router.post("/{article_id}/images", response_model=文章图片信息, status_code=status.HTTP_201_CREATED)
@@ -532,4 +538,5 @@ async def 恢复文章(
     Returns:
         文章信息: 恢复后的文章
     """
-    return await 恢复文章_service(db, article_id, user)
+    article = await 恢复文章_service(db, article_id, user)
+    return 构建文章读取响应(article, user)

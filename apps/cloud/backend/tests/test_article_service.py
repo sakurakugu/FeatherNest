@@ -12,6 +12,13 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.articles.content import 从Markdown首行提取标题
+from app.modules.articles.api import (
+    创建文章 as 创建文章接口,
+    创建文章草稿 as 创建文章草稿接口,
+    恢复文章 as 恢复文章接口,
+    获取我的文章 as 获取我的文章接口,
+    更新文章 as 更新文章接口,
+)
 from app.modules.articles.crud import 删除文章, 恢复文章, 更新文章
 from app.modules.articles.models import 文章, 文章状态, 分类, 博客发布
 from app.modules.articles.permissions import (
@@ -30,7 +37,7 @@ from app.modules.articles.queries import (
     取消按标识点赞文章,
 )
 from app.modules.articles.schema import 构建文章元数据响应, 构建文章读取响应
-from app.modules.articles.schemas import 分类创建, 分类信息, 标签创建, 标签信息, 文章更新
+from app.modules.articles.schemas import 分类创建, 分类信息, 标签创建, 标签信息, 文章信息, 文章创建, 文章更新
 from app.modules.articles.search import 构建文章搜索条件
 from app.modules.articles.taxonomy import 创建分类, 创建标签, 列出我的有文章分类
 from app.modules.articles.taxonomy import 列出可见分类, 列出可见标签
@@ -758,6 +765,67 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         db.delete.assert_awaited_once_with(article)
         db.commit.assert_awaited_once()
         remove_objects_mock.assert_called_once_with(["a", "b"])
+
+
+class 文章接口响应字段测试(unittest.IsolatedAsyncioTestCase):
+    """文章接口响应字段回归测试：ORM 对象必须补齐作者字段。"""
+
+    def _构建用户(self) -> 用户:
+        """构造接口测试使用的当前用户。"""
+        return 用户(id=generate_uuid7(), username="author", password_hash="x")
+
+    async def test_我的文章详情接口会补齐作者字段(self) -> None:
+        article = build_article()
+        user = self._构建用户()
+
+        with patch("app.modules.articles.api.获取我的文章_service", AsyncMock(return_value=article)):
+            response = await 获取我的文章接口(
+                article_id=str(article.id),
+                is_deleted=False,
+                user=user,
+                db=AsyncMock(),
+            )
+
+        self.assertIsInstance(response, 文章信息)
+        self.assertEqual(response.author.username, "author")
+
+    async def test_回收站文章详情接口会补齐作者字段(self) -> None:
+        article = build_article()
+        article.is_deleted = True
+        article.deleted_at = utc_dt(2026, 3, 28, 20, 0)
+        user = self._构建用户()
+
+        with patch("app.modules.articles.api.获取我删除的文章_service", AsyncMock(return_value=article)):
+            response = await 获取我的文章接口(
+                article_id=str(article.id),
+                is_deleted=True,
+                user=user,
+                db=AsyncMock(),
+            )
+
+        self.assertIsInstance(response, 文章信息)
+        self.assertEqual(response.author.username, "author")
+
+    async def test_创建更新与恢复接口会补齐作者字段(self) -> None:
+        article = build_article()
+        user = self._构建用户()
+
+        with (
+            patch("app.modules.articles.api.创建文章_service", AsyncMock(return_value=article)),
+            patch("app.modules.articles.api.创建文章草稿_service", AsyncMock(return_value=article)),
+            patch("app.modules.articles.api.更新文章_service", AsyncMock(return_value=article)),
+            patch("app.modules.articles.api.恢复文章_service", AsyncMock(return_value=article)),
+        ):
+            responses = [
+                await 创建文章接口(body=文章创建(title="标题"), user=user, db=AsyncMock()),
+                await 创建文章草稿接口(body=None, user=user, db=AsyncMock()),
+                await 更新文章接口(article_id=str(article.id), body=文章更新(), user=user, db=AsyncMock()),
+                await 恢复文章接口(article_id=str(article.id), user=user, db=AsyncMock()),
+            ]
+
+        for response in responses:
+            self.assertIsInstance(response, 文章信息)
+            self.assertEqual(response.author.username, "author")
 
 
 if __name__ == "__main__":
