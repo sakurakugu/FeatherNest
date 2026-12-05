@@ -701,11 +701,76 @@ async function closeWriting() {
   }
 }
 
+function 保存的文章符合当前视图(article: ArticleRecord): boolean {
+  // 回收站不展示新保存的文章
+  if (isRecycleBinMode.value) return false
+  // 分类筛选
+  const categoryId = article.category?.id ?? null
+  if (selectedCategoryId.value === 未分类文章筛选值) {
+    if (categoryId !== null) return false
+  } else if (
+    selectedCategoryId.value !== 全部文章筛选值 &&
+    categoryId !== selectedCategoryId.value
+  ) {
+    return false
+  }
+  if (
+    selectedOrganizationState.value &&
+    article.organization_state !== selectedOrganizationState.value
+  ) {
+    return false
+  }
+  if (selectedStatus.value && article.status !== selectedStatus.value) return false
+  // 标签筛选与后端一致，命中任意一个标签即可
+  if (
+    selectedTagIds.value.length > 0 &&
+    !article.tags.some((tag) => selectedTagIds.value.includes(tag.id))
+  ) {
+    return false
+  }
+  return true
+}
+
+function 插入新保存的文章(article: ArticleRecord) {
+  const 使用默认视图 =
+    selectedCategoryId.value === 全部文章筛选值 &&
+    !selectedOrganizationState.value &&
+    !selectedStatus.value &&
+    selectedTagIds.value.length === 0 &&
+    !appliedSearch.value &&
+    !sortBy.value
+
+  if (使用默认视图) {
+    // 默认按最近编辑倒序排列，刚保存的文章必然排在第一页首位，直接插入可保留左侧滚动位置
+    articles.value = [article, ...articles.value]
+    const total = pagination.value.total + 1
+    pagination.value = {
+      ...pagination.value,
+      total,
+      pageCount: Math.ceil(total / (pagination.value.pageSize || ARTICLE_LIST_PAGE_SIZE)),
+    }
+    allArticleTotal.value += 1
+    emit('article-count-change', allArticleTotal.value)
+  } else if (保存的文章符合当前视图(article)) {
+    // 有筛选或自定义排序时交给后端决定位置与顺序
+    void reloadArticles(Math.max(articles.value.length, ARTICLE_LIST_PAGE_SIZE), { silent: true })
+  } else {
+    return
+  }
+  // 未分类等分类计数需要同步刷新
+  void reloadCategories()
+}
+
 function onWritingSaved(article: ArticleRecord) {
   writingChanged = true
   writingSavedArticleId = article.id
   const index = articles.value.findIndex((item) => item.id === article.id)
-  if (index >= 0) articles.value[index] = article
+  if (index >= 0) {
+    articles.value[index] = article
+  } else {
+    // 新建的文章此前不在列表里，需要补进列表，否则分栏左侧看不到它
+    插入新保存的文章(article)
+  }
   selectedArticle.value = article
   if (route.query.edit === 'new') {
     void router.replace({ query: { ...route.query, edit: article.id } })
