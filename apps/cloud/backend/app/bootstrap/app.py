@@ -10,6 +10,7 @@ from app.bootstrap.lifespan import lifespan
 from app.bootstrap.middleware import 注册中间件
 from app.bootstrap.router import 注册应用路由
 from app.mcp.server import 注册MCP服务
+from app.modules.notifications.ntfy_api import ntfy_root_router
 
 # 首先配置日志（必须在导入其他模块之前）
 app_logger, _ = setup_logging(
@@ -36,6 +37,8 @@ def 创建应用() -> FastAPI:
         include_dev_auth=settings.APP_ENV == "development",
     )
     注册MCP服务(app)
+    # 根路径 ntfy 兼容路由放在所有具名路由（含 /mcp）之后，避免拦截已有路径
+    app.include_router(ntfy_root_router)
     return app
 
 
