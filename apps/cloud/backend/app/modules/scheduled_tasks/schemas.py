@@ -27,7 +27,6 @@ class 任务配置(BaseModel):
     cron: str = Field(default="0 9 * * *", max_length=100)
     timezone: str = Field(default="Asia/Shanghai", max_length=100)
     enabled: bool = False
-    timeout_seconds: int = Field(default=300, ge=1, le=86400)
     environment: dict[str, str] | None = None
     notify_on: Literal["never", "failure", "always"] = "failure"
     channel_ids: list[UUID] = Field(default_factory=list, max_length=100)
@@ -79,7 +78,6 @@ class 任务信息(BaseModel):
     cron: str
     timezone: str
     enabled: bool
-    timeout_seconds: int
     environment_keys: list[str]
     notify_on: str
     channel_ids: list[str]

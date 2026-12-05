@@ -1,6 +1,7 @@
 """任务配置、入队和执行记录查询。"""
 
 from uuid import UUID
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from app.modules.notifications.service import _加密配置, _解密配置
 from app.modules.scheduled_tasks.models import 定时任务, 任务运行
 from app.modules.scheduled_tasks.schemas import 下次执行时间, 任务配置, 任务信息
 from app.shared.db.timestamps import utcnow
+from app.core.config import settings
 
 活跃状态 = ("queued", "running")
 
@@ -50,6 +52,10 @@ async def 保存任务(db: AsyncSession, body: 任务配置, task_id: UUID | Non
         task.next_run_at = next_run if body.enabled else None
     db.add(task)
     await db.flush()
+    extension = {"python": ".py", "node": ".cjs", "shell": ".sh"}[task.runtime]
+    script_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "files" / str(task.id) / f"main{extension}"
+    script_path.parent.mkdir(parents=True, exist_ok=True)
+    script_path.write_text(task.script.replace("\r\n", "\n"), encoding="utf-8")
     return task
 
 
@@ -60,7 +66,6 @@ async def 加入队列(db: AsyncSession, task: 定时任务, trigger: str) -> �
     run = 任务运行(task_id=task.id, task_name=task.name, trigger=trigger, snapshot={
         "runtime": task.runtime, "script": task.script,
         "environment_ciphertext": task.environment_ciphertext,
-        "timeout_seconds": task.timeout_seconds,
         "notify_on": task.notify_on, "channel_ids": task.channel_ids,
     })
     db.add(run)

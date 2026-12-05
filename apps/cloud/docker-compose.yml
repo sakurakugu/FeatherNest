@@ -75,9 +75,11 @@ services:
       REQUESTS_CA_BUNDLE: /certs/public.crt
       SSL_CERT_FILE: /certs/public.crt
       APP_TIMEZONE: Asia/Shanghai
+      SCHEDULED_TASKS_DIR: /data/scheduled-tasks
     volumes:
       - ./minio-certs/public.crt:/certs/public.crt:ro
       - ../blog/public/banner:/app/banner:ro
+      - scheduledtasks:/data/scheduled-tasks
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -132,6 +134,7 @@ volumes:
   miniodata:
   caddydata:
   caddyconfig:
+  scheduledtasks:
 
 networks:
   couchdb_proxy:

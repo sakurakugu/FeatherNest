@@ -8,7 +8,6 @@ export interface ScriptTask {
   cron: string
   timezone: string
   enabled: boolean
-  timeout_seconds: number
   environment_keys: string[]
   notify_on: 'never' | 'failure' | 'always'
   channel_ids: string[]
@@ -53,6 +52,20 @@ const base = '/scheduled-tasks'
 export const 获取脚本任务 = async () => (await api.get<ScriptTask[]>(base)).data
 export const 获取脚本运行时 = async () =>
   (await api.get<Record<string, string | null>>(`${base}/runtimes`)).data
+export const 获取脚本文件 = async () =>
+  (await api.get<{ path: string; size: number }[]>(`${base}/files`)).data
+export const 读取脚本文件 = async (path: string) =>
+  (await api.get<{ path: string; content: string }>(`${base}/files/${encodeURIComponent(path).replaceAll('%2F', '/')}`)).data
+export const 保存脚本文件 = async (path: string, content: string) =>
+  api.put(`${base}/files/${encodeURIComponent(path).replaceAll('%2F', '/')}`, { content })
+export const 获取全局环境变量 = async () =>
+  (await api.get<{ keys: string[] }>(`${base}/environment/global`)).data
+export const 保存全局环境变量 = async (environment: Record<string, string>) =>
+  (await api.put<{ keys: string[] }>(`${base}/environment/global`, { environment })).data
+export const 安装Python依赖 = async (packages: string[]) =>
+  (await api.post<{ installed: string[] }>(`${base}/dependencies/python`, { packages })).data
+export const 安装Node依赖 = async (packages: string[]) =>
+  (await api.post<{ installed: string[] }>(`${base}/dependencies/node`, { packages })).data
 export const 保存脚本任务 = async (id: string | null, payload: ScriptTaskPayload) =>
   id
     ? (await api.put<ScriptTask>(`${base}/${id}`, payload)).data

@@ -24,4 +24,4 @@ RUN pip install --no-cache-dir --retries 5 --timeout 120 -i https://mirrors.tenc
 
 COPY . .
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

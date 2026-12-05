@@ -7,8 +7,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 from pathlib import Path
 from uuid import UUID
 
@@ -18,6 +16,7 @@ from sqlalchemy import select
 from app.modules.notifications.models import 推送渠道
 from app.modules.notifications.service import _发送单渠道, _解密配置
 from app.modules.scheduled_tasks.models import 任务运行
+from app.core.config import settings
 from app.shared.db.session import async_session_factory
 from app.shared.db.timestamps import utcnow
 
@@ -121,6 +120,28 @@ async def 发送结果通知(run_id: UUID) -> None:
                 logger.exception("定时任务结果通知失败：运行=%s，渠道=%s", run_id, channel_id)
                 results.append({"channel_id": str(channel_id), "success": False, "error": "发送异常，请检查后端日志"})
         run.notification_results = results
+        custom_script = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "files" / "custom-notification.py"
+        if custom_script.is_file():
+            try:
+                global_environment_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "global-environment.enc"
+                environment = os.environ.copy()
+                if global_environment_path.is_file():
+                    environment.update(_解密配置(global_environment_path.read_text(encoding="ascii")))
+                environment["FEATHERNEST_NOTIFICATION_API"] = os.getenv("FEATHERNEST_NOTIFICATION_API", "http://127.0.0.1:8000/api/v1/notifications/send")
+                dependency_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "packages" / "python"
+                environment["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), environment.get("PYTHONPATH", "")]))
+                custom_result = await asyncio.to_thread(
+                    subprocess.run,
+                    [sys.executable, str(custom_script)],
+                    input=(f"任务：{run.task_name}\n运行编号：{run.id}\n状态：{run.status}\n退出码：{run.exit_code}\n日志：" + (Path(settings.SCHEDULED_TASKS_DIR).resolve() / "runs" / str(run_id) / "output.log").read_text(encoding="utf-8"))[:20000],
+                    capture_output=True, text=True, timeout=60, env=environment,
+                )
+                results.append({"channel_id": "custom-script", "name": "自定义通知脚本", "success": custom_result.returncode == 0,
+                                "error": None if custom_result.returncode == 0 else "脚本退出异常，请检查通知脚本日志"})
+            except Exception as exc:
+                logger.error("自定义通知脚本执行失败：运行=%s，类型=%s", run_id, type(exc).__name__)
+                results.append({"channel_id": "custom-script", "name": "自定义通知脚本", "success": False, "error": "执行失败，请检查后端日志"})
+        run.notification_results = results
         await db.commit()
 
 
@@ -130,7 +151,7 @@ async def 执行脚本(run_id: UUID) -> None:
     children: dict[int, psutil.Process] = {}
     buffer = 日志缓冲([])
     status, error, exit_code = "failed", None, None
-    directory = tempfile.TemporaryDirectory(prefix="feathernest-task-")
+    directory = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "runs" / str(run_id)
     try:
         async with async_session_factory() as db:
             run = await db.get(任务运行, run_id)
@@ -138,15 +159,23 @@ async def 执行脚本(run_id: UUID) -> None:
                 return
             config = run.snapshot
         environment = _解密配置(config["environment_ciphertext"])
+        global_environment_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "global-environment.enc"
+        if global_environment_path.is_file():
+            environment = {**_解密配置(global_environment_path.read_text(encoding="ascii")), **environment}
         buffer = 日志缓冲(list(environment.values()))
         # 默认仅继承解释器和系统运行所需变量，业务密钥需通过任务显式配置。
         allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "LANG", "LC_ALL", "TZ"}
         env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
         env.update({"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", **environment})
+        dependency_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "packages" / "python"
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH", "")]))
+        node_dependency_path = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "packages" / "node" / "node_modules"
+        env["NODE_PATH"] = os.pathsep.join(filter(None, [str(node_dependency_path), env.get("NODE_PATH", "")]))
         suffix = {"python": ".py", "node": ".cjs", "shell": ".sh"}[config["runtime"]]
-        path = Path(directory.name) / f"script{suffix}"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"script{suffix}"
         path.write_text(config["script"].replace("\r\n", "\n"), encoding="utf-8")
-        process = subprocess.Popen(运行命令(config["runtime"], path), cwd=directory.name, env=env,
+        process = subprocess.Popen(运行命令(config["runtime"], path), cwd=directory, env=env,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    start_new_session=os.name != "nt")
         logger.info("定时任务开始执行：运行=%s，进程=%s", run_id, process.pid)
@@ -158,23 +187,19 @@ async def 执行脚本(run_id: UUID) -> None:
             buffer.feed(b"", final=True)
 
         reader = asyncio.create_task(读取输出())
-        started = time.monotonic()
         while True:
             async with async_session_factory() as db:
                 run = await db.get(任务运行, run_id)
                 if run is None:
                     raise RuntimeError("运行记录丢失")
-                run.output, run.output_truncated = buffer.output, buffer.truncated
                 cancel = run.cancel_requested
                 await db.commit()
+            (directory / "output.log").write_text(buffer.output, encoding="utf-8")
             if cancel:
                 status = "cancelled"
                 break
             if process.poll() is not None:
                 status = "success" if process.returncode == 0 else "failed"
-                break
-            if time.monotonic() - started >= config["timeout_seconds"]:
-                status, error = "timed_out", "脚本执行超过配置的超时时间"
                 break
             if os.name == "nt":
                 try:
@@ -197,12 +222,13 @@ async def 执行脚本(run_id: UUID) -> None:
             await reader
         if process is not None and process.stdout is not None:
             process.stdout.close()
-        directory.cleanup()
+        if directory.exists():
+            (directory / "output.log").write_text(buffer.output, encoding="utf-8")
         async with async_session_factory() as db:
             run = await db.get(任务运行, run_id)
             if run:
                 run.status, run.error, run.exit_code = status, error, exit_code
-                run.output, run.output_truncated = buffer.output, buffer.truncated
+                run.output_truncated = buffer.truncated
                 run.finished_at = utcnow()
                 await db.commit()
         logger.info("定时任务执行结束：运行=%s，状态=%s，退出码=%s", run_id, status, exit_code)

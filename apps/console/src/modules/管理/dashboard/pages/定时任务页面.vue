@@ -15,7 +15,6 @@ import {
   ElFormItem,
   ElIcon,
   ElInput,
-  ElInputNumber,
   ElMessage,
   ElMessageBox,
   ElOption,
@@ -50,6 +49,13 @@ import {
   执行脚本任务,
   获取脚本任务,
   获取脚本运行时,
+  获取脚本文件,
+  读取脚本文件,
+  保存脚本文件,
+  获取全局环境变量,
+  保存全局环境变量 as 保存全局变量配置,
+  安装Python依赖,
+  安装Node依赖,
   保存脚本任务,
   获取脚本历史,
   获取脚本日志,
@@ -60,6 +66,17 @@ import type { ScriptTask, ScriptTaskPayload, ScriptRun } from '../../scheduled-t
 const 任务列表 = ref<ScriptTask[]>([])
 const 渠道列表 = ref<PushChannel[]>([])
 const 运行时 = ref<Record<string, string | null>>({})
+const 脚本文件数 = ref(0)
+const 全局变量文本 = ref('{}')
+const 全局变量键名 = ref<string[]>([])
+const 依赖文本 = ref('')
+const Node依赖文本 = ref('')
+const 文件管理打开 = ref(false)
+const 文件列表 = ref<{ path: string; size: number }[]>([])
+const 当前文件路径 = ref('')
+const 当前文件内容 = ref('')
+const 文件保存中 = ref(false)
+const 导入文件输入 = ref<HTMLInputElement>()
 const 加载中 = ref(false)
 const 标签页 = ref<'tasks' | 'history'>('tasks')
 const 保存中 = ref(false)
@@ -122,7 +139,6 @@ const 表单 = reactive<ScriptTaskPayload>({
   cron: '0 9 * * *',
   timezone: 'Asia/Shanghai',
   enabled: false,
-  timeout_seconds: 300,
   notify_on: 'failure',
   channel_ids: [],
   environment: null,
@@ -339,20 +355,139 @@ async function 刷新() {
   const 开始时刻 = performance.now()
   加载中.value = true
   try {
-    const [tasks, runtimes, channels] = await Promise.all([
+    const [tasks, runtimes, channels, files, globalEnvironment] = await Promise.all([
       获取脚本任务(),
       获取脚本运行时(),
       获取推送渠道(),
+      获取脚本文件(),
+      获取全局环境变量(),
     ])
     任务列表.value = tasks
     运行时.value = runtimes
     渠道列表.value = channels
+    脚本文件数.value = files.length
+    全局变量键名.value = globalEnvironment.keys
     await 刷新历史()
   } catch (error) {
     报错(error)
   } finally {
     await 补足刷新时长(开始时刻)
     加载中.value = false
+  }
+}
+
+async function 保存全局变量() {
+  try {
+    const parsed: unknown = JSON.parse(全局变量文本.value)
+    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object' || Object.values(parsed).some((value) => typeof value !== 'string')) {
+      throw new Error('全局环境变量必须是由字符串键值组成的 JSON 对象')
+    }
+    const result = await 保存全局变量配置(parsed as Record<string, string>)
+    全局变量键名.value = result.keys
+    ElMessage.success('全局变量库已加密保存，所有任务共享')
+  } catch (error) {
+    ElMessage.error(error instanceof SyntaxError ? '全局环境变量 JSON 格式错误' : error instanceof Error ? error.message : '保存失败')
+  }
+}
+
+async function 安装依赖() {
+  const packages = 依赖文本.value.split(/[\s,]+/).filter(Boolean)
+  if (!packages.length) return
+  操作中.value = true
+  try {
+    await 安装Python依赖(packages)
+    依赖文本.value = ''
+    ElMessage.success('Python 依赖已安装并缓存')
+  } catch (error) {
+    报错(error)
+  } finally {
+    操作中.value = false
+  }
+}
+
+async function 安装Node依赖包() {
+  const packages = Node依赖文本.value.split(/[\s,]+/).filter(Boolean)
+  if (!packages.length) return
+  操作中.value = true
+  try {
+    await 安装Node依赖(packages)
+    Node依赖文本.value = ''
+    ElMessage.success('Node.js 依赖已安装并缓存')
+  } catch (error) {
+    报错(error)
+  } finally {
+    操作中.value = false
+  }
+}
+
+async function 管理脚本文件() {
+  try {
+    文件列表.value = await 获取脚本文件()
+    脚本文件数.value = 文件列表.value.length
+    当前文件路径.value = 文件列表.value[0]?.path ?? ''
+    if (当前文件路径.value) {
+      当前文件内容.value = (await 读取脚本文件(当前文件路径.value)).content
+    }
+    文件管理打开.value = true
+  } catch (error) {
+    报错(error)
+  }
+}
+
+async function 新建脚本文件() {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入相对路径，例如 scripts/job.py。自定义通知脚本需命名为 custom-notification.py。', '新建脚本文件', {
+      inputValue: 'scripts/new.py',
+      inputPattern: /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9_.\-/]+$/,
+      inputErrorMessage: '请输入有效的相对路径',
+    })
+    await 保存脚本文件(value, '')
+    await 管理脚本文件()
+    await 选择脚本文件(value)
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') 报错(error)
+  }
+}
+
+async function 导入脚本文件(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!/^[A-Za-z0-9_.-]+$/.test(file.name) || file.size > 1_000_000) {
+    ElMessage.error('文件名仅支持字母、数字、点、下划线和连字符，文件需小于 1 MB')
+    return
+  }
+  try {
+    const content = await file.text()
+    await 保存脚本文件(file.name, content)
+    await 管理脚本文件()
+    await 选择脚本文件(file.name)
+    ElMessage.success('脚本文件已导入')
+  } catch (error) {
+    报错(error)
+  }
+}
+
+async function 选择脚本文件(path: string) {
+  当前文件路径.value = path
+  try {
+    当前文件内容.value = (await 读取脚本文件(path)).content
+  } catch (error) {
+    报错(error)
+  }
+}
+
+async function 保存脚本内容() {
+  if (!当前文件路径.value) return
+  文件保存中.value = true
+  try {
+    await 保存脚本文件(当前文件路径.value, 当前文件内容.value)
+    ElMessage.success('脚本文件已保存')
+  } catch (error) {
+    报错(error)
+  } finally {
+    文件保存中.value = false
   }
 }
 function 编辑(task?: ScriptTask) {
@@ -370,7 +505,6 @@ function 编辑(task?: ScriptTask) {
           cron: task.cron,
           timezone: task.timezone,
           enabled: task.enabled,
-          timeout_seconds: task.timeout_seconds,
           notify_on: task.notify_on,
           channel_ids: [...task.channel_ids],
           environment: null,
@@ -382,7 +516,6 @@ function 编辑(task?: ScriptTask) {
           cron: '0 9 * * *',
           timezone: 'Asia/Shanghai',
           enabled: false,
-          timeout_seconds: 300,
           notify_on: 'failure',
           channel_ids: [],
           environment: null,
@@ -504,10 +637,11 @@ onBeforeUnmount(停止轮询)
     <header class="manager-head">
       <div>
         <h1>定时任务</h1>
-        <p>{{ 任务列表.length }} 个任务 · {{ 历史总数 }} 条运行记录</p>
+        <p>{{ 任务列表.length }} 个任务 · {{ 脚本文件数 }} 个脚本文件 · {{ 历史总数 }} 条运行记录</p>
       </div>
       <div class="manager-head-actions">
         <RefreshButton :loading="加载中" @click="刷新" />
+        <ElButton @click="管理脚本文件"><ElIcon><Document /></ElIcon><span>脚本文件 {{ 脚本文件数 }}</span></ElButton>
         <ElButton type="primary" @click="编辑()">
           <ElIcon><Plus /></ElIcon>
           <span>新建任务</span>
@@ -942,14 +1076,6 @@ onBeforeUnmount(停止轮询)
               <ElOption label="Shell（Bash）" value="shell" />
             </ElSelect>
           </ElFormItem>
-          <ElFormItem label="超时时间（秒）" required>
-            <ElInputNumber
-              v-model="表单.timeout_seconds"
-              :min="1"
-              :max="86400"
-              class="full-width"
-            />
-          </ElFormItem>
           <ElFormItem label="Cron 表达式" required>
             <ElInput v-model="表单.cron" placeholder="0 9 * * *" />
             <span class="field-tip">每天 9 点：0 9 * * *；每 30 分钟：*/30 * * * *</span>
@@ -993,6 +1119,30 @@ onBeforeUnmount(停止轮询)
           </div>
         </ElFormItem>
 
+        <div class="manager-form-section">全局变量库与依赖</div>
+        <ElFormItem label="共享环境变量">
+          <div class="environment">
+            <p>所有任务共享；任务同名变量优先。已保存变量名：{{ 全局变量键名.join('、') || '无' }}。保存会整体替换变量库，变量值不回显。</p>
+            <ElInput v-model="全局变量文本" type="textarea" :rows="3" class="code-input" placeholder='{"TOKEN": "密钥值"}' spellcheck="false" />
+            <ElButton @click="保存全局变量">保存全局变量库</ElButton>
+          </div>
+        </ElFormItem>
+
+        <ElFormItem label="安装 Python 依赖">
+          <div class="environment">
+            <p>包安装到持久缓存目录，后续任务可直接导入。自定义通知脚本命名为 custom-notification.py，可通过全局变量 FEATHERNEST_PUSH_TOKEN 调用 /api/v1/notifications/send。</p>
+            <ElInput v-model="依赖文本" placeholder="requests==2.32.3, beautifulsoup4" />
+            <ElButton :loading="操作中" @click="安装依赖">安装并缓存</ElButton>
+          </div>
+        </ElFormItem>
+        <ElFormItem label="安装 Node.js 依赖">
+          <div class="environment">
+            <p>安装到共享 node_modules 持久缓存目录，使用逗号或空格分隔包名。</p>
+            <ElInput v-model="Node依赖文本" placeholder="axios lodash@4.17.21" />
+            <ElButton :loading="操作中" @click="安装Node依赖包">安装并缓存</ElButton>
+          </div>
+        </ElFormItem>
+
         <div class="manager-form-section">结果通知</div>
         <div class="form-grid">
           <ElFormItem label="通知时机">
@@ -1020,7 +1170,7 @@ onBeforeUnmount(停止轮询)
           </ElFormItem>
         </div>
         <p class="hint">
-          脚本在后端服务器的独立临时目录执行，使用服务器已有依赖；支持输出标准日志，退出码 0
+          脚本文件、依赖缓存和运行日志保存在持久数据卷；任务不设执行超时，退出码 0
           表示成功。脚本具有后端进程的系统权限，请仅运行自己信任的脚本。
         </p>
       </ElForm>
@@ -1088,6 +1238,27 @@ onBeforeUnmount(停止轮询)
           <span>运行中的任务会持续追加输出</span>
           <ElButton @click="日志打开 = false">关闭</ElButton>
         </div>
+      </template>
+    </BaseDialog>
+
+    <BaseDialog v-model="文件管理打开" width="1000px" class="manager-dialog">
+      <template #header>
+        <div class="manager-dialog-header"><i /><strong>脚本文件</strong><span>保存在持久目录，可在线查看与编辑</span></div>
+      </template>
+      <div class="environment">
+        <div class="manager-head-actions">
+          <ElButton @click="新建脚本文件">新建脚本</ElButton>
+          <ElButton @click="导入文件输入?.click()">导入本地文件</ElButton>
+          <input ref="导入文件输入" type="file" accept=".py,.js,.cjs,.sh,.txt" hidden @change="导入脚本文件" />
+        </div>
+        <ElSelect v-model="当前文件路径" class="full-width" placeholder="选择脚本文件" @change="选择脚本文件">
+          <ElOption v-for="file in 文件列表" :key="file.path" :label="`${file.path}（${file.size} 字节）`" :value="file.path" />
+        </ElSelect>
+        <ElInput v-if="当前文件路径" v-model="当前文件内容" type="textarea" :rows="24" class="code-input" spellcheck="false" />
+        <p v-else class="manager-empty">还没有脚本文件；先创建并保存一个任务。</p>
+      </div>
+      <template #footer>
+        <div class="manager-dialog-footer"><span>{{ 当前文件路径 || '—' }}</span><ElButton @click="文件管理打开 = false">关闭</ElButton><ElButton type="primary" :disabled="!当前文件路径" :loading="文件保存中" @click="保存脚本内容">保存文件</ElButton></div>
       </template>
     </BaseDialog>
   </div>

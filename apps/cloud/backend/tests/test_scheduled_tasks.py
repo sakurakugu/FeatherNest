@@ -4,6 +4,7 @@ import asyncio
 import os
 import unittest
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -19,6 +20,7 @@ from app.modules.scheduled_tasks import runner, scheduler, service
 from app.modules.scheduled_tasks.models import 定时任务, 任务运行
 from app.modules.scheduled_tasks.schemas import 下次执行时间, 任务配置
 from app.shared.db.timestamps import utcnow
+from app.core.config import settings
 
 
 class 脚本基础测试(unittest.TestCase):
@@ -96,18 +98,19 @@ class 脚本数据库测试(unittest.IsolatedAsyncioTestCase):
                 with patch.dict(os.environ, {"AUTH_SECRET_KEY": "不应继承"}):
                     await runner.执行脚本(run_id)
                 run = await self.读取(run_id)
-                self.assertEqual(run.status, "success", run.output or run.error)
-                self.assertIn("中文完成", run.output)
-                self.assertIn("错误流", run.output)
-                self.assertIn("[已隐藏]", run.output)
-                self.assertNotIn("sensitive-value", run.output)
-                self.assertNotIn("不应继承", run.output)
+                output = (Path(settings.SCHEDULED_TASKS_DIR) / "runs" / str(run.id) / "output.log").read_text(encoding="utf-8")
+                self.assertEqual(run.status, "success", output or run.error)
+                self.assertIn("中文完成", output)
+                self.assertIn("错误流", output)
+                self.assertIn("[已隐藏]", output)
+                self.assertNotIn("sensitive-value", output)
+                self.assertNotIn("不应继承", output)
 
     async def test_退出码超时取消和进程中断(self):
-        for mode, expected in (("exit", "failed"), ("timeout", "timed_out"), ("cancel", "cancelled"), ("shutdown", "interrupted")):
+        for mode, expected in (("exit", "failed"), ("cancel", "cancelled"), ("shutdown", "interrupted")):
             with self.subTest(mode=mode):
                 script = "raise SystemExit(7)" if mode == "exit" else "import time; print('启动', flush=True); time.sleep(30)"
-                _, run_id = await self.入队(script=script, timeout_seconds=1 if mode == "timeout" else 60)
+                _, run_id = await self.入队(script=script)
                 execution = asyncio.create_task(runner.执行脚本(run_id))
                 if mode in {"cancel", "shutdown"}:
                     await asyncio.sleep(0.3)
@@ -138,8 +141,9 @@ class 脚本数据库测试(unittest.IsolatedAsyncioTestCase):
         await runner.执行脚本(run_id)
         run = await self.读取(run_id)
         self.assertEqual(run.task_name, "测试任务")
-        self.assertIn("完成", run.output)
-        self.assertNotIn("新内容", run.output)
+        output = (Path(settings.SCHEDULED_TASKS_DIR) / "runs" / str(run.id) / "output.log").read_text(encoding="utf-8")
+        self.assertIn("完成", output)
+        self.assertNotIn("新内容", output)
 
     async def test_通知策略和发送失败记录(self):
         async with self.sessions() as db:
