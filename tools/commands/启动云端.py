@@ -562,8 +562,9 @@ def 启动生产版() -> None:
     构建并启动后端()
     echo("确保 Caddy 在线以更新 upstream 解析")
     subprocess.run(组合Compose命令("up", "-d", "caddy"), check=True, cwd=ROOT_DIR)
-    echo("构建前端镜像")
-    subprocess.run(组合Compose命令("build", "frontend"), check=True, cwd=ROOT_DIR)
+    echo("构建前端与静态生成服务镜像")
+    # frontend 与 ssg 共用同一个构建阶段的 Playwright 层，一次构建避免重复拉取浏览器
+    subprocess.run(组合Compose命令("build", "frontend", "ssg"), check=True, cwd=ROOT_DIR)
     echo("启动生产容器")
     subprocess.run(组合Compose命令("up", "-d", "--no-build"), check=True, cwd=ROOT_DIR)
     清理Docker构建缓存(保留时长="168h")
