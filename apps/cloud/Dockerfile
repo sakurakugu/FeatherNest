@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm AS builder
+FROM node:24-bookworm AS ssg-base
 WORKDIR /app
 
 # 腾讯云内网软件源：本机在腾讯云 VPC 内解析到内网链路，避免跨境访问 debian/pypi 官方源。
@@ -31,6 +31,17 @@ RUN mkdir -p /root/.cache/ms-playwright/ffmpeg-1011 \
     && rm -f /tmp/ffmpeg.zip \
     && PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_MIRROR_CDN}" playwright install --with-deps chromium
 
+# 运行期 SSG 增量更新服务镜像（复用已安装的 Playwright 与 Chromium）
+FROM ssg-base AS ssg
+WORKDIR /app
+COPY apps/blog/scripts/generate-static.py apps/blog/scripts/ssg-server.py /app/scripts/
+ENV SSG_DIST_DIR=/data/site SSG_SERVER_HOST=0.0.0.0 SSG_SERVER_PORT=9100
+EXPOSE 9100
+CMD ["python", "/app/scripts/ssg-server.py"]
+
+# 前端与构建期全量 SSG 构建阶段
+FROM ssg-base AS builder
+WORKDIR /app
 COPY --parents package.json package-lock.json ./
 COPY --parents apps/blog/package.json apps/console/package.json ./
 COPY --parents packages/*/package.json packages/modules/*/package.json ./
@@ -42,8 +53,15 @@ COPY packages ./packages
 ARG SSG_API_BASE_URL=https://www.sakurakugu.com/api/v1
 ARG SITE_URL=https://www.sakurakugu.com
 ENV SSG_API_BASE_URL=${SSG_API_BASE_URL} SITE_URL=${SITE_URL} VITE_API_BASE=/api/v1
-RUN npm run build --workspace console && npm run build --workspace blog
-FROM nginx:alpine
-COPY --from=builder /app/apps/blog/dist /usr/share/nginx/html
-COPY --from=builder /app/apps/console/dist /usr/share/nginx/html/admin
+RUN npm run build --workspace console && npm run build --workspace blog \
+    && mkdir -p /opt/site-dist \
+    && cp -a /app/apps/blog/dist/. /opt/site-dist/ \
+    && mkdir -p /opt/site-dist/admin \
+    && cp -a /app/apps/console/dist/. /opt/site-dist/admin/ \
+    && (find /opt/site-dist/assets /opt/site-dist/admin -type f 2>/dev/null | sort | xargs sha256sum; sha256sum /opt/site-dist/_spa.html) | sha256sum | awk '{print $1}' > /opt/site-dist/.build-id
+
+FROM nginx:alpine AS frontend
+COPY --from=builder /opt/site-dist /opt/site-dist
+COPY apps/cloud/docker-entrypoint-sync-site.sh /docker-entrypoint.d/10-sync-site.sh
+RUN sed -i 's/\r$//' /docker-entrypoint.d/10-sync-site.sh && chmod +x /docker-entrypoint.d/10-sync-site.sh
 COPY apps/cloud/nginx.conf /etc/nginx/conf.d/default.conf

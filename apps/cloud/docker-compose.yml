@@ -76,6 +76,8 @@ services:
       SSL_CERT_FILE: /certs/public.crt
       APP_TIMEZONE: Asia/Shanghai
       SCHEDULED_TASKS_DIR: /data/scheduled-tasks
+      SSG_SERVICE_URL: ${SSG_SERVICE_URL:-http://ssg:9100}
+      SSG_SERVICE_TOKEN: ${SSG_SERVICE_TOKEN:-}
     volumes:
       - ./minio-certs/public.crt:/certs/public.crt:ro
       - ../blog/public/banner:/app/banner:ro
@@ -101,12 +103,40 @@ services:
     build:
       context: ../..
       dockerfile: apps/cloud/Dockerfile
+      target: frontend
       args:
         SSG_API_BASE_URL: ${SSG_API_BASE_URL:-https://www.sakurakugu.com/api/v1}
         SITE_URL: ${SITE_URL:-https://www.sakurakugu.com}
     restart: unless-stopped
+    volumes:
+      - ssgdata:/usr/share/nginx/html
     ports:
       - "127.0.0.1:3000:80"
+
+  # ── 静态页面增量生成服务 (Playwright 内网 Worker) ────
+  ssg:
+    build:
+      context: ../..
+      dockerfile: apps/cloud/Dockerfile
+      target: ssg
+    restart: unless-stopped
+    environment:
+      SSG_API_BASE_URL: http://backend:8000/api/v1
+      SITE_URL: ${SITE_URL:-https://www.sakurakugu.com}
+      SSG_DIST_DIR: /data/site
+      SSG_SERVICE_TOKEN: ${SSG_SERVICE_TOKEN:-}
+    volumes:
+      - ssgdata:/data/site
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/health', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
 
   # ── Caddy (反向代理 + 自动 HTTPS 证书) ──────────────────────
   caddy:
@@ -135,6 +165,7 @@ volumes:
   caddydata:
   caddyconfig:
   scheduledtasks:
+  ssgdata:
 
 networks:
   couchdb_proxy:

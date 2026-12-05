@@ -14,10 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.system.health import 获取健康检查
 from app.modules.system.monitoring import 获取系统运行时快照
 from app.modules.system.models import (
+    DEFAULT_SSG_SCHEDULE_INTERVAL_MINUTES,
+    SSG_UPDATE_MODE_ON_PUBLISH,
+    SSG_UPDATE_MODES,
     SYSTEM_SETTING_AI_CHAT_ENABLED,
     SYSTEM_SETTING_COMMENTS_ENABLED,
     SYSTEM_SETTING_COMMENTS_HIDDEN,
     SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
+    SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES,
+    SYSTEM_SETTING_SSG_UPDATE_MODE,
     SYSTEM_SETTING_TOOLS_ENABLED,
     系统设置,
 )
@@ -33,12 +38,14 @@ _sampling_task: asyncio.Task[None] | None = None
 _STATUS_SAMPLING_INTERVAL_SECONDS = 15.0
 _STATUS_STALE_SECONDS = 45.0
 系统设置默认更新时间 = datetime(1970, 1, 1, tzinfo=timezone.utc)
-系统设置布尔键 = (
+系统设置全部键 = (
     SYSTEM_SETTING_COMMENTS_ENABLED,
     SYSTEM_SETTING_COMMENTS_HIDDEN,
     SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
     SYSTEM_SETTING_TOOLS_ENABLED,
     SYSTEM_SETTING_AI_CHAT_ENABLED,
+    SYSTEM_SETTING_SSG_UPDATE_MODE,
+    SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES,
 )
 
 
@@ -53,6 +60,35 @@ async def _set_bool_setting(db: AsyncSession, key: str, value: bool) -> None:
     await db.flush()
 
 
+async def _set_str_setting(db: AsyncSession, key: str, value: str) -> None:
+    """写入字符串设置。"""
+    setting = await db.get(系统设置, key)
+    if setting is None:
+        setting = 系统设置(key=key, bool_value=None, str_value=value)
+        db.add(setting)
+    else:
+        setting.str_value = value
+    await db.flush()
+
+
+def _解析SSG更新模式(raw: str | None) -> str:
+    """解析 SSG 更新模式，非法或缺失值回退为发布后触发。"""
+    if raw in SSG_UPDATE_MODES:
+        return raw
+    return SSG_UPDATE_MODE_ON_PUBLISH
+
+
+def _解析SSG定时间隔(raw: str | None) -> int:
+    """解析 SSG 定时间隔（分钟），范围 5~1440。"""
+    if not raw:
+        return DEFAULT_SSG_SCHEDULE_INTERVAL_MINUTES
+    try:
+        minutes = int(raw)
+    except ValueError:
+        return DEFAULT_SSG_SCHEDULE_INTERVAL_MINUTES
+    return max(5, min(1440, minutes))
+
+
 async def 读取系统设置(db: AsyncSession) -> 系统设置信息:
     """读取全部系统设置。"""
     response, _ = await 读取系统设置含更新时间(db)
@@ -62,7 +98,7 @@ async def 读取系统设置(db: AsyncSession) -> 系统设置信息:
 async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设置信息, datetime]:
     """读取全部系统设置及其最近更新时间。"""
     result = await db.execute(
-        select(系统设置).where(系统设置.key.in_(系统设置布尔键))
+        select(系统设置).where(系统设置.key.in_(系统设置全部键))
     )
     settings = {setting.key: setting for setting in result.scalars().all()}
     comments_enabled_setting = settings.get(SYSTEM_SETTING_COMMENTS_ENABLED)
@@ -70,6 +106,8 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
     comments_require_approval_setting = settings.get(SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL)
     tools_enabled_setting = settings.get(SYSTEM_SETTING_TOOLS_ENABLED)
     ai_chat_enabled_setting = settings.get(SYSTEM_SETTING_AI_CHAT_ENABLED)
+    ssg_mode_setting = settings.get(SYSTEM_SETTING_SSG_UPDATE_MODE)
+    ssg_interval_setting = settings.get(SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES)
     response = 系统设置信息(
         comments_enabled=comments_enabled_setting.bool_value
         if comments_enabled_setting is not None and comments_enabled_setting.bool_value is not None
@@ -88,6 +126,10 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
         ai_chat_enabled=ai_chat_enabled_setting.bool_value
         if ai_chat_enabled_setting is not None and ai_chat_enabled_setting.bool_value is not None
         else False,
+        ssg_update_mode=_解析SSG更新模式(ssg_mode_setting.str_value if ssg_mode_setting is not None else None),
+        ssg_schedule_interval_minutes=_解析SSG定时间隔(
+            ssg_interval_setting.str_value if ssg_interval_setting is not None else None
+        ),
     )
     last_modified = max((setting.updated_at for setting in settings.values()), default=系统设置默认更新时间)
     return response, last_modified
@@ -207,5 +249,13 @@ async def 更新系统设置(db: AsyncSession, body: 系统设置更新) -> 系�
         await _set_bool_setting(db, SYSTEM_SETTING_TOOLS_ENABLED, body.tools_enabled)
     if body.ai_chat_enabled is not None:
         await _set_bool_setting(db, SYSTEM_SETTING_AI_CHAT_ENABLED, body.ai_chat_enabled)
+    if body.ssg_update_mode is not None:
+        await _set_str_setting(db, SYSTEM_SETTING_SSG_UPDATE_MODE, body.ssg_update_mode)
+    if body.ssg_schedule_interval_minutes is not None:
+        await _set_str_setting(
+            db,
+            SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES,
+            str(body.ssg_schedule_interval_minutes),
+        )
 
     return await 读取系统设置(db)

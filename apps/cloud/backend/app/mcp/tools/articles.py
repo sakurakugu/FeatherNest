@@ -80,7 +80,8 @@ async def _提交博客MCP操作(
         tool_name=tool_name, args_json=args, result_json=result,
         duration_ms=int((perf_counter() - started_at) * 1000),
     )
-    await 提交博客发布事务(db)
+    publication = (result.get("data") or {}).get("publication") or {}
+    await 提交博客发布事务(db, ssg_slug=publication.get("slug"), reason=f"MCP {tool_name}")
     result["_operation_logged"] = True
     return result
 

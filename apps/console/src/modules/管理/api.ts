@@ -15,6 +15,8 @@ import type {
   PushProvider,
   PushToken,
   PushTokenCreated,
+  SSGRebuildResponse,
+  SSGStatus,
   评论管理列表查询,
   评论管理列表响应,
   评论管理信息,
@@ -71,11 +73,27 @@ export async function 更新管理设置(
   payload: Partial<
     Pick<
       AdminSettings,
-      'comments_enabled' | 'comments_hidden' | 'comments_require_approval' | 'tools_enabled' | 'ai_chat_enabled'
+      | 'comments_enabled'
+      | 'comments_hidden'
+      | 'comments_require_approval'
+      | 'tools_enabled'
+      | 'ai_chat_enabled'
+      | 'ssg_update_mode'
+      | 'ssg_schedule_interval_minutes'
     >
   >,
 ): Promise<AdminSettings> {
   const { data } = await api.patch<AdminSettings>('/system/settings', payload)
+  return data
+}
+
+export async function 获取SSG状态(): Promise<SSGStatus> {
+  const { data } = await api.get<SSGStatus>('/system/ssg/status')
+  return data
+}
+
+export async function 触发SSG重建(mode: 'incremental' | 'full' = 'incremental'): Promise<SSGRebuildResponse> {
+  const { data } = await api.post<SSGRebuildResponse>('/system/ssg/rebuild', { mode })
   return data
 }
 

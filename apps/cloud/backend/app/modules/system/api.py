@@ -10,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.http_cache import 构建条件JSON响应
 from app.modules.users.models import 用户
 from app.modules.system.schemas import (
+    SSG重建请求,
+    SSG重建响应,
+    SSG状态信息,
     公开系统设置信息,
     系统设置信息,
     系统设置更新,
@@ -22,6 +25,7 @@ from app.modules.system.service import (
     读取系统设置含更新时间,
     更新系统设置,
 )
+from app.modules.system.ssg import 发送SSG重建请求, 获取SSG状态
 from app.shared.auth.deps import 要求当前用户
 from app.shared.db.session import get_db
 
@@ -71,3 +75,21 @@ async def patch_settings(
 ):
     """更新系统设置。"""
     return await 更新系统设置(db, body)
+
+
+@router.get("/ssg/status", response_model=SSG状态信息)
+async def get_ssg_status(
+    current_user: 用户 = Depends(要求当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """查询博客静态页面（SSG）配置与运行状态。"""
+    return await 获取SSG状态(db)
+
+
+@router.post("/ssg/rebuild", response_model=SSG重建响应)
+async def rebuild_ssg(
+    body: SSG重建请求,
+    current_user: 用户 = Depends(要求当前用户),
+):
+    """手动触发博客静态页面增量或全量更新。"""
+    return await 发送SSG重建请求(mode=body.mode, slugs=body.slugs, reason="后台手动触发")

@@ -1,6 +1,8 @@
 """验证静态生成遇到暂时断连时恢复，并保留永久失败信息。"""
 
 import importlib.util
+import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -107,6 +109,90 @@ class 静态请求测试(unittest.IsolatedAsyncioTestCase):
             await 静态生成.转发接口(路由, AsyncMock(), "https://example.test/api/v1/users/me", 失败请求)
         self.assertEqual(失败请求, [])
         路由.fulfill.assert_awaited_once()
+
+
+class 增量静态生成测试(unittest.TestCase):
+    def test_计算增量计划_无历史清单时回退全量(self):
+        计划 = 静态生成.计算增量计划(None, {"a": "fp1"}, {"m1": "mfp1"})
+        self.assertTrue(计划["fallback_full"])
+        self.assertIsNone(计划["render_routes"])
+
+    def test_计算增量计划_无变更时返回空列表(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "article_fingerprints": {"a": "fp1", "b": "fp2"},
+            "moment_fingerprints": {"m1": "mfp1"},
+        }
+        计划 = 静态生成.计算增量计划(旧清单, {"a": "fp1", "b": "fp2"}, {"m1": "mfp1"})
+        self.assertFalse(计划["fallback_full"])
+        self.assertEqual(计划["render_routes"], [])
+        self.assertEqual(计划["remove_routes"], [])
+
+    def test_计算增量计划_新增更新与撤下文章只渲染受影响路由(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "article_fingerprints": {"keep": "fp1", "updated": "old-fp", "removed": "fp3"},
+            "moment_fingerprints": {"m1": "mfp1"},
+        }
+        计划 = 静态生成.计算增量计划(
+            旧清单,
+            {"keep": "fp1", "updated": "new-fp", "added": "fp4"},
+            {"m1": "mfp1"},
+        )
+        self.assertFalse(计划["fallback_full"])
+        self.assertEqual(
+            计划["render_routes"],
+            ["/", "/blog", "/archive", "/rss", "/blog/updated", "/blog/added"],
+        )
+        self.assertEqual(计划["remove_routes"], ["/blog/removed"])
+
+    def test_计算增量计划_显式指定slug会强制纳入重渲染(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "article_fingerprints": {"a": "fp1"},
+            "moment_fingerprints": {},
+        }
+        计划 = 静态生成.计算增量计划(旧清单, {"a": "fp1"}, {}, 指定文章slug列表=["a"])
+        self.assertEqual(计划["render_routes"], ["/", "/blog", "/archive", "/rss", "/blog/a"])
+
+    def test_删除静态路由文件与确保SPA模板(self):
+        with tempfile.TemporaryDirectory() as 临时目录:
+            目录 = Path(临时目录)
+            (目录 / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
+            模板 = 静态生成.确保SPA模板(目录)
+            self.assertEqual(模板, b"<html>SPA</html>")
+            self.assertTrue((目录 / "_spa.html").exists())
+
+            文章页 = 目录 / "blog" / "old-post" / "index.html"
+            文章页.parent.mkdir(parents=True, exist_ok=True)
+            文章页.write_text("<html>old</html>", encoding="utf-8")
+
+            self.assertTrue(静态生成.删除静态路由文件("/blog/old-post", 目录))
+            self.assertFalse(文章页.exists())
+            self.assertFalse((目录 / "blog" / "old-post").exists())
+            # 栏目页不允许被删除
+            self.assertFalse(静态生成.删除静态路由文件("/about", 目录))
+
+    def test_计算文章指纹忽略过期签名参数(self):
+        文章1 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=aaa&expires=1"}
+        文章2 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=bbb&expires=2"}
+        self.assertEqual(静态生成.计算文章指纹(文章1), 静态生成.计算文章指纹(文章2))
+
+    def test_写入与读取清单(self):
+        with tempfile.TemporaryDirectory() as 临时目录:
+            目录 = Path(临时目录)
+            静态生成.写入站点元数据(
+                目录,
+                "https://www.sakurakugu.com",
+                ["/", "/blog", "/blog/post-1"],
+                {"post-1": "fp1"},
+                {"m1": "mfp1"},
+            )
+            清单 = 静态生成.读取已有清单(目录)
+            self.assertIsNotNone(清单)
+            self.assertEqual(清单["articles"], 1)
+            self.assertEqual(清单["article_fingerprints"], {"post-1": "fp1"})
+            self.assertIn("https://www.sakurakugu.com/blog/post-1", (目录 / "sitemap.xml").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

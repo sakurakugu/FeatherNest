@@ -276,7 +276,8 @@ async def 预览博客快照(article_id: str, user: 用户 = Depends(获取当�
 async def 发布博客快照(article_id: str, body: 博客发布请求, user: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db)):
     """发布或更新完整内容快照。"""
     result = await 发布博客(db, article_id, body, user)
-    await 提交博客发布事务(db)
+    slug = (result.get("publication") or {}).get("slug")
+    await 提交博客发布事务(db, ssg_slug=slug, reason="发布/更新博客文章")
     return result
 
 
@@ -284,7 +285,8 @@ async def 发布博客快照(article_id: str, body: 博客发布请求, user: �
 async def 更新博客可见性(article_id: str, body: 博客可见性更新, user: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db)):
     """只调整访问权限。"""
     result = await 修改博客发布状态(db, article_id, user, visibility=body.visibility)
-    await 提交博客发布事务(db)
+    slug = (result.get("publication") or {}).get("slug")
+    await 提交博客发布事务(db, ssg_slug=slug, reason="调整博客文章可见性")
     return result
 
 
@@ -292,7 +294,8 @@ async def 更新博客可见性(article_id: str, body: 博客可见性更新, us
 async def 撤下博客(article_id: str, user: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db)):
     """撤下博客，保留文章、快照及统计。"""
     result = await 修改博客发布状态(db, article_id, user)
-    await 提交博客发布事务(db)
+    slug = (result.get("publication") or {}).get("slug")
+    await 提交博客发布事务(db, ssg_slug=slug, reason="撤下博客文章")
     return result
 
 

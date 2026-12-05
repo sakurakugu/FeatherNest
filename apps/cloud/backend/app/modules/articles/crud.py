@@ -25,6 +25,7 @@ from app.modules.articles.workflow import (
     刷新文章最后编辑时间,
 )
 from app.modules.stats.service import 清除博客统计缓存
+from app.modules.system.ssg import 通知SSG内容变更
 from app.shared.storage.client import 尽力删除多个对象
 from app.utils.uuid import generate_uuid7
 from app.modules.users.models import 用户
@@ -196,6 +197,8 @@ async def 删除文章(db: AsyncSession, article_id: str, user: 用户, *, perma
     确保文章写入权限(article, user)
     category_id = article.category_id
     应用文章删除状态(article, now=utcnow())
+    was_public_blog = bool(article.blog and article.blog.is_published and article.blog.status == "public")
+    blog_slug = article.blog.slug if article.blog else None
     if article.blog:
         article.blog.is_published = False
     await 删除Feed条目(db, FeedItemType.article, article.id)
@@ -210,6 +213,8 @@ async def 删除文章(db: AsyncSession, article_id: str, user: 用户, *, perma
     await db.flush()
     await 清除Feed首页缓存()
     await 清除博客统计缓存()
+    if was_public_blog:
+        await 通知SSG内容变更(slugs=[blog_slug] if blog_slug else None, reason="删除已发布文章")
 
 
 async def 恢复文章(db: AsyncSession, article_id: str, user: 用户) -> 文章:

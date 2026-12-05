@@ -1,8 +1,42 @@
 import type { PublicSettings } from '../../modules/系统/types'
 
-/** 后台管理设置：在公开设置基础上增加仅后台可见的开关 */
+export type SSGUpdateMode = 'on_publish' | 'scheduled'
+
+/** 后台管理设置：在公开设置基础上增加仅后台可见的开关与运维配置 */
 export type AdminSettings = PublicSettings & {
   comments_require_approval: boolean
+  ssg_update_mode: SSGUpdateMode
+  ssg_schedule_interval_minutes: number
+}
+
+export interface SSGRebuildResult {
+  mode: string
+  actual_mode: string
+  changed: boolean
+  rendered_routes: string[]
+  removed_routes: string[]
+  total_routes: number
+  duration_ms: number
+}
+
+export interface SSGStatus {
+  configured: boolean
+  reachable: boolean
+  update_mode: SSGUpdateMode
+  schedule_interval_minutes: number
+  status: string
+  pending: boolean
+  last_started_at: string | null
+  last_finished_at: string | null
+  last_reason: string | null
+  last_result: SSGRebuildResult | null
+  last_error: string | null
+}
+
+export interface SSGRebuildResponse {
+  accepted: boolean
+  status: string
+  mode: string
 }
 
 export interface AnnouncementRecord {

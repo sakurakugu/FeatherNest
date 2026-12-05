@@ -14,16 +14,23 @@ from app.modules.articles.workflow import 文章查询
 from app.modules.articles.content import utcnow
 from app.modules.feed.service import 同步文章Feed条目, 清除Feed首页缓存
 from app.modules.stats.service import 清除博客统计缓存
+from app.modules.system.ssg import 通知SSG内容变更
 from app.modules.users.models import 用户
 
 logger = logging.getLogger(__name__)
 
 
-async def 提交博客发布事务(db: AsyncSession) -> None:
-    """提交快照及同一事务的操作日志，再刷新公开数据缓存。"""
+async def 提交博客发布事务(
+    db: AsyncSession,
+    *,
+    ssg_slug: str | None = None,
+    reason: str = "博客发布状态变更",
+) -> None:
+    """提交快照及同一事务的操作日志，再刷新公开数据缓存并按配置触发 SSG 增量更新。"""
     await db.commit()
     await 清除Feed首页缓存()
     await 清除博客统计缓存()
+    await 通知SSG内容变更(slugs=[ssg_slug] if ssg_slug else None, reason=reason)
     logger.info("博客发布事务已提交并刷新缓存")
 
 

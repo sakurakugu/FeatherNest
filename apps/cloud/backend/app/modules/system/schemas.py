@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+SSG更新模式 = Literal["on_publish", "scheduled"]
 
 
 class 仪表盘统计(BaseModel):
@@ -140,6 +143,8 @@ class 系统设置信息(BaseModel):
     comments_require_approval: bool = True
     tools_enabled: bool = False
     ai_chat_enabled: bool = False
+    ssg_update_mode: SSG更新模式 = "on_publish"
+    ssg_schedule_interval_minutes: int = 60
 
 
 class 公开系统设置信息(BaseModel):
@@ -159,6 +164,39 @@ class 系统设置更新(BaseModel):
     comments_require_approval: bool | None = None
     tools_enabled: bool | None = None
     ai_chat_enabled: bool | None = None
+    ssg_update_mode: SSG更新模式 | None = None
+    ssg_schedule_interval_minutes: int | None = Field(default=None, ge=5, le=1440)
+
+
+class SSG重建请求(BaseModel):
+    """手动触发 SSG 重建请求。"""
+
+    mode: Literal["incremental", "full"] = "incremental"
+    slugs: list[str] | None = None
+
+
+class SSG重建响应(BaseModel):
+    """手动触发 SSG 重建响应。"""
+
+    accepted: bool
+    status: str
+    mode: str
+
+
+class SSG状态信息(BaseModel):
+    """SSG 运行状态与配置摘要。"""
+
+    configured: bool
+    reachable: bool
+    update_mode: SSG更新模式
+    schedule_interval_minutes: int
+    status: str
+    pending: bool = False
+    last_started_at: str | None = None
+    last_finished_at: str | None = None
+    last_reason: str | None = None
+    last_result: dict[str, Any] | None = None
+    last_error: str | None = None
 
 
 class 页面浏览记录请求(BaseModel):
