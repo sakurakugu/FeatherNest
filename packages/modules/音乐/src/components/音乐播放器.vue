@@ -105,12 +105,22 @@ watch(
 </script>
 
 <template>
-  <div v-if="hasPlaylist" class="music-player widget-card" role="region" aria-label="音乐播放器">
+  <div class="music-player widget-card" role="region" aria-label="音乐播放器">
     <div class="widget-header">
       <span>音乐</span>
     </div>
 
-    <div class="music-body">
+    <div v-if="!hasPlaylist" class="music-empty">
+      <div class="empty-cover" aria-hidden="true">
+        <Icon icon="material-symbols:music-note-rounded" />
+      </div>
+      <div class="empty-copy">
+        <div class="empty-title">还没有播放内容</div>
+        <div class="empty-artist">点击正文音频前的播放按钮</div>
+      </div>
+    </div>
+
+    <div v-else class="music-body">
       <div class="track-row">
         <div class="cover-wrap">
           <Icon class="cover-placeholder" icon="material-symbols:music-note-rounded" />
@@ -316,6 +326,55 @@ watch(
   flex-direction: column;
   gap: 9px;
   padding: 0 12px 9px;
+}
+
+.music-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 16px 18px;
+}
+
+.empty-cover {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-radius: 50%;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.dark .empty-cover {
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.empty-cover :deep(.iconify) {
+  font-size: 1.7rem;
+  opacity: 0.45;
+}
+
+.empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.empty-title {
+  color: var(--text-primary);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.empty-artist {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .track-row {

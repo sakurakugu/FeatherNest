@@ -7,7 +7,6 @@ import {
   BlogSiteStatsWidget,
   BlogTagCloudWidget,
 } from '@feathernest/module-blog/widgets'
-import { MusicPlayerWidget } from '@feathernest/module-music'
 import ProfileCard from './个人资料卡.vue'
 
 defineProps<{
@@ -63,7 +62,6 @@ onBeforeUnmount(() => {
   <div ref="rootRef" :class="rootClass">
     <div v-if="shouldRenderWidgets" class="mobile-bottom-widgets">
       <ProfileCard />
-      <MusicPlayerWidget />
       <BlogTagCloudWidget :tags="popularTags" @tag-click="emit('tagClick', $event)" />
       <BlogCategoryListWidget :categories="categories" @category-click="emit('categoryClick', $event)" />
       <BlogSiteStatsWidget />

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, nextTick, ref } from 'vue'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import type { RenderedArticleMarkdown } from '@feathernest/module-articles/markdown'
+import { 使用文章音频 } from '../composables/使用文章音频'
 
-defineProps<{
+const props = defineProps<{
   title: string
   content: string
   articleViewMode: 'markdown' | 'mindmap'
@@ -14,17 +15,27 @@ const emit = defineEmits<{
   rendered: [result: RenderedArticleMarkdown]
 }>()
 
+const contentRef = ref<HTMLElement | null>(null)
+const { 扫描文章音频, 处理文章音频点击 } = 使用文章音频(() => props.title)
 const MarkdownMindmap = defineAsyncComponent(() => import('@feathernest/module-articles/components/Markdown思维导图.vue'))
+
+async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
+  emit('rendered', result)
+  await nextTick()
+  if (contentRef.value) {
+    扫描文章音频(contentRef.value)
+  }
+}
 </script>
 
 <template>
-  <div class="post-content-wrap">
+  <div ref="contentRef" class="post-content-wrap" @click="处理文章音频点击">
     <MarkdownRenderer
       v-if="articleViewMode === 'markdown'"
       class="article-markdown-preview"
       :content="content"
       :build-heading-id="buildHeadingId"
-      @rendered="emit('rendered', $event)"
+      @rendered="处理Markdown渲染"
     />
     <MarkdownMindmap
       v-else
@@ -66,5 +77,87 @@ const MarkdownMindmap = defineAsyncComponent(() => import('@feathernest/module-a
 .article-mindmap {
   width: 100%;
   min-height: 640px;
+}
+
+/* 文章内音频链接：保留原链接跳转，仅在链接前增加一个独立的播放按钮。 */
+.post-content-wrap :deep(.article-audio-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  max-width: 100%;
+  vertical-align: -0.3em;
+}
+
+.post-content-wrap :deep(.article-audio-button) {
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 1.55em;
+  height: 1.55em;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  border-radius: 50%;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  font: inherit;
+  line-height: 0;
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    color 0.18s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.post-content-wrap :deep(.article-audio-button:hover) {
+  border-color: var(--primary);
+  color: #ffffff;
+  background: var(--primary);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 26%, transparent);
+  transform: translateY(-1px);
+}
+
+.post-content-wrap :deep(.article-audio-button:active) {
+  transform: scale(0.94);
+}
+
+.post-content-wrap :deep(.article-audio-button:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--primary) 48%, transparent);
+  outline-offset: 2px;
+}
+
+.post-content-wrap :deep(.article-audio-button.is-current:not(.is-playing)) {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.post-content-wrap :deep(.article-audio-button.is-playing) {
+  border-color: var(--primary);
+  color: #ffffff;
+  background: var(--primary);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.post-content-wrap :deep(.article-audio-icon) {
+  display: block;
+  width: 0.98em;
+  height: 0.98em;
+  pointer-events: none;
+}
+
+.post-content-wrap :deep(.article-audio-icon--pause) {
+  display: none;
+}
+
+.post-content-wrap :deep(.article-audio-button.is-playing .article-audio-icon--play) {
+  display: none;
+}
+
+.post-content-wrap :deep(.article-audio-button.is-playing .article-audio-icon--pause) {
+  display: block;
 }
 </style>

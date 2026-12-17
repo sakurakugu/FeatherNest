@@ -38,7 +38,12 @@ const 状态 = ref<播放器状态>({
 })
 
 let audio: HTMLAudioElement | null = null
+let 音频框架: HTMLIFrameElement | null = null
 let listenersBound = false
+let 载入版本 = 0
+let 当前队列已开始播放 = false
+let 当前队列类型: 'config' | 'article' = 'config'
+let 已应用持久音量 = false
 // 播放器跨页面共享，监听器不能跟随首次使用它的组件卸载。
 const 播放器作用域 = effectScope(true)
 const 持久音量 = 播放器作用域.run(() => useStorage(音量存储键, 默认音乐音量, undefined, {
@@ -91,7 +96,7 @@ function 是否歌词地址(lrc: string) {
   return /^(https?:)?\/\//.test(lrc) || lrc.startsWith('/') || /\.(lrc|txt)(\?|#|$)/i.test(lrc)
 }
 
-async function 加载歌词(track: MusicTrack) {
+async function 加载歌词(track: MusicTrack, version: number) {
   状态.value.lyrics = []
   状态.value.currentLyricIndex = -1
 
@@ -111,9 +116,15 @@ async function 加载歌词(track: MusicTrack) {
         })
       : track.lrc
 
+    if (version !== 载入版本) {
+      return
+    }
     状态.value.lyrics = 解析歌词(lrcText)
     状态.value.lyricStatus = 状态.value.lyrics.length > 0 ? 'loaded' : 'none'
   } catch (error) {
+    if (version !== 载入版本) {
+      return
+    }
     console.warn('音乐歌词加载失败', error)
     状态.value.lyrics = []
     状态.value.lyricStatus = 'failed'
@@ -126,10 +137,38 @@ function 确保音频实例() {
   }
 
   if (!audio) {
-    audio = new Audio()
+    // HTMLMediaElement 不支持 referrerPolicy；把它放进无 Referrer 的隐藏文档，
+    // 才能正常播放校验 Referer、禁止热链的第三方 MP3。
+    if (!document.body) {
+      return null
+    }
+    const frame = document.createElement('iframe')
+    frame.hidden = true
+    frame.tabIndex = -1
+    frame.setAttribute('aria-hidden', 'true')
+    frame.setAttribute('referrerpolicy', 'no-referrer')
+    frame.style.display = 'none'
+    document.body.append(frame)
+    const audioElement = frame.contentDocument?.createElement('audio')
+    if (!audioElement) {
+      frame.remove()
+      return null
+    }
+    frame.contentDocument?.body.append(audioElement)
+    音频框架 = frame
+    audio = audioElement
     audio.preload = 'metadata'
-    audio.crossOrigin = 'anonymous'
     audio.volume = 状态.value.volume
+  }
+
+  if (!已应用持久音量) {
+    const savedVolume = Number.isFinite(持久音量.value)
+      ? Math.min(1, Math.max(0, 持久音量.value))
+      : 默认音乐音量
+    状态.value.volume = savedVolume
+    audio.volume = savedVolume
+    audio.muted = 状态.value.isMuted
+    已应用持久音量 = true
   }
 
   if (!listenersBound) {
@@ -180,6 +219,11 @@ function 同步播放状态() {
 }
 
 function 处理播放错误() {
+  // 切换音轨、取消预加载或静态生成中止媒体请求时，浏览器会报 MEDIA_ERR_ABORTED；
+  // 这并非播放失败，不应把错误提示留在播放器里。
+  if (audio?.error?.code === 1) {
+    return
+  }
   状态.value.error = '音频播放失败'
   状态.value.isPlaying = false
   console.warn('音乐播放失败', audio?.error)
@@ -198,29 +242,30 @@ function 获取随机索引() {
   return nextIndex
 }
 
-async function 载入歌曲(index: number, autoPlay = false) {
+function 载入歌曲(index: number, autoPlay = false) {
   const currentAudio = 确保音频实例()
   const track = 状态.value.playlist[index]
   if (!currentAudio || !track) {
     return
   }
 
+  const version = ++载入版本
+  currentAudio.pause()
   状态.value.currentIndex = index
   状态.value.currentTime = 0
   状态.value.duration = 0
   状态.value.error = null
+  状态.value.isPlaying = false
   currentAudio.src = track.url
-  await 加载歌词(track)
   currentAudio.load()
+  void 加载歌词(track, version)
 
   if (autoPlay) {
-    await 播放()
-  } else {
-    状态.value.isPlaying = false
+    void 播放()
   }
 }
 
-async function 初始化播放器() {
+function 初始化播放器() {
   if (状态.value.initialized) {
     return
   }
@@ -236,7 +281,7 @@ async function 初始化播放器() {
   状态.value.initialized = true
 
   if (状态.value.playlist.length > 0) {
-    await 载入歌曲(状态.value.playMode === 'random' ? 获取随机索引() : 0)
+    载入歌曲(状态.value.playMode === 'random' ? 获取随机索引() : 状态.value.currentIndex)
   }
 }
 
@@ -251,13 +296,31 @@ async function 播放() {
     currentAudio.src = track.url
   }
 
+  const version = 载入版本
+  当前队列已开始播放 = true
+  if (currentAudio.ended) {
+    currentAudio.currentTime = 0
+  }
+
   try {
     await currentAudio.play()
+    if (version !== 载入版本) {
+      return
+    }
     状态.value.isPlaying = true
     状态.value.error = null
   } catch (error) {
+    if (version !== 载入版本) {
+      return
+    }
+    const errorName = typeof error === 'object' && error && 'name' in error ? String(error.name) : ''
+    if (errorName === 'AbortError') {
+      return
+    }
     状态.value.isPlaying = false
-    状态.value.error = '浏览器阻止了自动播放，请手动点击播放'
+    状态.value.error = errorName === 'NotAllowedError'
+      ? '浏览器阻止了自动播放，请手动点击播放'
+      : '音频播放失败，请检查链接是否可用'
     console.warn('音乐播放被浏览器阻止或失败', error)
   }
 }
@@ -346,6 +409,85 @@ function 跳转到时间(time: number) {
   audio.currentTime = Math.min(audio.duration, Math.max(0, time))
 }
 
+function 是否相同播放队列(left: readonly MusicTrack[], right: readonly MusicTrack[]) {
+  if (left === right) {
+    return true
+  }
+  if (left.length !== right.length) {
+    return false
+  }
+  return left.every((track, index) => {
+    const other = right[index]
+    return other?.id === track.id
+      && other.name === track.name
+      && other.artist === track.artist
+      && other.url === track.url
+  })
+}
+
+function 重置队列状态() {
+  状态.value.currentTime = 0
+  状态.value.duration = 0
+  状态.value.error = null
+  状态.value.lyrics = []
+  状态.value.lyricStatus = 'none'
+  状态.value.currentLyricIndex = -1
+  当前队列已开始播放 = false
+}
+
+/**
+ * 为尚未开始播放的播放器准备文章音频队列。
+ * 用户已经听完或正在播放别的队列时保持现状，避免切换文章中断播放。
+ */
+function 准备播放队列(playlist: MusicTrack[]) {
+  if (playlist.length === 0 || (当前队列类型 === 'config' && 状态.value.playlist.length > 0)) {
+    return
+  }
+  if (是否相同播放队列(状态.value.playlist, playlist)) {
+    return
+  }
+  if (状态.value.isPlaying || 状态.value.currentTime > 0 || 当前队列已开始播放) {
+    return
+  }
+
+  当前队列类型 = 'article'
+  状态.value.playlist = playlist.slice()
+  状态.value.currentIndex = 0
+  重置队列状态()
+  if (状态.value.initialized) {
+    载入歌曲(0)
+  }
+}
+
+/**
+ * 显式播放文章中的一首音频；同一首再次点击时切换播放与暂停。
+ * 函数在第一个 await 之前就会调用 audio.play()，保留浏览器要求的用户手势。
+ */
+async function 播放队列曲目(playlist: MusicTrack[], index: number) {
+  const track = playlist[index]
+  if (!track) {
+    return
+  }
+
+  if (是否相同播放队列(状态.value.playlist, playlist)) {
+    if (状态.value.currentIndex === index) {
+      await 切换播放()
+      return
+    }
+    载入歌曲(index, true)
+    return
+  }
+
+  当前队列类型 = 'article'
+  状态.value.playlist = playlist.slice()
+  状态.value.currentIndex = index
+  重置队列状态()
+  if (!状态.value.initialized) {
+    初始化播放器()
+  }
+  载入歌曲(index, true)
+}
+
 function 切换播放模式() {
   const modes: MusicPlayMode[] = ['list', 'one', 'random']
   const currentIndex = modes.indexOf(状态.value.playMode)
@@ -401,6 +543,8 @@ export function 使用音乐播放器() {
     seek: 设置进度,
     seekToTime: 跳转到时间,
     playTrackByIndex: 播放指定歌曲,
+    准备播放队列,
+    播放队列曲目,
   }
 }
 
@@ -410,5 +554,7 @@ if (import.meta.hot) {
     audio?.pause()
     audio?.removeAttribute('src')
     audio?.load()
+    音频框架?.remove()
+    音频框架 = null
   })
 }

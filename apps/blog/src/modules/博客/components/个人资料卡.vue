@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
+import { Icon } from '@iconify/vue'
 import { siBilibili, siGithub } from 'simple-icons'
 import { onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -130,6 +130,12 @@ onBeforeUnmount(() => {
         <div class="profile-links">
           <a href="https://github.com/sakurakugu" target="_blank" class="profile-link" aria-label="GitHub">
             <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siGithub.svg" />
+          </a>
+          <a href="mailto:blog@sakurakugu.com" class="profile-link" 
+            aria-label="邮箱：blog@sakurakugu.com"
+            title="blog@sakurakugu.com"
+          >
+            <Icon icon="fa7-solid:envelope" class="profile-link-icon" />
           </a>
           <a href="https://space.bilibili.com/22731248" target="_blank" class="profile-link" aria-label="哔哩哔哩">
             <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siBilibili.svg" />
