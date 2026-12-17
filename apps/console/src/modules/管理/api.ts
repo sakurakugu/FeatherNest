@@ -2,6 +2,8 @@ import api from '../../shared/api'
 import type {
   AdminSettings,
   AICallLogListResponse,
+  AIConfigPayload,
+  AIModel,
   AISettings,
   AITestResponse,
   AnnouncementListQuery,
@@ -102,18 +104,26 @@ export async function 获取AI设置(): Promise<AISettings> {
   return data
 }
 
-export async function 更新AI设置(payload: Partial<AISettings>): Promise<AISettings> {
-  const { data } = await api.patch<AISettings>('/ai/settings', payload)
+export async function 更新AI设置(payload: AIConfigPayload): Promise<AISettings> {
+  const { data } = await api.put<AISettings>('/ai/settings', payload)
   return data
 }
 
-export async function 更新AI密钥(secret: string): Promise<AISettings> {
-  const { data } = await api.patch<AISettings>('/ai/secret', { secret })
+export async function 获取AI模型(base_url: string, secret?: string): Promise<AIModel[]> {
+  const { data } = await api.post<AIModel[]>('/ai/models', { base_url, secret }, { timeout: 25000 })
   return data
 }
 
-export async function 测试AI配置(message: string): Promise<AITestResponse> {
-  const { data } = await api.post<AITestResponse>('/ai/test', { message })
+export async function 测试AI配置(
+  message: string,
+  config: AIConfigPayload,
+  use_tools: boolean,
+): Promise<AITestResponse> {
+  const { data } = await api.post<AITestResponse>(
+    '/ai/test',
+    { message, config, use_tools },
+    { timeout: (config.timeout_seconds + 5) * 1000 },
+  )
   return data
 }
 
@@ -122,6 +132,8 @@ export async function 获取AI调用日志(
   pageSize: number,
   sortBy: string,
   sortOrder: 'asc' | 'desc',
+  status?: string,
+  source?: string,
 ): Promise<AICallLogListResponse> {
   const { data } = await api.get<AICallLogListResponse>('/ai/logs', {
     params: {
@@ -129,6 +141,8 @@ export async function 获取AI调用日志(
       page_size: pageSize,
       sort_by: sortBy,
       sort_order: sortOrder,
+      status: status || undefined,
+      source: source || undefined,
     },
   })
   return data

@@ -92,6 +92,13 @@ test('正常 EOF 不能冒充完成，已有增量仍交给调用方', async () 
   assert.deepEqual(chunks, ['部分内容'])
 })
 
+test('供应商错误事件保留错误信息并进入失败状态', async () => {
+  await assert.rejects(
+    读取聊天事件流(创建响应('data: {"error":"模型服务连接失败"}\n\n'), () => {}),
+    /模型服务连接失败/,
+  )
+})
+
 test('未结束的事件不应被拼成回复', async () => {
   const chunks = []
   await assert.rejects(

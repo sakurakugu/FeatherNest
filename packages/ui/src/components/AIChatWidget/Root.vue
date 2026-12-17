@@ -22,6 +22,7 @@ interface Props {
   title?: string
   placeholder?: string
   disabled?: boolean
+  allowAttachments?: boolean
   disableReasoning?: boolean
   activeSupport?: 客服信息 | null
 }
@@ -33,6 +34,7 @@ const props = withDefaults(defineProps<Props>(), {
   title: 'Helpful Chat',
   placeholder: '输入问题...',
   disabled: false,
+  allowAttachments: false,
   disableReasoning: false,
   activeSupport: null,
 })
@@ -126,6 +128,7 @@ function 停止生成() {
 }
 
 function 添加附件(files: File[]) {
+  if (!props.allowAttachments) return
   const supportedFiles: File[] = []
   const rejectedFileNames: string[] = []
 
@@ -375,6 +378,7 @@ onBeforeUnmount(() => {
               :attachments="附件列表"
               :placeholder="placeholder"
               :disabled="disabled"
+              :allow-attachments="allowAttachments"
               :is-generating="是否请求中"
               :can-send="是否可发送"
               :is-mobile-viewport="是否移动端"

@@ -54,8 +54,8 @@ def 获取工具(name: str) -> MCP工具定义:
     return 工具注册表[name]
 
 
-def 构建OpenAI工具定义() -> list[dict[str, Any]]:
-    """构建 OpenAI 兼容工具定义。"""
+def 构建OpenAI工具定义(*, permission: MCP工具权限 | None = None) -> list[dict[str, Any]]:
+    """构建 OpenAI 工具定义，并按需筛选权限。"""
     return [
         {
             "type": "function",
@@ -66,6 +66,7 @@ def 构建OpenAI工具定义() -> list[dict[str, Any]]:
             },
         }
         for tool in 列出工具()
+        if permission is None or tool.permission == permission
     ]
 
 

@@ -27,6 +27,11 @@ www.sakurakugu.com {
         reverse_proxy backend:8000
     }
 
+    @mcp path /mcp /mcp/*
+    handle @mcp {
+        reverse_proxy backend:8000
+    }
+
     handle {
         reverse_proxy frontend:80
     }

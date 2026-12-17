@@ -156,36 +156,57 @@ export interface 评论批量操作结果 {
   updated: number
 }
 
-export type AIAccessPolicy = 'login' | 'admin'
-
-export interface AISettings {
+export interface AIConfig {
   enabled: boolean
-  access_policy: AIAccessPolicy
-  provider: string
+  api_format: 'responses' | 'chat_completions'
   base_url: string
   model: string
-  max_tokens: number
+  max_output_tokens: number | null
   timeout_seconds: number
   system_prompt: string
-  allow_attachments: boolean
-  max_attachment_size_mb: number
-  daily_limit_per_user: number
+  reasoning_effort: string
+  tool_scope: 'off' | 'readonly' | 'full'
+  max_tool_rounds: number
+}
+
+export type AIConfigPayload = AIConfig & { secret?: string }
+
+export interface AISettings extends AIConfig {
   has_secret: boolean
   secret_updated_at: string | null
   updated_at: string | null
 }
 
-export interface AICallLog {
+export interface AIModel {
   id: string
-  provider: string
-  model: string
-  status: string
+  name: string
+  context_window: number | null
+  max_output_tokens: number | null
+  reasoning_levels: string[]
+  native_endpoints: string[]
+}
+
+export interface AITestResponse {
+  content: string
+  duration_ms: number
+  first_token_ms: number | null
   prompt_tokens: number | null
   completion_tokens: number | null
   total_tokens: number | null
-  duration_ms: number
+  cached_tokens: number | null
+  reasoning_tokens: number | null
+  tool_calls: number
+  finish_reason: string
+}
+
+export interface AICallLog extends Omit<AITestResponse, 'content' | 'finish_reason'> {
+  id: string
+  api_format: string
+  model: string
+  source: string
+  status: string
+  finish_reason: string | null
   message_count: number
-  attachment_count: number
   error_type: string | null
   error_message: string | null
   created_at: string
@@ -197,11 +218,6 @@ export interface AICallLogListResponse {
   page: number
   page_size: number
   pages: number
-}
-
-export interface AITestResponse {
-  content: string
-  duration_ms: number
 }
 
 export type MCPScope = 'mcp_readonly' | 'mcp_full'

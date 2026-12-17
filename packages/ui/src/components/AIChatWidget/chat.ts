@@ -105,6 +105,14 @@ export async function 读取聊天事件流(
 
       const payload: unknown = JSON.parse(value.data)
       if (
+        payload &&
+        typeof payload === 'object' &&
+        'error' in payload &&
+        typeof payload.error === 'string'
+      ) {
+        throw new Error(payload.error)
+      }
+      if (
         !payload ||
         typeof payload !== 'object' ||
         !('delta' in payload) ||

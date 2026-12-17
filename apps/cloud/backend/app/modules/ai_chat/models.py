@@ -21,19 +21,20 @@ class AI设置(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    access_policy: Mapped[str] = mapped_column(String(32), default="login", nullable=False)
-    provider: Mapped[str] = mapped_column(String(64), default="openai_compatible", nullable=False)
+    api_format: Mapped[str] = mapped_column(String(32), default="responses", nullable=False)
     base_url: Mapped[str] = mapped_column(String(1000), default="", nullable=False)
     model: Mapped[str] = mapped_column(String(200), default="", nullable=False)
-    max_tokens: Mapped[int] = mapped_column(Integer, default=1024, nullable=False)
-    timeout_seconds: Mapped[float] = mapped_column(default=30.0, nullable=False)
+    max_output_tokens: Mapped[int | None] = mapped_column(Integer)
+    timeout_seconds: Mapped[float] = mapped_column(default=300.0, nullable=False)
     system_prompt: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    allow_attachments: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    max_attachment_size_mb: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
-    daily_limit_per_user: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    reasoning_effort: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    tool_scope: Mapped[str] = mapped_column(String(16), default="readonly", nullable=False)
+    max_tool_rounds: Mapped[int] = mapped_column(Integer, default=8, nullable=False)
     secret_ciphertext: Mapped[str | None] = mapped_column(Text)
     secret_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utcnow,
@@ -46,20 +47,27 @@ class AI调用日志(Base):
     """AI 对话调用日志。"""
 
     __tablename__ = "ai_call_logs"
-    __table_args__ = (
-        Index("ix_ai_call_logs_status_created_at", "status", "created_at"),
-    )
+    __table_args__ = (Index("ix_ai_call_logs_status_created_at", "status", "created_at"),)
 
-    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    api_format: Mapped[str] = mapped_column(String(32), nullable=False)
     model: Mapped[str] = mapped_column(String(200), nullable=False)
+    source: Mapped[str] = mapped_column(String(100), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
     total_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer)
+    reasoning_tokens: Mapped[int | None] = mapped_column(Integer)
+    first_token_ms: Mapped[int | None] = mapped_column(Integer)
+    tool_calls: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    finish_reason: Mapped[str | None] = mapped_column(String(100))
     duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     message_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    attachment_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_type: Mapped[str | None] = mapped_column(String(100))
     error_message: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )

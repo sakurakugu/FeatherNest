@@ -9,6 +9,7 @@ const props = withDefaults(
     attachments: readonly 聊天附件[]
     placeholder: string
     disabled?: boolean
+    allowAttachments: boolean
     isGenerating: boolean
     canSend: boolean
     isMobileViewport: boolean
@@ -67,7 +68,7 @@ function 更新输入(event: Event) {
 }
 
 function 选择文件(files: File[]) {
-  if (files.length === 0) return
+  if (!props.allowAttachments || props.disabled || props.isGenerating || files.length === 0) return
   emit('addAttachments', files)
   isAttachmentMenuOpen.value = false
 }
@@ -83,6 +84,7 @@ function 处理外部点击(event: PointerEvent) {
 
 function 处理拖入(event: DragEvent) {
   event.preventDefault()
+  if (!props.allowAttachments || props.disabled || props.isGenerating) return
   dragDepth.value += 1
   isDraggingFiles.value = true
 }
@@ -138,6 +140,7 @@ onBeforeUnmount(() => {
   >
     <div class="ai-chat-composer__box" :class="{ 'ai-chat-composer__box--focused': isInputFocused, 'ai-chat-composer__box--dragging': isDraggingFiles }">
       <input
+        v-if="allowAttachments"
         ref="fileInputRef"
         type="file"
         multiple
@@ -187,12 +190,12 @@ onBeforeUnmount(() => {
       />
 
       <div class="ai-chat-composer__toolbar">
-        <div ref="attachmentMenuRef" class="ai-chat-composer__attachment-menu">
+        <div v-if="allowAttachments" ref="attachmentMenuRef" class="ai-chat-composer__attachment-menu">
           <button
             type="button"
             class="ai-chat-composer__round-button ai-chat-composer__round-button--secondary"
             aria-label="打开附件菜单"
-            :disabled="disabled"
+            :disabled="disabled || isGenerating"
             @click="isAttachmentMenuOpen = !isAttachmentMenuOpen"
           >
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -419,6 +422,7 @@ onBeforeUnmount(() => {
 }
 
 .ai-chat-composer__round-button--primary {
+  margin-left: auto;
   width: 36px;
   height: 36px;
   border: none;

@@ -200,15 +200,15 @@ export interface paths {
       cookie?: never
     }
     get: operations['\u83B7\u53D6AI\u8BBE\u7F6E_api_v1_ai_settings_get']
-    put?: never
+    put: operations['\u4FDD\u5B58AI\u8BBE\u7F6E_api_v1_ai_settings_put']
     post?: never
     delete?: never
     options?: never
     head?: never
-    patch: operations['\u4FDD\u5B58AI\u8BBE\u7F6E_api_v1_ai_settings_patch']
+    patch?: never
     trace?: never
   }
-  '/ai/secret': {
+  '/ai/models': {
     parameters: {
       query?: never
       header?: never
@@ -217,11 +217,11 @@ export interface paths {
     }
     get?: never
     put?: never
-    post?: never
+    post: operations['\u83B7\u53D6AI\u6A21\u578B_api_v1_ai_models_post']
     delete?: never
     options?: never
     head?: never
-    patch: operations['\u4FDD\u5B58AI\u5BC6\u94A5_api_v1_ai_secret_patch']
+    patch?: never
     trace?: never
   }
   '/ai/test': {
@@ -1904,6 +1904,38 @@ export interface paths {
     patch: operations['patch_settings_api_v1_system_settings_patch']
     trace?: never
   }
+  '/system/ssg/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['get_ssg_status_api_v1_system_ssg_status_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/system/ssg/rebuild': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['rebuild_ssg_api_v1_system_ssg_rebuild_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/widget/summary': {
     parameters: {
       query?: never
@@ -2496,6 +2528,86 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/scheduled-tasks/files': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/files/{file_path}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8BFB\u53D6\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__get']
+    put: operations['\u4FDD\u5B58\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__put']
+    post?: never
+    delete: operations['\u5220\u9664\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/dependencies/python': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u5B89\u88C5Python\u4F9D\u8D56_api_v1_scheduled_tasks_dependencies_python_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/dependencies/node': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u5B89\u88C5Node\u4F9D\u8D56_api_v1_scheduled_tasks_dependencies_node_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/scheduled-tasks/environment/global': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u5168\u5C40\u53D8\u91CF_api_v1_scheduled_tasks_environment_global_get']
+    put: operations['\u4FDD\u5B58\u5168\u5C40\u53D8\u91CF_api_v1_scheduled_tasks_environment_global_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/scheduled-tasks/runtimes': {
     parameters: {
       query?: never
@@ -2628,6 +2740,14 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    AI__Part: {
+      type?: 'text'
+      text?: string | null
+    }
+    'AI______-Input': {
+      base_url: string
+      secret?: string | null
+    }
     AnnouncementCreate: {
       title: string
       content?: string
@@ -2823,10 +2943,6 @@ export interface components {
       day_of_month?: number | null
       is_active?: boolean | null
     }
-    Body_AI___api_v1_ai_chat_post: {
-      messages?: string | null
-      files?: string[] | null
-    }
     Body________api_v1_articles__article_id__images_post: {
       file: string
     }
@@ -2987,6 +3103,10 @@ export interface components {
       | 'weekend'
       | 'holiday'
       | 'custom'
+    'SSG____-Input': {
+      mode?: 'incremental' | 'full'
+      slugs?: string[] | null
+    }
     TodoCreate: {
       title: string
       description?: string | null
@@ -3130,61 +3250,89 @@ export interface components {
       is_current?: boolean
     }
     app__modules__ai_chat__schemas__AI______1: {
-      enabled?: boolean | null
-      access_policy?: 'login' | null
-      provider?: string | null
-      base_url?: string | null
-      model?: string | null
-      max_tokens?: number | null
-      timeout_seconds?: number | null
-      system_prompt?: string | null
-      allow_attachments?: boolean | null
-      max_attachment_size_mb?: number | null
-      daily_limit_per_user?: number | null
+      id?: string | null
+      role: 'system' | 'user' | 'assistant'
+      content?: string
+      parts?: components['schemas']['AI__Part'][] | null
     }
     app__modules__ai_chat__schemas__AI______2: {
-      secret: string
+      messages: components['schemas']['app__modules__ai_chat__schemas__AI______1'][]
     }
     app__modules__ai_chat__schemas__AI______3: {
-      message: string
+      enabled?: boolean
+      api_format?: 'responses' | 'chat_completions'
+      base_url?: string
+      model?: string
+      max_output_tokens?: number | null
+      timeout_seconds?: number
+      system_prompt?: string
+      reasoning_effort?: string
+      tool_scope?: 'off' | 'readonly' | 'full'
+      max_tool_rounds?: number
+      secret?: string | null
     }
     app__modules__ai_chat__schemas__AI______4: {
-      enabled: boolean
-      access_policy: 'login'
-      provider: string
-      base_url: string
-      model: string
-      max_tokens: number
-      timeout_seconds: number
-      system_prompt: string
-      allow_attachments: boolean
-      max_attachment_size_mb: number
-      daily_limit_per_user: number
+      message: string
+      config?: components['schemas']['app__modules__ai_chat__schemas__AI______3'] | null
+      use_tools?: boolean
+    }
+    app__modules__ai_chat__schemas__AI______5: {
+      enabled?: boolean
+      api_format?: 'responses' | 'chat_completions'
+      base_url?: string
+      model?: string
+      max_output_tokens?: number | null
+      timeout_seconds?: number
+      system_prompt?: string
+      reasoning_effort?: string
+      tool_scope?: 'off' | 'readonly' | 'full'
+      max_tool_rounds?: number
       has_secret: boolean
       secret_updated_at?: string | null
       updated_at?: string | null
     }
-    app__modules__ai_chat__schemas__AI______5: {
+    app__modules__ai_chat__schemas__AI______6: {
+      id: string
+      name: string
+      context_window?: number | null
+      max_output_tokens?: number | null
+      reasoning_levels?: string[]
+      native_endpoints?: string[]
+    }
+    app__modules__ai_chat__schemas__AI______7: {
       content: string
       duration_ms: number
+      first_token_ms: number | null
+      prompt_tokens: number | null
+      completion_tokens: number | null
+      total_tokens: number | null
+      cached_tokens: number | null
+      reasoning_tokens: number | null
+      tool_calls: number
+      finish_reason: string
     }
-    app__modules__ai_chat__schemas__AI________1: {
+    app__modules__ai_chat__schemas__AI________2: {
       id: string
-      provider: string
+      api_format: string
       model: string
+      source: string
       status: string
       prompt_tokens: number | null
       completion_tokens: number | null
       total_tokens: number | null
+      cached_tokens: number | null
+      reasoning_tokens: number | null
+      first_token_ms: number | null
+      tool_calls: number
+      finish_reason: string | null
       duration_ms: number
       message_count: number
-      attachment_count: number
       error_type: string | null
       error_message: string | null
       created_at: string
     }
-    app__modules__ai_chat__schemas__AI________2: {
-      items: components['schemas']['app__modules__ai_chat__schemas__AI________1'][]
+    app__modules__ai_chat__schemas__AI________3: {
+      items: components['schemas']['app__modules__ai_chat__schemas__AI________2'][]
       total: number
       page: number
       page_size: number
@@ -3987,7 +4135,6 @@ export interface components {
       cron?: string
       timezone?: string
       enabled?: boolean
-      timeout_seconds?: number
       environment?: {
         [key: string]: string
       } | null
@@ -4002,7 +4149,6 @@ export interface components {
       cron: string
       timezone: string
       enabled: boolean
-      timeout_seconds: number
       environment_keys: string[]
       notify_on: string
       channel_ids: string[]
@@ -4045,6 +4191,26 @@ export interface components {
       finished_at: string | null
       output: string
     }
+    app__modules__system__schemas__SSG______2: {
+      configured: boolean
+      reachable: boolean
+      update_mode: 'on_publish' | 'scheduled'
+      schedule_interval_minutes: number
+      status: string
+      pending?: boolean
+      last_started_at?: string | null
+      last_finished_at?: string | null
+      last_reason?: string | null
+      last_result?: {
+        [key: string]: unknown
+      } | null
+      last_error?: string | null
+    }
+    app__modules__system__schemas__SSG______3: {
+      accepted: boolean
+      status: string
+      mode: string
+    }
     app__modules__system__schemas_______: {
       total_articles: number
       total_views: number
@@ -4063,6 +4229,8 @@ export interface components {
       comments_require_approval?: boolean | null
       tools_enabled?: boolean | null
       ai_chat_enabled?: boolean | null
+      ssg_update_mode?: ('on_publish' | 'scheduled') | null
+      ssg_schedule_interval_minutes?: number | null
     }
     app__modules__system__schemas________1: {
       total_articles: number
@@ -4104,6 +4272,8 @@ export interface components {
       comments_require_approval?: boolean
       tools_enabled?: boolean
       ai_chat_enabled?: boolean
+      ssg_update_mode?: 'on_publish' | 'scheduled'
+      ssg_schedule_interval_minutes?: number
     }
     app__modules__system__schemas____________2: {
       start_date: string
@@ -4509,9 +4679,9 @@ export interface operations {
       path?: never
       cookie?: never
     }
-    requestBody?: {
+    requestBody: {
       content: {
-        'multipart/form-data': components['schemas']['Body_AI___api_v1_ai_chat_post']
+        'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______2']
       }
     }
     responses: {
@@ -4547,74 +4717,12 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______4']
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______5']
         }
       }
     }
   }
-  '\u4FDD\u5B58AI\u8BBE\u7F6E_api_v1_ai_settings_patch': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______1']
-      }
-    }
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______4']
-        }
-      }
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  '\u4FDD\u5B58AI\u5BC6\u94A5_api_v1_ai_secret_patch': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______2']
-      }
-    }
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______4']
-        }
-      }
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  '\u6D4B\u8BD5AI\u914D\u7F6E_api_v1_ai_test_post': {
+  '\u4FDD\u5B58AI\u8BBE\u7F6E_api_v1_ai_settings_put': {
     parameters: {
       query?: never
       header?: never
@@ -4645,6 +4753,68 @@ export interface operations {
       }
     }
   }
+  '\u83B7\u53D6AI\u6A21\u578B_api_v1_ai_models_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AI______-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______6'][]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6D4B\u8BD5AI\u914D\u7F6E_api_v1_ai_test_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______4']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI______7']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   '\u83B7\u53D6AI\u8C03\u7528\u65E5\u5FD7_api_v1_ai_logs_get': {
     parameters: {
       query?: {
@@ -4652,13 +4822,17 @@ export interface operations {
         page_size?: number
         sort_by?:
           | 'created_at'
-          | 'provider'
+          | 'api_format'
           | 'model'
           | 'status'
           | 'duration_ms'
+          | 'first_token_ms'
           | 'message_count'
           | 'total_tokens'
+          | 'tool_calls'
         sort_order?: 'asc' | 'desc'
+        status?: ('running' | 'success' | 'error' | 'cancelled' | 'incomplete') | null
+        source?: string | null
       }
       header?: never
       path?: never
@@ -4671,7 +4845,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI________2']
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI________3']
         }
       }
       422: {
@@ -8515,6 +8689,56 @@ export interface operations {
       }
     }
   }
+  get_ssg_status_api_v1_system_ssg_status_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__system__schemas__SSG______2']
+        }
+      }
+    }
+  }
+  rebuild_ssg_api_v1_system_ssg_rebuild_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SSG____-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__system__schemas__SSG______3']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   widget_summary_api_v1_widget_summary_get: {
     parameters: {
       query?: {
@@ -10042,6 +10266,234 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__notifications__schemas__________7']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5217\u51FA\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  '\u8BFB\u53D6\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        file_path: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u4FDD\u5B58\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__put': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        file_path: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u811A\u672C\u6587\u4EF6_api_v1_scheduled_tasks_files__file_path__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        file_path: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5B89\u88C5Python\u4F9D\u8D56_api_v1_scheduled_tasks_dependencies_python_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5B89\u88C5Node\u4F9D\u8D56_api_v1_scheduled_tasks_dependencies_node_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u5168\u5C40\u53D8\u91CF_api_v1_scheduled_tasks_environment_global_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  '\u4FDD\u5B58\u5168\u5C40\u53D8\u91CF_api_v1_scheduled_tasks_environment_global_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
         }
       }
       422: {
