@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  Delete,
-  DocumentAdd,
-  EditPen,
-  MagicStick,
-  Select,
-} from '@element-plus/icons-vue'
+import { ArrowLeft, Delete, MagicStick, Select } from '@element-plus/icons-vue'
 import api, { 获取API错误消息 } from '@feathernest/api'
-import { PageSectionShell, 补足刷新时长 } from '@feathernest/ui'
+import { 补足刷新时长 } from '@feathernest/ui'
 import { Columns2, Eye, FilePenLine } from '@lucide/vue'
 import { diffLines, diffWordsWithSpace } from 'diff'
 import {
@@ -82,15 +75,11 @@ import { 下载文章Markdown } from '../文章Markdown导出'
 
 const props = withDefaults(
   defineProps<{
-    showBack?: boolean
-    backTo?: string
     embedded?: boolean
     splitEdit?: boolean
     articleId?: string
   }>(),
   {
-    showBack: false,
-    backTo: '/articles',
     embedded: false,
     articleId: '',
   },
@@ -2155,14 +2144,8 @@ async function 删除选中未使用文章图片() {
         >
       </div>
     </header>
-    <PageSectionShell
-      class="article-editor-shell"
-      :title="isEdit ? '编辑文章' : '写文章'"
-      :icon="isEdit ? EditPen : DocumentAdd"
-      title-tag="h2"
-      :show-back="props.showBack"
-      :to="props.backTo"
-    >
+    <!-- 只在文章管理的写作层内使用，不再挂独立的页面外壳 -->
+    <div class="article-editor-shell">
       <ElSkeleton :loading="loading" animated>
         <ElForm
           label-position="top"
@@ -2590,7 +2573,7 @@ async function 删除选中未使用文章图片() {
           </aside>
         </ElForm>
       </ElSkeleton>
-    </PageSectionShell>
+    </div>
   </div>
 </template>
 
@@ -2604,8 +2587,13 @@ async function 删除选中未使用文章图片() {
   box-sizing: border-box;
 }
 
-.article-editor-shell :deep(.page-section-shell__header) {
-  display: none;
+.article-editor-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
 .editor-form-item:deep(.el-form-item__label) {
@@ -3600,22 +3588,6 @@ async function 删除选中未使用文章图片() {
   width: 14px;
   height: 14px;
   flex: none;
-}
-.writing-sheet .article-editor-shell {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  gap: 0;
-}
-.writing-sheet :deep(.page-section-shell__body) {
-  display: flex;
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
 }
 .writing-sheet :deep(.el-skeleton) {
   display: flex;

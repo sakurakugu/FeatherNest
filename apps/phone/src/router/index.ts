@@ -68,12 +68,6 @@ const router = createRouter({
       meta: { requiresAuth: true, tabBarId: 'articles' },
     },
     {
-      path: '/articles/edit/:id?',
-      name: 'ArticleEditor',
-      component: () => import('@/modules/文章/pages/文章编辑页面.vue'),
-      meta: { requiresAuth: true, hideTabBar: true },
-    },
-    {
       path: '/materials',
       name: 'materials',
       component: () => import('@/modules/资料库/pages/资料库页面.vue'),

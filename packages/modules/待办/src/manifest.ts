@@ -7,7 +7,7 @@ export default {
     {
       path: 'todos',
       name: 'DashboardTodos',
-      component: () => import('@feathernest/module-todos').then((module) => module.TodosPage),
+      component: () => import('@feathernest/module-todos').then((module) => module.TodosManagerPage),
       meta: { title: '待办事项', searchPlaceholder: '搜索待办', searchTarget: 'current' },
     },
   ],
