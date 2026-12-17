@@ -130,6 +130,14 @@ export default defineConfig({
     proxy: {
       ...createFrontendServerConfig(path.resolve(__dirname, '../..')).proxy,
       '/admin': { target: 'http://localhost:5176', ws: true },
+      '/rss.xml': {
+        target: 'http://localhost:8000',
+        rewrite: () => '/api/v1/rss.xml',
+      },
+      '/atom.xml': {
+        target: 'http://localhost:8000',
+        rewrite: () => '/api/v1/atom.xml',
+      },
     },
   },
   build: {

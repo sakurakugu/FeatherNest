@@ -2,8 +2,7 @@
 import { Icon } from '@iconify/vue'
 import { 使用文章存储, type CategoryRecord } from '@feathernest/module-articles'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
-import type { BlogViewMode } from '@feathernest/module-blog/view'
-import readingTime from 'reading-time/lib/reading-time'
+import { 格式化阅读时间, 计算阅读时间, type BlogViewMode } from '@feathernest/module-blog/view'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { 使用横幅图片 } from '../composables/使用横幅图片'
@@ -82,7 +81,7 @@ const pageTitleMap: Record<string, string> = {
   sponsor: '赞助支持',
   media: '作品推荐列表',
   gallery: '相册',
-  rss: 'RSS 订阅',
+  rss: 'RSS / Atom 订阅',
 }
 const pageTitle = computed(() => pageTitleMap[props.viewMode] || '')
 
@@ -108,11 +107,7 @@ const typewriterTexts = computed(() => {
 /* ==================== 文章页元信息 ==================== */
 const readingTimeInfo = computed(() => {
   if (!articleStore.current?.content) return null
-  const rt = readingTime(articleStore.current.content)
-  return {
-    minutes: Math.max(1, Math.round(rt.minutes)),
-    words: articleStore.current.word_count,
-  }
+  return 计算阅读时间(articleStore.current.content, articleStore.current.word_count)
 })
 
 function formatDate(date: string | null | undefined) {
@@ -182,7 +177,7 @@ function formatDate(date: string | null | undefined) {
                   </span>
                   <span v-if="readingTimeInfo" class="banner-meta-item">
                     <Icon icon="material-symbols:schedule-outline-rounded" class="banner-meta-icon" />
-                    <span>{{ readingTimeInfo.minutes }} 分钟 · 阅读时间</span>
+                    <span>{{ 格式化阅读时间(readingTimeInfo.minutes) }} · 阅读时间</span>
                   </span>
                 </div>
               </div>

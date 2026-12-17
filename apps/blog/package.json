@@ -40,6 +40,7 @@
     "@feathernest/module-todos": "*",
     "@feathernest/theme": "*",
     "@feathernest/ui": "*",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
     "@vscode/markdown-it-katex": "^1.1.2",
     "@vueuse/core": "^15.0.0",
     "axios": "^1.20.0",
@@ -59,8 +60,8 @@
     "mouse-firework": "^0.3.0",
     "pinia": "^4.1.0",
     "qrcode": "^1.5.4",
-    "reading-time": "^1.5.0",
     "simple-icons": "^16.35.0",
+    "takumi-js": "2.23.1",
     "vue": "^3.5.44",
     "vue-echarts": "^8.3.2",
     "vue-router": "^5.4.0"

@@ -1,0 +1,126 @@
+"""RSS 与 Atom 订阅 XML 生成测试。"""
+
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+from app.core.config import settings
+from app.integrations.rss.service import 构建Atom_XML, 构建RSS_XML
+
+ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
+
+
+def _文章条目(
+    *,
+    slug: str = "hello",
+    title: str = "标题",
+    excerpt: str | None = "摘要",
+    username: str = "alice",
+    published_at: datetime | None = None,
+    edited_at: datetime | None = None,
+):
+    """构造供订阅生成逻辑使用的文章 Feed 条目。"""
+    发布时间 = published_at or datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    return SimpleNamespace(
+        type="article",
+        published_at=发布时间,
+        article=SimpleNamespace(
+            slug=slug,
+            title=title,
+            excerpt=excerpt,
+            author=SimpleNamespace(username=username),
+            published_at=发布时间,
+            last_edited_at=edited_at or 发布时间,
+            updated_at=edited_at or 发布时间,
+        ),
+    )
+
+
+class 订阅XML生成测试(unittest.TestCase):
+    def test_Atom包含标准结构和文章字段(self):
+        edited_at = datetime(2026, 1, 3, 12, 0, tzinfo=timezone(timedelta(hours=8)))
+        items = [
+            _文章条目(
+                title="标题 & <xml>\x00",
+                excerpt="摘要 <b>内容</b>",
+                edited_at=edited_at,
+            ),
+        ]
+        with patch.object(settings, "SITE_URL", "https://example.test/"):
+            xml = 构建Atom_XML(items, title="测试站点", subtitle="测试订阅")
+
+        feed = ET.fromstring(xml)
+        self.assertEqual(feed.tag, "{http://www.w3.org/2005/Atom}feed")
+        self.assertEqual(feed.findtext("a:id", namespaces=ATOM_NS), "https://example.test/")
+        self.assertEqual(feed.findtext("a:title", namespaces=ATOM_NS), "测试站点")
+        self.assertEqual(feed.findtext("a:subtitle", namespaces=ATOM_NS), "测试订阅")
+        self.assertEqual(feed.findtext("a:updated", namespaces=ATOM_NS), "2026-01-03T04:00:00Z")
+        feed_links = {node.get("rel"): node.get("href") for node in feed.findall("a:link", ATOM_NS)}
+        self.assertEqual(
+            feed_links,
+            {"alternate": "https://example.test/", "self": "https://example.test/atom.xml"},
+        )
+
+        entries = feed.findall("a:entry", ATOM_NS)
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry.findtext("a:id", namespaces=ATOM_NS), "https://example.test/blog/hello")
+        self.assertEqual(entry.findtext("a:title", namespaces=ATOM_NS), "标题 & <xml>")
+        entry_links = entry.findall("a:link", ATOM_NS)
+        self.assertEqual(
+            [(node.get("rel"), node.get("href")) for node in entry_links],
+            [("alternate", "https://example.test/blog/hello")],
+        )
+        self.assertEqual(entry.findtext("a:published", namespaces=ATOM_NS), "2026-01-02T03:04:05Z")
+        self.assertEqual(entry.findtext("a:updated", namespaces=ATOM_NS), "2026-01-03T04:00:00Z")
+        self.assertEqual(entry.findtext("a:author/a:name", namespaces=ATOM_NS), "alice")
+        self.assertEqual(entry.findtext("a:summary", namespaces=ATOM_NS), "摘要 <b>内容</b>")
+        self.assertIsNone(entry.find("a:content", ATOM_NS))
+
+    def test_Atom过滤非文章条目并取最新更新时间(self):
+        newer = datetime(2026, 2, 1, tzinfo=timezone.utc)
+        older = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        items = [
+            _文章条目(slug="older", edited_at=older),
+            SimpleNamespace(type="moment", published_at=newer, article=None),
+            _文章条目(slug="newer", edited_at=newer),
+        ]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            feed = ET.fromstring(构建Atom_XML(items))
+
+        entries = feed.findall("a:entry", ATOM_NS)
+        self.assertEqual(
+            [entry.findtext("a:id", namespaces=ATOM_NS) for entry in entries],
+            ["https://example.test/blog/older", "https://example.test/blog/newer"],
+        )
+        self.assertEqual(feed.findtext("a:updated", namespaces=ATOM_NS), "2026-02-01T00:00:00Z")
+
+    def test_Atom无文章时仍生成合法订阅源(self):
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            feed = ET.fromstring(构建Atom_XML([]))
+
+        self.assertEqual(feed.findall("a:entry", ATOM_NS), [])
+        self.assertTrue(feed.findtext("a:updated", namespaces=ATOM_NS).endswith("Z"))
+
+    def test_RSS仍只输出文章且正常转义(self):
+        items = [
+            _文章条目(title="标题 & <x>", excerpt="摘要"),
+            SimpleNamespace(type="moment", published_at=datetime.now(timezone.utc), article=None),
+        ]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            rss = ET.fromstring(构建RSS_XML(items))
+
+        channel = rss.find("channel")
+        self.assertEqual(channel.findtext("title"), "Sakurakuguの小窝")
+        rss_items = channel.findall("item")
+        self.assertEqual(len(rss_items), 1)
+        self.assertEqual(rss_items[0].findtext("title"), "标题 & <x>")
+        self.assertEqual(rss_items[0].findtext("link"), "https://example.test/blog/hello")
+
+
+if __name__ == "__main__":
+    unittest.main()

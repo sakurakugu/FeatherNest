@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
+import { 格式化阅读时间 } from '../utils/阅读时间'
 
 const props = defineProps<{
   publishedAt: string | null | undefined
@@ -82,7 +83,7 @@ const hasUpdate = updatedStr && updatedStr !== publishedStr
         <Icon icon="material-symbols:timer-outline-rounded" class="meta-svg" />
       </div>
       <span class="meta-text"
-        >约 {{ readingTimeInfo.minutes }} 分钟 · {{ readingTimeInfo.words }} 字</span
+        >约 {{ 格式化阅读时间(readingTimeInfo.minutes) }} · {{ readingTimeInfo.words }} 字</span
       >
     </div>
   </div>

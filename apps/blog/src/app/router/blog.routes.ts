@@ -62,6 +62,10 @@ export const blogRoutes: RouteRecordRaw[] = [
     meta: { blogView: 'rss', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
   },
   {
+    path: '/atom',
+    redirect: '/rss',
+  },
+  {
     path: '/blog/:slug',
     name: 'ArticleDetail',
     component: () => import('../../modules/博客/pages/博客首页.vue'),

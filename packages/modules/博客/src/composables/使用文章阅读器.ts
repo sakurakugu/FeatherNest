@@ -12,6 +12,7 @@ import {
   type ArticleNavigationRecord,
 } from '@feathernest/module-articles'
 import type { RenderedArticleMarkdown } from '@feathernest/module-articles/markdown'
+import { 计算阅读时间 } from '../utils/阅读时间'
 
 export interface TocItem {
   id: string
@@ -22,22 +23,6 @@ export interface TocItem {
 interface UseArticleReaderOptions {
   slug: () => string
   onTocUpdate: (items: TocItem[]) => void
-}
-
-const 每分钟阅读字数 = 320
-
-function 统计纯文本字数(content: string): number {
-  const 纯文本 = content
-    .replaceAll(/```[\s\S]*?```/g, ' ')
-    .replaceAll(/`[^`\n]+`/g, ' ')
-    .replaceAll(/!\[[^\]]*]\([^)]*\)/g, ' ')
-    .replaceAll(/\[[^\]]*]\([^)]*\)/g, ' ')
-    .replaceAll(/<[^>]+>/g, ' ')
-    .replaceAll(/[#>*_\-[\]()]/g, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
-
-  return 纯文本.replaceAll(/\s/g, '').length
 }
 
 export function 使用文章阅读器(options: UseArticleReaderOptions) {
@@ -62,11 +47,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
 
   const readingTimeInfo = computed(() => {
     if (!articleStore.current?.content) return null
-    const words = articleStore.current.word_count || 统计纯文本字数(articleStore.current.content)
-    return {
-      minutes: Math.max(1, Math.ceil(words / 每分钟阅读字数)),
-      words,
-    }
+    return 计算阅读时间(articleStore.current.content, articleStore.current.word_count)
   })
 
   const articleUrl = computed(() => {

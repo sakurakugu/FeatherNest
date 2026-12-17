@@ -23,6 +23,16 @@ www.sakurakugu.com {
         reverse_proxy backend:8000
     }
 
+    handle /rss.xml {
+        rewrite * /api/v1/rss.xml
+        reverse_proxy backend:8000
+    }
+
+    handle /atom.xml {
+        rewrite * /api/v1/atom.xml
+        reverse_proxy backend:8000
+    }
+
     handle /files/* {
         reverse_proxy backend:8000
     }

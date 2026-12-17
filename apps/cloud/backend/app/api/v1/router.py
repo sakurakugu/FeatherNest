@@ -10,7 +10,7 @@ from app.modules.auth.browser_api import router as auth_browser_router
 from app.modules.auth.dev_api import router as auth_dev_router
 from app.modules.ai_chat.api import router as ai_chat_router
 from app.integrations.holiday.api import router as calendar_router
-from app.integrations.rss.api import router as rss_router
+from app.integrations.rss.api import atom_router, router as rss_router
 from app.modules.announcements.api import router as announcements_router
 from app.modules.articles.api import router as articles_router
 from app.modules.articles.ai_api import router as articles_ai_router
@@ -66,6 +66,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         friend_links_router,
         feed_router,
         rss_router,
+        atom_router,
         moments_router,
         notifications_router,
         scheduled_tasks_router,

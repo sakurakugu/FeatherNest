@@ -1,37 +1,33 @@
 <script setup lang="ts">
+import { fetchFeedList, type FeedArticleRecord, type FeedItemRecord } from '@feathernest/module-blog/feed'
 import { Icon } from '@iconify/vue'
 import { onMounted, ref } from 'vue'
-import { fetchFeedList, type FeedArticleRecord, type FeedItemRecord } from '@feathernest/module-blog/feed'
-import { 解析当前API基地址 } from '../../../shared/api/runtime'
 import CopyButton from './复制按钮.vue'
+import SubscriptionIcon from './订阅图标.vue'
 
-
-function isAbsoluteHttpUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value)
+function 解析订阅地址(文件名: string): string {
+  return new URL(`/${文件名}`, window.location.origin).toString()
 }
 
-function normalizeBaseUrl(value: string): string {
-  return value.trim().replace(/\/+$/, '')
-}
+const 订阅源列表 = [
+  {
+    图标: 'material-symbols:rss-feed',
+    链接标题: 'RSS 链接',
+    链接说明: '复制链接到你的 RSS 阅读器',
+    成功提示: 'RSS 链接已复制到剪贴板！',
+    无障碍标签: '复制 RSS 链接',
+    地址: 解析订阅地址('rss.xml'),
+  },
+  {
+    图标: 'fa7-solid:atom',
+    链接标题: 'Atom 链接',
+    链接说明: '复制链接到你的 Atom 阅读器',
+    成功提示: 'Atom 链接已复制到剪贴板！',
+    无障碍标签: '复制 Atom 链接',
+    地址: 解析订阅地址('atom.xml'),
+  },
+]
 
-function resolveRssUrl(): string {
-  const configuredServerBase =
-    import.meta.env.VITE_SERVER_API_BASE?.trim()
-    || import.meta.env.VITE_PRODUCTION_API_BASE?.trim()
-  const currentApiBase = normalizeBaseUrl(解析当前API基地址())
-
-  if (configuredServerBase) {
-    return `${normalizeBaseUrl(configuredServerBase)}/rss.xml`
-  }
-
-  if (isAbsoluteHttpUrl(currentApiBase)) {
-    return `${currentApiBase}/rss.xml`
-  }
-
-  return new URL(`${currentApiBase}/rss.xml`, window.location.origin).toString()
-}
-
-const rssUrl = resolveRssUrl()
 const recentPosts = ref<FeedArticleRecord[]>([])
 
 async function loadRecentPosts() {
@@ -59,39 +55,43 @@ onMounted(() => {
 
 <template>
   <div class="rss-view">
-    <!-- RSS 标题和介绍 -->
+    <!-- 订阅标题和介绍 -->
     <div class="rss-card rss-header">
       <div class="rss-header-inner">
         <div class="rss-icon-wrap">
-          <Icon icon="material-symbols:rss-feed" class="rss-icon" />
+          <SubscriptionIcon class="rss-icon" />
         </div>
-        <div class="rss-title">RSS 订阅</div>
+        <div class="rss-title">RSS / Atom 订阅</div>
         <p class="rss-subtitle">
-          通过 RSS 订阅，第一时间获取最新文章和动态
+          通过 RSS 或 Atom 订阅，第一时间获取最新文章和动态
         </p>
       </div>
     </div>
 
-    <!-- RSS 链接复制区域 -->
-    <div class="rss-card rss-link-card">
+    <!-- 订阅链接复制区域 -->
+    <div
+      v-for="订阅源 in 订阅源列表"
+      :key="订阅源.地址"
+      class="rss-card rss-link-card"
+    >
       <div class="rss-link-row">
         <div class="rss-link-info">
           <div class="rss-link-icon-wrap">
-            <Icon icon="material-symbols:link" class="rss-link-icon" />
+            <Icon :icon="订阅源.图标" class="rss-link-icon" />
           </div>
           <div class="rss-link-text">
-            <h3 class="rss-link-title">RSS 链接</h3>
-            <p class="rss-link-desc">复制链接到你的 RSS 阅读器</p>
+            <h3 class="rss-link-title">{{ 订阅源.链接标题 }}</h3>
+            <p class="rss-link-desc">{{ 订阅源.链接说明 }}</p>
           </div>
         </div>
         <div class="rss-link-actions">
-          <code class="rss-url-code">{{ rssUrl }}</code>
+          <code class="rss-url-code">{{ 订阅源.地址 }}</code>
           <CopyButton
             class="rss-copy-btn"
-            :text="rssUrl"
-            成功提示="RSS 链接已复制到剪贴板！"
+            :text="订阅源.地址"
+            :成功提示="订阅源.成功提示"
             失败提示="复制失败，请手动复制链接"
-            无障碍标签="复制 RSS 链接"
+            :无障碍标签="订阅源.无障碍标签"
           >
             复制链接
           </CopyButton>
@@ -128,15 +128,15 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- RSS 说明 -->
+    <!-- 订阅格式说明 -->
     <div class="rss-card rss-about-card">
       <h2 class="rss-section-title">
         <Icon icon="material-symbols:help-outline" class="rss-section-icon" />
-        什么是 RSS？
+        什么是 RSS 和 Atom？
       </h2>
       <div class="rss-about-body">
         <p>
-          RSS（Really Simple Syndication）是一种用于发布经常更新内容的标准格式。通过 RSS，你可以：
+          RSS 和 Atom 都是用于发布经常更新内容的标准订阅格式，两种订阅源内容相同，选择其中一个即可。通过订阅，你可以：
         </p>
         <ul class="rss-benefit-list">
           <li>及时获取网站最新内容，无需手动访问</li>
@@ -145,7 +145,7 @@ onMounted(() => {
           <li>享受无广告的纯净阅读体验</li>
         </ul>
         <p class="rss-about-tip">
-          推荐使用 Feedly、Inoreader 或其他 RSS 阅读器来订阅本站。
+          推荐使用 <a href="https://feedly.com/" target="_blank" rel="noopener noreferrer">Feedly</a>、<a href="https://www.inoreader.com/" target="_blank" rel="noopener noreferrer">Inoreader</a>、<a href="https://github.com/ReadYouApp/ReadYou" target="_blank" rel="noopener noreferrer">ReadYou</a>、<a href="https://folo.is/" target="_blank" rel="noopener noreferrer">Folo</a> 或其他支持 RSS / Atom 的阅读器订阅本站。
         </p>
       </div>
     </div>
@@ -389,6 +389,31 @@ onMounted(() => {
   font-size: 0.8rem;
   color: var(--text-tertiary);
   margin: 0;
+}
+
+/* 与“关于我”页面的 Markdown 超链接保持一致：虚线下划线，悬停时改为虚线下边框并加浅色背景。 */
+.rss-about-tip a {
+  color: var(--el-color-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    text-decoration-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.rss-about-tip a:hover,
+.rss-about-tip a:active {
+  background: var(--bg-hover, var(--btn-plain-bg-hover));
+  border-bottom: 1px dashed var(--el-color-primary);
+  text-decoration: none;
 }
 
 /* 桌面端布局 */

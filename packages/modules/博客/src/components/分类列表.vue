@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Icon } from '@iconify/vue'
 import type { CategoryRecord } from '@feathernest/module-articles'
+import { ref } from 'vue'
 
 defineProps<{
   categories: CategoryRecord[]
@@ -8,6 +10,8 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'category-click', slug: string): void
 }>()
+
+const expanded = ref(false)
 </script>
 
 <template>
@@ -15,7 +19,7 @@ const emit = defineEmits<{
     <div class="widget-header">
       <span>分类</span>
     </div>
-    <div class="category-list">
+    <div class="category-list" :class="{ 'is-collapsed': !expanded && categories.length > 3 }">
       <div
         v-for="cat in categories"
         :key="cat.id"
@@ -27,6 +31,22 @@ const emit = defineEmits<{
       </div>
       <div v-if="categories.length === 0" class="empty-text">暂无分类</div>
     </div>
+    <button
+      v-if="categories.length > 3"
+      class="category-expand"
+      type="button"
+      :aria-expanded="expanded"
+      :aria-label="expanded ? '收起分类列表' : '展开更多分类'"
+      @click="expanded = !expanded"
+    >
+      <Icon
+        :icon="
+          expanded ? 'material-symbols:keyboard-arrow-up-rounded' : 'material-symbols:more-horiz'
+        "
+        class="category-expand-icon"
+      />
+      <span>{{ expanded ? '收起' : '更多' }}</span>
+    </button>
   </div>
 </template>
 
@@ -35,7 +55,11 @@ const emit = defineEmits<{
   background: var(--card-bg-transparent);
   border-radius: var(--radius-large);
   overflow: hidden;
-  transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, border-color 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    background-color 0.2s,
+    border-color 0.2s;
   border: 1px solid rgba(255, 255, 255, 0.45);
   backdrop-filter: blur(18px);
   box-shadow: 0 12px 28px rgba(148, 163, 184, 0.14);
@@ -94,6 +118,39 @@ const emit = defineEmits<{
   flex-direction: column;
   gap: 2px;
   padding: 0 16px 16px;
+  overflow: hidden;
+  transition: max-height 0.3s ease;
+}
+
+/* 分类项 40px + 间距 2px，三行共 126px，折叠时裁掉第四行及之后的内容 */
+.category-list.is-collapsed {
+  max-height: calc((40px + 2px) * 3);
+  padding-bottom: 0;
+}
+
+.category-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 16px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.category-expand:hover {
+  opacity: 0.8;
+}
+
+.category-expand-icon {
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .category-item {
@@ -102,6 +159,7 @@ const emit = defineEmits<{
   align-items: center;
   width: 100%;
   height: 40px;
+  flex-shrink: 0;
   padding-left: 8px;
   padding-right: 8px;
   border-radius: 8px;

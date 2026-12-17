@@ -9,6 +9,7 @@ import { sponsorConfig } from '../constants/sponsorConfig'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
 import SharePoster from './分享海报.vue'
+import { 格式化阅读时间 } from '../utils/阅读时间'
 
 const props = defineProps<{
   article: ArticleRecord
@@ -55,7 +56,7 @@ const articleViewModeModel = computed({
         <span class="header-top-icon">
           <Icon icon="material-symbols:schedule-outline-rounded" class="header-top-icon-svg" />
         </span>
-        <span>约 {{ readingTimeInfo.minutes }} 分钟 · {{ readingTimeInfo.words }} 字</span>
+        <span>约 {{ 格式化阅读时间(readingTimeInfo.minutes) }} · {{ readingTimeInfo.words }} 字</span>
       </div>
     </div>
 

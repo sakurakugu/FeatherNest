@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { siBilibili, siGithub } from 'simple-icons'
 import { onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import SubscriptionIcon from './订阅图标.vue'
 
 const auth = 使用认证存储()
 const route = useRoute()
@@ -140,8 +141,8 @@ onBeforeUnmount(() => {
           <a href="https://space.bilibili.com/22731248" target="_blank" class="profile-link" aria-label="哔哩哔哩">
             <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siBilibili.svg" />
           </a>
-          <router-link to="/rss" class="profile-link" aria-label="RSS 订阅">
-            <Icon icon="material-symbols:rss-feed" class="profile-link-icon" />
+          <router-link to="/rss" class="profile-link" aria-label="RSS / Atom 订阅">
+            <SubscriptionIcon class="profile-link-icon" />
           </router-link>
         </div>
       </div>

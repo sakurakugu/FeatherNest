@@ -2208,6 +2208,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/atom.xml': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['atom_feed_api_v1_atom_xml_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/moments': {
     parameters: {
       query?: never
@@ -9412,6 +9428,23 @@ export interface operations {
     }
   }
   rss_feed_api_v1_rss_xml_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  atom_feed_api_v1_atom_xml_get: {
     parameters: {
       query?: never
       header?: never

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -17,17 +18,27 @@ from html import unescape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit, urlunsplit
 from xml.sax.saxutils import escape
 
+from markdown_it import MarkdownIt
+from markdown_it.helpers import parseLinkDestination
 from playwright.async_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, async_playwright
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-清单版本 = 2
+# v5：新增公开文章 Markdown 与 llms.txt，旧清单回退全量生成以补齐产物和内容指纹。
+清单版本 = 5
 静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss"]
 文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss"]
 动态列表受影响栏目 = ["/"]
+站点标题 = "Sakurakuguの小窝"
+站点描述 = "Sakurakugu 的文章、生活记录与作品分享"
+站点作者名 = "Sakurakugu"
+OG图宽度 = 1200
+OG图高度 = 630
+OG默认图文件名 = "og-default.png"
+OG生成脚本 = 博客目录 / "scripts" / "generate-og-image.mjs"
 
 
 def 原子写入字节(目标: Path, 数据: bytes) -> None:
@@ -68,6 +79,7 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
         "cover_url": 剥离签名参数(文章.get("cover_url") or ""),
         "word_count": 文章.get("word_count"),
         "published_at": 文章.get("published_at"),
+        "last_edited_at": 文章.get("last_edited_at"),
         "updated_at": 文章.get("updated_at"),
         "category": {"name": 分类.get("name"), "slug": 分类.get("slug")} if isinstance(分类, dict) else None,
         "tags": 标签列表,
@@ -94,6 +106,366 @@ def 剥离签名参数(链接: str) -> str:
     地址 = urlsplit(链接)
     参数 = [(键, 值) for 键, 值 in parse_qsl(地址.query) if 键 not in ("signature", "expires")]
     return urlunsplit((地址.scheme, 地址.netloc, 地址.path, urlencode(参数), 地址.fragment))
+
+def 文章Markdown路径(slug: str, 产物目录: Path) -> Path:
+    """返回公开文章 Markdown 路径，拒绝目录穿越及跨平台路径分隔符。"""
+    相对路径 = Path(slug)
+    if (
+        not slug.strip()
+        or "\\" in slug
+        or 相对路径.is_absolute()
+        or any(部分 in (".", "..", "") for 部分 in slug.split("/"))
+    ):
+        raise ValueError(f"不支持的 Markdown 文章标识：{slug!r}")
+    根目录 = (产物目录 / "blog").resolve()
+    目标 = (根目录 / 相对路径).with_name(相对路径.name + ".md").resolve()
+    目标.relative_to(根目录)
+    return 目标
+
+
+def 补全Markdown链接(正文: str, 原文地址: str) -> str:
+    """保留 Markdown 排版和代码，只规范正文链接、引用定义及 HTML 资源地址。"""
+
+    def 规范链接(链接: str) -> str:
+        地址 = urlsplit(链接)
+        if 地址.scheme and 地址.scheme not in ("http", "https"):
+            return 链接
+        if 地址.path.startswith("/files/"):
+            链接 = 剥离签名参数(链接)
+        return quote(urljoin(原文地址, 链接), safe="/:?#[]@!$&'*+,;=%~")
+
+    # 使用与前端同系列的 Markdown 解析器识别代码块，覆盖列表及引用内的围栏代码。
+    行偏移 = [0]
+    for 行 in 正文.splitlines(keepends=True):
+        行偏移.append(行偏移[-1] + len(行))
+    代码范围 = [
+        (行偏移[条目.map[0]], 行偏移[条目.map[1]])
+        for 条目 in MarkdownIt().parse(正文)
+        if 条目.type in ("fence", "code_block") and 条目.map
+    ]
+    标记正则 = re.compile(
+        r"(?P<code>(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`))"
+        r"|(?P<link>\]\([ \t\n]*)"
+        r"|(?P<reference>^[ ]{0,3}\[[^\]\n]+\]:[ \t]*(?:\n[ \t]*)?)"
+        r"|(?P<html><[A-Za-z/][^>]*>)",
+        re.MULTILINE,
+    )
+
+    def 规范HTML属性(属性: re.Match) -> str:
+        链接 = 规范链接(unescape(属性[3]))
+        链接 = escape(链接, {'"': "&quot;", "'": "&#39;"})
+        return f"{属性[1]}{属性[2]}{链接}{属性[2]}"
+
+    def 处理片段(片段: str) -> str:
+        修改: list[tuple[int, int, str]] = []
+        已处理到 = 0
+        for 匹配 in 标记正则.finditer(片段):
+            if 匹配.start() < 已处理到 or 匹配.group("code"):
+                continue
+            if 匹配.group("html"):
+                标签 = 匹配.group()
+                if re.fullmatch(r"<https?://[^<>\s]+>", 标签):
+                    新标签 = "<" + 规范链接(标签[1:-1]) + ">"
+                else:
+                    新标签 = re.sub(
+                        r"(\b(?:href|src|poster)\s*=\s*)([\"'])(.*?)\2",
+                        规范HTML属性,
+                        标签,
+                        flags=re.IGNORECASE,
+                    )
+                修改.append((匹配.start(), 匹配.end(), 新标签))
+                continue
+            目标 = parseLinkDestination(片段, 匹配.end(), len(片段))
+            if not 目标.ok:
+                continue
+            新链接 = 规范链接(目标.str)
+            if 片段[匹配.end() :].startswith("<"):
+                新链接 = "<" + 新链接 + ">"
+            修改.append((匹配.end(), 目标.pos, 新链接))
+            已处理到 = 目标.pos
+        for 起点, 终点, 新内容 in reversed(修改):
+            片段 = 片段[:起点] + 新内容 + 片段[终点:]
+        return 片段
+
+    片段列表 = []
+    起点 = 0
+    for 代码起点, 代码终点 in 代码范围:
+        片段列表.extend((处理片段(正文[起点:代码起点]), 正文[代码起点:代码终点]))
+        起点 = 代码终点
+    片段列表.append(处理片段(正文[起点:]))
+    return "".join(片段列表)
+
+
+def 构建文章Markdown(文章: dict[str, Any], 站点地址: str) -> str:
+    """从匿名可读的发布快照生成带来源信息的 Markdown。"""
+    原文地址 = f"{站点地址}/blog/{quote(文章['slug'], safe='')}"
+    标题 = " ".join(str(文章["title"]).split())
+    作者 = (文章.get("author") or {}).get("username") or 站点作者名
+    信息 = [f"# {标题}", "", f"作者为 {作者}。", "", f"[原文地址]({原文地址})"]
+    for 标签, 字段 in (("发布时间", "published_at"), ("更新时间", "last_edited_at")):
+        if 文章.get(字段):
+            信息.extend(("", f"{标签}为 {文章[字段]}。"))
+    信息.extend(("", "---", "", 补全Markdown链接(文章["content"], 原文地址)))
+    return "\n".join(信息).rstrip() + "\n"
+
+
+def 清理过期Markdown(产物目录: Path, 有效slugs: set[str]) -> int:
+    """清理撤下、删除或改变可见性的文章，兼顾全量生成及上次中途失败的残留。"""
+    有效路径 = {文章Markdown路径(slug, 产物目录) for slug in 有效slugs}
+    已删除 = 0
+    for 路径 in (产物目录 / "blog").rglob("*.md"):
+        if 路径.is_file() and 路径.resolve() not in 有效路径:
+            路径.unlink()
+            已删除 += 1
+            print(f"[SSG] 已移除过期 Markdown：{路径.relative_to(产物目录)}", flush=True)
+    return 已删除
+
+
+def 构建LLMs索引(文章列表: list[dict[str, Any]], 站点地址: str) -> str:
+    """生成面向 AI 阅读工具的站点说明与公开文章入口。"""
+    行 = [
+        f"# {站点标题}",
+        "",
+        f"> {站点描述}。",
+        "",
+        "文章以中文为主，每篇文章提供 Markdown 正文，包含原文链接和发布时间。",
+        "引用时请使用正文中的原文地址。索引与正文随公开发布内容自动更新。",
+        "",
+        "## 站点入口",
+        "",
+        f"- [博客]({站点地址}/blog) — 浏览公开文章。",
+        f"- [归档]({站点地址}/archive) — 按时间查找文章。",
+        f"- [关于]({站点地址}/about) — 了解作者与站点。",
+        "",
+        "## 公开文章",
+        "",
+    ]
+    for 文章 in 文章列表:
+        标题 = re.sub(r"([\\`*{}\[\]<>_])", r"\\\1", " ".join(文章["title"].split()))
+        摘要 = " ".join((文章.get("excerpt") or "").split())
+        链接 = f"{站点地址}/blog/{quote(文章['slug'], safe='')}.md"
+        行.append(f"- [{标题}]({链接})" + (f" — {摘要}" if 摘要 else ""))
+    return "\n".join(行).rstrip() + "\n"
+
+
+async def 同步文章Markdown(
+    客户端,
+    产物目录: Path,
+    站点地址: str,
+    接口基址: str,
+    文章映射: dict[str, dict[str, Any]],
+    待生成slugs: list[str],
+) -> dict[str, Any]:
+    """增量导出公开正文，恢复缺失文件，并在完成后更新 llms.txt。"""
+    已删除 = 清理过期Markdown(产物目录, set(文章映射))
+    待生成 = set(待生成slugs)
+    已生成 = 0
+    for slug, 列表项 in 文章映射.items():
+        目标 = 文章Markdown路径(slug, 产物目录)
+        if slug not in 待生成 and 目标.exists():
+            continue
+        响应 = await 请求公开资源(客户端, f"{接口基址}/articles/{quote(slug, safe='')}")
+        if 响应.status in (401, 403, 404):
+            目标.unlink(missing_ok=True)
+        if not 响应.ok:
+            raise RuntimeError(f"Markdown 正文读取失败：{slug}，HTTP {响应.status}")
+        文章 = await 响应.json()
+        if 文章.get("status") != "public" or 文章.get("slug") != slug:
+            目标.unlink(missing_ok=True)
+            raise RuntimeError(f"Markdown 生成期间文章公开状态发生变化：{slug}")
+        if 文章.get("last_edited_at") != 列表项.get("last_edited_at"):
+            raise RuntimeError(f"Markdown 生成期间文章发布版本发生变化，请重试：{slug}")
+        原子写入文本(目标, 构建文章Markdown(文章, 站点地址))
+        已生成 += 1
+        print(f"[SSG] 已生成 Markdown：/blog/{quote(slug, safe='')}.md", flush=True)
+
+    索引路径 = 产物目录 / "llms.txt"
+    索引内容 = 构建LLMs索引(list(文章映射.values()), 站点地址)
+    索引已更新 = not 索引路径.exists() or 索引路径.read_text(encoding="utf-8") != 索引内容
+    if 索引已更新:
+        原子写入文本(索引路径, 索引内容)
+        print(f"[SSG] 已更新 llms.txt，公开文章 {len(文章映射)} 篇", flush=True)
+    return {"markdown_generated": 已生成, "markdown_removed": 已删除, "llms_updated": 索引已更新}
+
+
+def OG图目录(产物目录: Path) -> Path:
+    return Path(产物目录).resolve() / "og"
+
+
+def OG图路径(slug: str, 产物目录: Path) -> Path:
+    """返回文章 OG 图片的静态输出路径，拒绝会越出 og 目录的 slug。"""
+    根目录 = OG图目录(产物目录)
+    相对路径 = Path(str(slug))
+    if not str(slug).strip() or 相对路径.is_absolute() or ".." in 相对路径.parts:
+        raise ValueError(f"不支持的 OG 图 slug：{slug!r}")
+    目标 = (根目录 / 相对路径).with_name(相对路径.name + ".png").resolve()
+    try:
+        目标.relative_to(根目录)
+    except ValueError:
+        raise ValueError(f"不支持的 OG 图 slug：{slug!r}") from None
+    return 目标
+
+
+def 删除文章OG图(slug: str, 产物目录: Path) -> bool:
+    """删除撤下文章的 OG 图片，并顺手清理留下的空目录。"""
+    try:
+        目标 = OG图路径(slug, 产物目录)
+    except ValueError:
+        return False
+    if not 目标.exists():
+        return False
+    目标.unlink()
+    根目录 = OG图目录(产物目录)
+    当前目录 = 目标.parent
+    while 当前目录 != 根目录 and 当前目录 != 当前目录.parent:
+        try:
+            当前目录.rmdir()
+        except OSError:
+            break
+        当前目录 = 当前目录.parent
+    return True
+
+
+def 清理过期OG图(产物目录: Path, 有效slugs: set[str]) -> list[Path]:
+    """全量生成后移除已不在公开文章列表里的旧 OG 图。"""
+    根目录 = OG图目录(产物目录)
+    if not 根目录.exists():
+        return []
+    有效路径 = {OG图路径(slug, 产物目录) for slug in 有效slugs}
+    已移除: list[Path] = []
+    for 图片路径 in sorted(根目录.rglob("*.png")):
+        if 图片路径.resolve() in 有效路径:
+            continue
+        try:
+            图片路径.unlink()
+        except OSError:
+            continue
+        已移除.append(图片路径)
+    for 子目录 in sorted((路径 for 路径 in 根目录.rglob("*") if 路径.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try:
+            子目录.rmdir()
+        except OSError:
+            pass
+    return 已移除
+
+
+def 组装页面元数据(路由: str, 文章: dict[str, Any] | None, 站点地址: str) -> tuple[str, list[list[str]]]:
+    """生成页面标题，以及 description、Open Graph 和 Twitter 卡片元数据。"""
+    if 文章 is not None:
+        文章标题 = str(文章.get("title") or "")
+        标题 = f"{文章标题} · {站点标题}" if 文章标题 else 站点标题
+        描述 = 文章.get("excerpt") or 文章标题 or 站点描述
+        分享图地址 = f"{站点地址}/og/{quote(str(文章.get('slug') or ''), safe='')}.png"
+        分享图替代文本 = 文章标题 or 站点标题
+        分享类型 = "article"
+    else:
+        标题 = 站点标题
+        描述 = 站点描述
+        分享图地址 = f"{站点地址}/{OG默认图文件名}"
+        分享图替代文本 = 站点标题
+        分享类型 = "website"
+    canonical = 站点地址 + ("/blog" if 路由 == "/" else 路由)
+    元数据 = [
+        ["meta", "name", "description", 描述],
+        ["meta", "property", "og:title", 标题],
+        ["meta", "property", "og:description", 描述],
+        ["meta", "property", "og:url", canonical],
+        ["meta", "property", "og:type", 分享类型],
+        ["meta", "property", "og:site_name", 站点标题],
+        ["meta", "property", "og:locale", "zh_CN"],
+        ["meta", "property", "og:image", 分享图地址],
+        ["meta", "property", "og:image:width", str(OG图宽度)],
+        ["meta", "property", "og:image:height", str(OG图高度)],
+        ["meta", "property", "og:image:type", "image/png"],
+        ["meta", "property", "og:image:alt", 分享图替代文本],
+        ["meta", "name", "twitter:card", "summary_large_image"],
+        ["meta", "name", "twitter:title", 标题],
+        ["meta", "name", "twitter:description", 描述],
+        ["meta", "name", "twitter:image", 分享图地址],
+        ["meta", "name", "twitter:image:alt", 分享图替代文本],
+    ]
+    if 文章 is not None:
+        发布时间 = 文章.get("published_at")
+        最后编辑时间 = 文章.get("last_edited_at") or 文章.get("updated_at")
+        分类 = 文章.get("category")
+        分类名 = 分类.get("name") if isinstance(分类, dict) else ""
+        if 发布时间:
+            元数据.append(["meta", "property", "article:published_time", str(发布时间)])
+        if 最后编辑时间:
+            元数据.append(["meta", "property", "article:modified_time", str(最后编辑时间)])
+        if 分类名:
+            元数据.append(["meta", "property", "article:section", str(分类名)])
+        元数据.append(["link", "rel", "alternate", f"{站点地址}/blog/{quote(文章['slug'], safe='')}.md"])
+    元数据.append(["link", "rel", "canonical", canonical])
+    return 标题, 元数据
+
+
+def 构建OG图任务(
+    待生成slugs: list[str],
+    当前文章映射: dict[str, dict[str, Any]],
+    产物目录: Path,
+    站点地址: str,
+) -> dict[str, Any]:
+    """把本次需要生成的文章与站点信息整理成 OG 渲染脚本的输入。"""
+    产物根目录 = Path(产物目录).resolve()
+    文章任务 = []
+    for slug in dict.fromkeys(待生成slugs):
+        文章 = 当前文章映射.get(slug)
+        if not 文章:
+            continue
+        分类 = 文章.get("category")
+        分类名 = 分类.get("name") if isinstance(分类, dict) else ""
+        文章任务.append(
+            {
+                "slug": slug,
+                "title": 文章.get("title") or slug,
+                "excerpt": 文章.get("excerpt") or "",
+                "category": 分类名 or "",
+                "publishedAt": 文章.get("published_at") or "",
+                "output": str(OG图路径(slug, 产物根目录)),
+            }
+        )
+    return {
+        "site": {
+            "title": 站点标题,
+            "description": 站点描述,
+            "author": 站点作者名,
+            "host": urlsplit(站点地址).netloc,
+            "output": str(产物根目录 / OG默认图文件名),
+        },
+        "articles": 文章任务,
+    }
+
+
+async def 生成OG图(任务: dict[str, Any]) -> int:
+    """调用 Takumi 渲染脚本，成功后会原子写入全部目标图片。"""
+    节点程序 = os.environ.get("OG_NODE_BINARY") or shutil.which("node")
+    if not 节点程序:
+        raise RuntimeError("未找到 Node.js，无法生成 OG 图")
+    进程 = await asyncio.create_subprocess_exec(
+        节点程序,
+        str(OG生成脚本),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        标准输出, 标准错误 = await 进程.communicate(json.dumps(任务, ensure_ascii=False).encode("utf-8"))
+    except asyncio.CancelledError:
+        进程.kill()
+        await 进程.wait()
+        raise
+    if 进程.returncode != 0:
+        详情 = 标准错误.decode("utf-8", errors="replace").strip() or 标准输出.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"OG 图生成失败：{详情[-2000:] or '未知错误'}")
+    try:
+        结果 = json.loads(标准输出 or b"{}")
+        生成数 = 结果.get("generated")
+    except (json.JSONDecodeError, AttributeError) as 错误:
+        raise RuntimeError("OG 图生成脚本返回了无法解析的输出") from 错误
+    if not isinstance(生成数, int):
+        raise RuntimeError("OG 图生成脚本返回缺少 generated 计数")
+    return 生成数
 
 
 async def 请求公开资源(客户端, 地址):
@@ -335,10 +707,12 @@ async def 生成(
         if urlsplit(地址).scheme not in ("http", "https") or not urlsplit(地址).netloc:
             raise ValueError(f"{名称} 必须为完整的 HTTP 地址")
 
+    OG图目录(目标目录).mkdir(parents=True, exist_ok=True)
     spa模板 = 确保SPA模板(目标目录)
     全部路由映射: dict[str, dict[str, Any] | None] = {路由: None for 路由 in 静态栏目}
     当前文章指纹: dict[str, str] = {}
     当前动态指纹: dict[str, str] = {}
+    当前文章映射: dict[str, dict[str, Any]] = {}
 
     async with async_playwright() as p:
         api客户端 = await p.request.new_context()
@@ -357,6 +731,7 @@ async def 生成(
                         slug = 文章["slug"]
                         全部路由映射[f'/blog/{quote(slug, safe="")}'] = 文章
                         当前文章指纹[slug] = 计算文章指纹(文章)
+                        当前文章映射[slug] = 文章
                 if 页码 >= 文章分页["pages"] or not 文章分页["items"]:
                     break
                 页码 += 1
@@ -377,6 +752,8 @@ async def 生成(
 
         实际模式 = 模式
         待删除路由: list[str] = []
+        变更文章slugs: list[str] = []
+        移除文章slugs: list[str] = []
         if 模式 == "incremental":
             旧清单 = 读取已有清单(目标目录)
             计划 = 计算增量计划(
@@ -392,16 +769,44 @@ async def 生成(
             else:
                 待渲染路由列表 = 计划["render_routes"]
                 待删除路由 = 计划["remove_routes"]
+                变更文章slugs = list(计划["changed_articles"])
+                移除文章slugs = list(计划["removed_articles"])
         else:
             待渲染路由列表 = list(全部路由映射.keys())
 
+        Markdown客户端 = await p.request.new_context()
+        try:
+            Markdown结果 = await 同步文章Markdown(
+                Markdown客户端, 目标目录, 站点地址, 接口基址, 当前文章映射,
+                list(当前文章映射) if 实际模式 == "full" else 变更文章slugs,
+            )
+        finally:
+            await Markdown客户端.dispose()
+
+        if 实际模式 == "full":
+            待生成OG文章slugs = list(当前文章指纹.keys())
+        else:
+            待生成OG文章slugs = list(变更文章slugs)
+            已排入OG生成 = set(待生成OG文章slugs)
+            for slug in 当前文章指纹:
+                if slug not in 已排入OG生成 and not OG图路径(slug, 目标目录).exists():
+                    待生成OG文章slugs.append(slug)
+
         已删除路由: list[str] = []
+        已删除OG图数量 = 0
         for 路由 in 待删除路由:
             if 删除静态路由文件(路由, 目标目录):
                 已删除路由.append(路由)
                 print(f"[SSG] 已移除下架静态页 {路由}", flush=True)
 
-        if 实际模式 == "incremental" and not 待渲染路由列表 and not 待删除路由:
+        for slug in 移除文章slugs:
+            if 删除文章OG图(slug, 目标目录):
+                已删除OG图数量 += 1
+                print(f"[SSG] 已移除下架 OG 图：{slug}", flush=True)
+
+        默认OG图缺失 = not (目标目录 / OG默认图文件名).exists()
+        需要生成OG图 = 实际模式 == "full" or bool(待生成OG文章slugs) or 默认OG图缺失
+        if 实际模式 == "incremental" and not 待渲染路由列表 and not 待删除路由 and not 需要生成OG图 and not any(Markdown结果.values()):
             耗时毫秒 = round((time.monotonic() - 开始时刻) * 1000)
             print(f"[SSG] 增量检查完成：无公开内容变更，跳过浏览器渲染（耗时 {耗时毫秒} ms）", flush=True)
             return {
@@ -410,9 +815,23 @@ async def 生成(
                 "changed": False,
                 "rendered_routes": [],
                 "removed_routes": [],
+                "og_images_generated": 0,
+                "og_images_removed": 0,
+                **Markdown结果,
                 "total_routes": len(全部路由映射),
                 "duration_ms": 耗时毫秒,
             }
+
+        已生成OG图数量 = 0
+        if 需要生成OG图:
+            OG任务 = 构建OG图任务(待生成OG文章slugs, 当前文章映射, 目标目录, 站点地址)
+            已生成OG图数量 = await 生成OG图(OG任务)
+            print(f"[SSG] 已生成 OG 图 {已生成OG图数量} 张（含站点默认图）", flush=True)
+            if 实际模式 == "full":
+                已清理OG图 = 清理过期OG图(目标目录, set(当前文章指纹.keys()))
+                if 已清理OG图:
+                    已删除OG图数量 += len(已清理OG图)
+                    print(f"[SSG] 已清理过期 OG 图 {len(已清理OG图)} 张", flush=True)
 
         已渲染路由: list[str] = []
         if 待渲染路由列表:
@@ -426,6 +845,7 @@ async def 生成(
                 文件映射: dict[str, str] = {}
                 失败请求: list[str] = []
                 页面错误: list[str] = []
+                进行中接口: set[Any] = set()
 
                 async def 代理请求(route):
                     请求 = route.request
@@ -437,12 +857,16 @@ async def 生成(
                             失败请求.append(f"静态生成期间出现写请求：{请求.method} {地址.path}")
                             await route.abort()
                             return
-                        await 转发接口(
-                            route,
-                            上下文.request,
-                            接口基址 + 地址.path.removeprefix("/api/v1") + (f"?{地址.query}" if 地址.query else ""),
-                            失败请求,
-                        )
+                        进行中接口.add(请求)
+                        try:
+                            await 转发接口(
+                                route,
+                                上下文.request,
+                                接口基址 + 地址.path.removeprefix("/api/v1") + (f"?{地址.query}" if 地址.query else ""),
+                                失败请求,
+                            )
+                        finally:
+                            进行中接口.discard(请求)
                     elif 请求.resource_type in ("image", "media", "font") or 地址.netloc != urlsplit(本地地址).netloc:
                         # HTML 保留资源 URL；构建无需下载图片、评论脚本和第三方数据。
                         await route.abort()
@@ -458,7 +882,15 @@ async def 生成(
                         失败请求.clear()
                         页面错误.clear()
                         try:
-                            await 页面.goto(本地地址 + 路由, wait_until="networkidle", timeout=60000)
+                            try:
+                                await 页面.goto(本地地址 + 路由, wait_until="networkidle", timeout=60000)
+                            except PlaywrightTimeoutError:
+                                if not 文章 or 进行中接口 or 页面.url != 本地地址 + 路由:
+                                    raise
+                                # 网络空闲等待超时后，以接口状态和正文节点判断文章是否可导出。
+                                await 页面.wait_for_load_state("domcontentloaded", timeout=5000)
+                                await 页面.locator(".article-markdown-preview").wait_for(timeout=5000)
+                                print(f"[SSG] 网络空闲等待超时，正文已就绪，继续生成：{路由}", flush=True)
                             if 失败请求:
                                 raise RuntimeError("接口请求失败")
                             await 页面.locator(".blog-home").wait_for()
@@ -472,23 +904,21 @@ async def 生成(
                             raise
                         if 失败请求 or 页面错误:
                             raise RuntimeError(f"SSG 页面失败：{路由}\n" + "\n".join(失败请求 + 页面错误))
-                        标题 = f'{文章["title"]} · Sakurakuguの小窝' if 文章 else "Sakurakuguの小窝"
-                        描述 = (文章.get("excerpt") or 文章["title"]) if 文章 else "Sakurakugu 的文章、生活记录与作品分享"
-                        await 页面.evaluate("""({ title, description, canonical }) => {
+                        标题, 元数据 = 组装页面元数据(路由, 文章, 站点地址)
+                        await 页面.evaluate("""({ title, entries }) => {
                             document.title = title
-                            for (const [tag, attribute, key, content] of [
-                                ['meta', 'name', 'description', description],
-                                ['meta', 'property', 'og:title', title],
-                                ['meta', 'property', 'og:description', description],
-                                ['meta', 'property', 'og:url', canonical],
-                                ['link', 'rel', 'canonical', canonical],
-                            ]) {
-                                let node = document.head.querySelector(`${tag}[${attribute}="${key}"]`)
+                            for (const [tag, attribute, key, content] of entries) {
+                                const typeSelector = tag === 'link' && key === 'alternate' ? '[type="text/markdown"]' : ''
+                                let node = document.head.querySelector(`${tag}[${attribute}="${key}"]${typeSelector}`)
                                 if (!node) { node = document.createElement(tag); document.head.append(node) }
                                 node.setAttribute(attribute, key)
                                 node.setAttribute(tag === 'link' ? 'href' : 'content', content)
+                                if (tag === 'link' && key === 'alternate') {
+                                    node.setAttribute('type', 'text/markdown')
+                                    node.setAttribute('title', 'Markdown 正文')
+                                }
                             }
-                        }""", {"title": 标题, "description": 描述, "canonical": 站点地址 + ("/blog" if 路由 == "/" else 路由)})
+                        }""", {"title": 标题, "entries": 元数据})
                         目标 = 页面输出路径(路由, 目标目录)
                         内容 = (await 页面.content()).replace(本地地址, 站点地址)
                         # 公开文件继续由后端检查可见性，静态 HTML 不保留会过期的签名。
@@ -529,15 +959,18 @@ async def 生成(
     写入站点元数据(目标目录, 站点地址, list(全部路由映射.keys()), 当前文章指纹, 当前动态指纹)
     耗时毫秒 = round((time.monotonic() - 开始时刻) * 1000)
     print(
-        f"[SSG] 完成（模式={实际模式}）：渲染 {len(已渲染路由)} 页，移除 {len(已删除路由)} 页，总路由 {len(全部路由映射)}，耗时 {耗时毫秒} ms，接口：{接口基址}",
+        f"[SSG] 完成（模式={实际模式}）：渲染 {len(已渲染路由)} 页，移除 {len(已删除路由)} 页，生成 OG 图 {已生成OG图数量} 张，生成 Markdown {Markdown结果['markdown_generated']} 篇，移除 Markdown {Markdown结果['markdown_removed']} 篇，总路由 {len(全部路由映射)}，耗时 {耗时毫秒} ms，接口：{接口基址}",
         flush=True,
     )
     return {
         "mode": 模式,
         "actual_mode": 实际模式,
-        "changed": bool(已渲染路由 or 已删除路由),
+        "changed": bool(已渲染路由 or 已删除路由 or 已生成OG图数量 or 已删除OG图数量 or any(Markdown结果.values())),
         "rendered_routes": 已渲染路由,
         "removed_routes": 已删除路由,
+        "og_images_generated": 已生成OG图数量,
+        "og_images_removed": 已删除OG图数量,
+        **Markdown结果,
         "total_routes": len(全部路由映射),
         "duration_ms": 耗时毫秒,
     }

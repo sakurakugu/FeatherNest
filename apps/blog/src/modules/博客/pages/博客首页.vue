@@ -15,7 +15,7 @@ const FriendLinksView = defineAsyncComponent(() => import('../components/友链�
 const GalleryView = defineAsyncComponent(() => import('../components/相册视图.vue'))
 const GuestbookView = defineAsyncComponent(() => import('../components/留言板.vue'))
 const MediaView = defineAsyncComponent(() => import('../components/文娱视图.vue'))
-const RssView = defineAsyncComponent(() => import('../components/RSS视图.vue'))
+const SubscriptionView = defineAsyncComponent(() => import('../components/订阅视图.vue'))
 const SponsorView = defineAsyncComponent(() => import('../components/赞助页面.vue'))
 const { width, isMobileViewport } = 使用视口()
 const shouldRenderLeftSidebar = computed(() => width.value >= 768)
@@ -31,7 +31,7 @@ const extraViews = {
   sponsor: SponsorView,
   media: MediaView,
   gallery: GalleryView,
-  rss: RssView,
+  rss: SubscriptionView,
 }
 
 const {

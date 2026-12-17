@@ -80,3 +80,5 @@ export function 解析博客Feed查询(route: RouteLocationNormalizedLoaded): Bl
     sort,
   }
 }
+
+export { 格式化阅读时间, 计算阅读时间 } from './utils/阅读时间'
