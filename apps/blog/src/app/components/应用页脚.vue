@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Switch } from '@element-plus/icons-vue';
+import { 站点页脚配置 } from '@feathernest/module-blog';
 import { ElIcon, ElTooltip } from 'element-plus';
 import { computed, ref } from 'vue';
 
@@ -10,30 +11,19 @@ withDefaults(defineProps<{
 })
 
 const currentYear = new Date().getFullYear()
-
-// .top 与 .com 是同一主体下的两个独立网站，ICP 备案号与公网安备号都不同。
-// 默认展示当前访问域名对应的备案信息，页脚右侧图标可按列表顺序切换到另一个域名。
-const 备案列表 = [
-  {
-    domain: 'sakurakugu.com',
-    icp: '粤ICP备2026031237号-2',
-    公安备案号: '粤公网安备44011202004341号',
-    公安查询码: '44011202004341',
-  },
-  {
-    domain: 'sakurakugu.top',
-    icp: '粤ICP备2026031237号-1',
-    公安备案号: '粤公网安备44011202003729号',
-    公安查询码: '44011202003729',
-  },
-]
-
+const 版权署名 = 站点页脚配置.版权署名.trim()
+const 版权文本 = `© ${currentYear}${版权署名 ? ` ${版权署名}` : ''}. All Rights Reserved.`
+const 萌ICP备案号 = 站点页脚配置.萌ICP备案号.trim()
+const 萌ICP编号 = 萌ICP备案号.match(/\d+/)?.[0]
+const 萌ICP链接 = 萌ICP编号 ? `https://icp.gov.moe/${萌ICP编号}.html` : ''
+const 备案列表 = 站点页脚配置.备案列表
 const 访问域名 = window.location.hostname.toLowerCase()
 const 初始索引 = 备案列表.findIndex((item) => 访问域名.endsWith(item.domain))
 const 当前索引 = ref(初始索引 >= 0 ? 初始索引 : 0)
-const 备案信息 = computed(() => 备案列表[当前索引.value])
+const 备案信息 = computed(() => 备案列表[当前索引.value] ?? null)
 
 function 切换备案域名() {
+  if (备案列表.length < 2) return
   当前索引.value = (当前索引.value + 1) % 备案列表.length
 }
 </script>
@@ -44,10 +34,8 @@ function 切换备案域名() {
     <div class="footer-card">
       <div class="footer-content">
         <div class="footer-custom" />
-        <div class="footer-line">
-          © {{ currentYear }} Sakurakugu. All Rights Reserved.
-        </div>
-        <div class="footer-line">
+        <div class="footer-line">{{ 版权文本 }}</div>
+        <div v-if="备案信息" class="footer-line">
           <a class="footer-link" href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">{{ 备案信息.icp }}</a>
           <template v-if="备案信息.公安备案号">
             /
@@ -60,7 +48,11 @@ function 切换备案域名() {
               {{ 备案信息.公安备案号 }}
             </a>
           </template>
-          <ElTooltip :content="`当前显示 ${备案信息.domain} 的备案号，点击切换`" placement="top">
+          <ElTooltip
+            v-if="备案列表.length > 1"
+            :content="`当前显示 ${备案信息.domain} 的备案号，点击切换`"
+            placement="top"
+          >
             <button
               type="button"
               class="footer-beian-switch"
@@ -71,13 +63,15 @@ function 切换备案域名() {
             </button>
           </ElTooltip>
         </div>
-        <div class="footer-line">
+        <div v-if="萌ICP备案号" class="footer-line">
           <a
+            v-if="萌ICP链接"
             class="footer-link"
-            href="https://icp.gov.moe/?keyword=20260220"
+            :href="萌ICP链接"
             target="_blank"
             rel="noopener noreferrer"
-          >萌ICP备20260220号</a>
+          >{{ 萌ICP备案号 }}</a>
+          <span v-else>{{ 萌ICP备案号 }}</span>
         </div>
         <div class="footer-line powered-by">
           Powered by
