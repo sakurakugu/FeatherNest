@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { Icon } from '@iconify/vue'
+import { ElMessage } from 'element-plus'
 import { siBilibili, siGithub } from 'simple-icons'
 import { onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,6 +17,32 @@ const longPressDuration = 1200
 let pressStartedAt = 0
 let pressFrame = 0
 let resetProgressTimer = 0
+
+const 邮箱地址 = 'blog@sakurakugu.com'
+
+async function 复制邮箱地址() {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(邮箱地址)
+    } else {
+      const textarea = document.createElement('textarea')
+      textarea.value = 邮箱地址
+      textarea.style.position = 'fixed'
+      textarea.style.left = '-9999px'
+      textarea.style.top = '0'
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      const 复制成功 = document.execCommand('copy')
+      document.body.removeChild(textarea)
+      if (!复制成功) throw new Error('execCommand copy failed')
+    }
+    ElMessage.success(`邮箱地址已复制：${邮箱地址}`)
+  } catch (error) {
+    console.error('[个人资料卡] 复制邮箱地址失败', error)
+    ElMessage.error('邮箱地址复制失败，请手动复制')
+  }
+}
 
 function clearPressFrame() {
   if (pressFrame) {
@@ -132,9 +159,12 @@ onBeforeUnmount(() => {
           <a href="https://github.com/sakurakugu" target="_blank" class="profile-link" aria-label="GitHub">
             <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siGithub.svg" />
           </a>
-          <a href="mailto:blog@sakurakugu.com" class="profile-link" 
-            aria-label="邮箱：blog@sakurakugu.com"
-            title="blog@sakurakugu.com"
+          <a
+            :href="`mailto:${邮箱地址}`"
+            class="profile-link"
+            :aria-label="`邮箱：${邮箱地址}`"
+            :title="`${邮箱地址}（点击发送邮件并同时复制地址）`"
+            @click="复制邮箱地址"
           >
             <Icon icon="fa7-solid:envelope" class="profile-link-icon" />
           </a>

@@ -2,6 +2,7 @@
 /* global HTMLElement, IntersectionObserver, MouseEvent, Node */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
+import { BlogTocPointer } from '@feathernest/module-blog/widgets'
 
 const props = defineProps<{
   toc: Array<{ id: string; text: string; level: number }>
@@ -11,6 +12,8 @@ const showPanel = ref(false)
 const tocContentRef = ref<HTMLElement | null>(null)
 const tocScrollRef = ref<HTMLElement | null>(null)
 const indicatorRef = ref<HTMLElement | null>(null)
+const pointerRef = ref<{ scrollToIndex: (index: number) => void } | null>(null)
+const coveredCount = ref(0)
 const activeIds = ref<Set<string>>(new Set())
 const observer = ref<IntersectionObserver | null>(null)
 const scrollTimeout = ref<number | null>(null)
@@ -152,8 +155,9 @@ function setupObserver() {
   headings.forEach((h) => observer.value?.observe(h))
 }
 
-function handleClick(id: string, event: MouseEvent) {
+function handleClick(id: string, index: number, event: MouseEvent) {
   event.preventDefault()
+  pointerRef.value?.scrollToIndex(index)
   const el = document.getElementById(id)
   if (el) {
     const top = el.getBoundingClientRect().top + window.pageYOffset - 80
@@ -231,16 +235,23 @@ onBeforeUnmount(() => {
         </div>
         <div ref="tocScrollRef" class="toc-scroll-container">
           <div ref="tocContentRef" class="toc-content">
+            <BlogTocPointer
+              ref="pointerRef"
+              :toc="toc"
+              :container="tocContentRef"
+              @covered-change="coveredCount = $event"
+            />
             <a
-              v-for="item in tocWithBadge"
+              v-for="(item, index) in tocWithBadge"
               :key="item.id"
               :href="`#${item.id}`"
               class="toc-item"
               :class="{
                 [`toc-level-${levelDepth(item.level)}`]: true,
                 visible: activeIds.has(item.id),
+                covered: index < coveredCount,
               }"
-              @click="handleClick(item.id, $event)"
+              @click="handleClick(item.id, index, $event)"
             >
               <div
                 class="toc-badge"
@@ -498,15 +509,19 @@ onBeforeUnmount(() => {
 }
 
 .toc-badge-dot {
-  width: 0.48rem;
-  height: 0.48rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 999px;
-  background: var(--border-color);
+  border: 1.25px solid color-mix(in srgb, var(--text-primary) 30%, transparent);
+  background: transparent;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .toc-badge-dot-sm {
-  width: 0.34rem;
-  height: 0.34rem;
+  width: 0.5rem;
+  height: 0.5rem;
 }
 
 .toc-item.visible .toc-label {
@@ -514,9 +529,10 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-.toc-item.visible .toc-badge-dot,
-.toc-item.visible .toc-badge-dot-sm {
+.toc-item.covered .toc-badge-dot,
+.toc-item.covered .toc-badge-dot-sm {
   background: var(--el-color-primary);
+  border-color: var(--el-color-primary);
 }
 
 .toc-active-indicator {

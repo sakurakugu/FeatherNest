@@ -10,7 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    """为动态与文章补齐 Firefly 式展示字段，并回填 Feed 置顶状态。"""
+    """为动态与文章补齐展示字段，并回填 Feed 置顶状态。"""
     op.add_column(
         "moments",
         sa.Column("pinned", sa.Boolean(), nullable=False, server_default=sa.false()),

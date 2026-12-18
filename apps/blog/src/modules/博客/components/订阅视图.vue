@@ -17,6 +17,7 @@ const 订阅源列表 = [
     成功提示: 'RSS 链接已复制到剪贴板！',
     无障碍标签: '复制 RSS 链接',
     地址: 解析订阅地址('rss.xml'),
+    图标类名: '',
   },
   {
     图标: 'fa7-solid:atom',
@@ -25,6 +26,7 @@ const 订阅源列表 = [
     成功提示: 'Atom 链接已复制到剪贴板！',
     无障碍标签: '复制 Atom 链接',
     地址: 解析订阅地址('atom.xml'),
+    图标类名: 'rss-link-icon--atom',
   },
 ]
 
@@ -77,7 +79,7 @@ onMounted(() => {
       <div class="rss-link-row">
         <div class="rss-link-info">
           <div class="rss-link-icon-wrap">
-            <Icon :icon="订阅源.图标" class="rss-link-icon" />
+            <Icon :icon="订阅源.图标" :class="['rss-link-icon', 订阅源.图标类名]" />
           </div>
           <div class="rss-link-text">
             <h3 class="rss-link-title">{{ 订阅源.链接标题 }}</h3>
@@ -247,6 +249,12 @@ onMounted(() => {
   width: 24px;
   height: 24px;
   color: #fff;
+}
+
+/* Atom 图标本身留白较多，单独放大一档以保持与 RSS 图标视觉平衡。 */
+.rss-link-icon--atom {
+  width: 30px;
+  height: 30px;
 }
 
 .rss-link-title {

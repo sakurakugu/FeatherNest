@@ -149,22 +149,26 @@ watch(
 </script>
 
 <template>
-  <div class="music-player widget-card" role="region" aria-label="音乐播放器">
+  <div v-if="hasPlaylist" class="music-player widget-card" role="region" aria-label="音乐播放器">
     <div class="widget-header">
       <span>音乐</span>
     </div>
 
-    <div v-if="!hasPlaylist" class="music-empty">
-      <div class="empty-cover" aria-hidden="true">
-        <Icon icon="material-symbols:music-note-rounded" />
+    <!--
+      暂无音乐时整张卡片不渲染；空态结构暂时注释保留，后续需要时可恢复。
+      恢复时移除根节点的 v-if="hasPlaylist"，取消下面注释，并把 music-body 改回 v-else。
+      <div v-if="!hasPlaylist" class="music-empty">
+        <div class="empty-cover" aria-hidden="true">
+          <Icon icon="material-symbols:music-note-rounded" />
+        </div>
+        <div class="empty-copy">
+          <div class="empty-title">还没有播放内容</div>
+          <div class="empty-artist">点击正文音频前的播放按钮</div>
+        </div>
       </div>
-      <div class="empty-copy">
-        <div class="empty-title">还没有播放内容</div>
-        <div class="empty-artist">点击正文音频前的播放按钮</div>
-      </div>
-    </div>
+    -->
 
-    <div v-else class="music-body">
+    <div class="music-body">
       <div class="track-row">
         <div class="cover-wrap">
           <Icon class="cover-placeholder" icon="material-symbols:music-note-rounded" />
@@ -397,6 +401,8 @@ watch(
   padding: 0 12px 9px;
 }
 
+/*
+ 空态卡片样式暂时注释保留，后续需要恢复空态时取消注释。
 .music-empty {
   display: flex;
   align-items: center;
@@ -445,6 +451,7 @@ watch(
   font-size: 0.78rem;
   line-height: 1.45;
 }
+*/
 
 .track-row {
   display: flex;

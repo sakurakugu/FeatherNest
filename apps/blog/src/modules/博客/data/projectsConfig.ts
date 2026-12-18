@@ -1,4 +1,4 @@
-/** 项目展示页数据配置，参考 Firefly 项目展示结构并按本站数据填写。 */
+/** 项目展示页数据配置 */
 export interface 项目外链 {
   label: string
   icon?: string
@@ -38,16 +38,16 @@ export const 项目列表: 项目项[] = [
     ],
   },
   {
-    id: 'firefly',
-    title: 'Firefly 主题模板',
-    description: '一款清新美观且现代化的个人博客主题模板，融合现代 Web 技术栈与丰富功能模块。',
+    id: 'autotorch',
+    title: '我的世界 自动插火把mod',
+    description: '[26.4-1.7.10] 自动插火把mod，支持多种模式',
     status: 'published',
     tags: ['Astro', 'Svelte', 'TailwindCSS'],
     published: '2025-10-01',
     weight: 90,
     link: [
-      { label: 'GitHub', icon: 'fa7-brands:github', url: 'https://github.com/CuteLeaf/Firefly' },
-      { label: '文档', icon: 'material-symbols:menu-book', url: 'https://docs-firefly.cuteleaf.cn' },
+      { label: 'GitHub', icon: 'fa7-brands:github', url: 'https://github.com/sakurakugu/autotorch' },
+      // { label: '文档', icon: 'material-symbols:menu-book', url: 'https://docs.cn' },
     ],
   },
   {
