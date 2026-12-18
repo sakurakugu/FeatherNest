@@ -1,10 +1,11 @@
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { 追踪页面访问 } from '@feathernest/domain/system'
 import {
   获取相关文章,
+  获取WikiLink文章索引,
   点赞文章,
   取消点赞文章,
   使用文章存储,
@@ -37,6 +38,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
   const nextArticle = ref<ArticleNavigationRecord | null>(null)
   const relatedArticles = ref<ArticleMetaRecord[]>([])
   const randomArticles = ref<ArticleMetaRecord[]>([])
+  const wikiLinkArticles = ref<ArticleMetaRecord[]>([])
   const articleLiking = ref(false)
 
   const articleViewModeOptions = [
@@ -101,19 +103,36 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     }
   }
 
-  function 构建标题ID(index: number) {
-    return `heading-${index}`
-  }
-
   function 同步文章目录(result: RenderedArticleMarkdown) {
     toc.value = result.headings
-      .map((item, index) => ({
-        id: 构建标题ID(index + 1),
-        text: item.text,
-        level: item.level,
-      }))
       .filter((item) => item.level >= 1 && item.level <= 3)
+      .map((item) => ({ id: item.id, text: item.text, level: item.level }))
     options.onTocUpdate(toc.value)
+  }
+
+  function 获取路由锚点(): string {
+    const hash = route.hash
+    if (!hash || hash === '#') {
+      return ''
+    }
+    try {
+      return decodeURIComponent(hash.slice(1))
+    } catch {
+      return hash.slice(1)
+    }
+  }
+
+  async function 滚动到路由锚点() {
+    const 锚点 = 获取路由锚点()
+    if (!锚点) {
+      return
+    }
+    await nextTick()
+    // 等 Wiki Link 索引加载后的二次渲染和布局稳定，再滚动到目标标题。
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    })
+    document.getElementById(锚点)?.scrollIntoView({ block: 'start' })
   }
 
   async function 加载文章页面(slug: string) {
@@ -123,6 +142,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     nextArticle.value = null
     relatedArticles.value = []
     randomArticles.value = []
+    wikiLinkArticles.value = []
 
     const relatedTask = 获取相关文章(slug).then((data) => {
       prevArticle.value = data.prev
@@ -135,6 +155,13 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
       relatedArticles.value = []
       randomArticles.value = []
     })
+    const wikiLinkTask = 获取WikiLink文章索引(true)
+      .then((articles) => {
+        wikiLinkArticles.value = articles
+      })
+      .catch((error) => {
+        console.warn('[文章] 加载 Wiki Link 文章索引失败，链接将按目标文本显示', error)
+      })
 
     try {
       await articleStore.fetchBySlug(slug)
@@ -146,6 +173,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     }
 
     await relatedTask
+    await wikiLinkTask
     if (articleStore.current) {
       try {
         await 追踪页面访问({
@@ -156,6 +184,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
         // 页面访问统计失败时不阻塞正文渲染。
       }
     }
+    await 滚动到路由锚点()
   }
 
   function 显示登录弹窗() {
@@ -183,6 +212,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     nextArticle,
     relatedArticles,
     randomArticles,
+    wikiLinkArticles,
     articleLiking,
     readingTimeInfo,
     articleViewModeOptions,
@@ -190,7 +220,6 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     articleUrl,
     articleCoverImage,
     articleCommentsPath,
-    buildHeadingId: 构建标题ID,
     syncArticleToc: 同步文章目录,
     handleArticleNav: 处理文章导航,
     handleRelatedClick: 处理相关点击,

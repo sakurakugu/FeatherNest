@@ -269,6 +269,8 @@ class 文章元数据信息(BaseModel):
     id: UUID
     title: str
     slug: str
+    excerpt: str | None = None
+    cover_url: str | None = None
     published_at: datetime | None = None
     view_count: int = 0
     like_count: int = 0

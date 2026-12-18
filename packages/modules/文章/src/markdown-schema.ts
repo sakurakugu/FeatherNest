@@ -53,8 +53,19 @@ export interface Markdown自定义语法Schema定义 {
     pattern: string
     description: string
   }
+  wikiLink: {
+    pattern: string
+    description: string
+  }
   mermaid: {
     language: string
+    description: string
+  }
+  plantuml: {
+    language: string
+    server: string
+    lightTheme: string
+    darkTheme: string
     description: string
   }
   codeFence: {
@@ -133,9 +144,20 @@ export const Markdown自定义语法Schema = {
     pattern: ':spoiler\\[((?:[^\\]\\\\]|\\\\.)*)]',
     description: ':spoiler[content] 渲染为点击或悬停显示的剧透文本。',
   },
+  wikiLink: {
+    pattern: '\\[\\[([^[\\]\\n]+)\\]\\]',
+    description: 'Obsidian 风格 Wiki Link：[[slug]]、[[slug|别名]]、[[slug#标题]] 或 [[#本页标题]]；独占段落且无标题锚点时渲染为文章卡片。',
+  },
   mermaid: {
     language: 'mermaid',
     description: 'mermaid 语言代码块渲染为可缩放图表。',
+  },
+  plantuml: {
+    language: 'plantuml',
+    server: 'https://www.plantuml.com/plantuml',
+    lightTheme: '',
+    darkTheme: 'cyborg',
+    description: 'plantuml 语言代码块通过 PlantUML 服务器渲染为可缩放图表，支持明暗主题切换。',
   },
   codeFence: {
     frames: ['code', 'terminal', 'none'],

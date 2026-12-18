@@ -4,6 +4,8 @@ import { type MusicTrack, 使用音乐播放器 } from '@feathernest/module-musi
 const 通用音频链接名称 = /^(?:音频|语音|录音|收听|听|播放|播放音频|点击播放|在线播放|mp3|mp3音频|audio)$/i
 const 播放图标 = '<svg class="article-audio-icon article-audio-icon--play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2L18.4 12 8 5.4Z" fill="currentColor"/></svg>'
 const 暂停图标 = '<svg class="article-audio-icon article-audio-icon--pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7V5Zm6.5 0H17v14h-3.5V5Z" fill="currentColor"/></svg>'
+// 同一页面可能存在多个文章内容区，用实例序号保证它们的锚点 id 不重复。
+let 文章音频实例序号 = 0
 
 function 规范化文本(value: string | null | undefined) {
   return (value ?? '').replace(/\s+/g, ' ').trim()
@@ -27,6 +29,7 @@ function 获取音频名称(链接: HTMLAnchorElement, 当前标题: string, 编
 
 export function 使用文章音频(获取文章标题: () => string) {
   const { state: 播放器状态, 准备播放队列, 播放队列曲目 } = 使用音乐播放器()
+  const 锚点前缀 = `article-audio-anchor-${++文章音频实例序号}`
   let 当前曲目列表: MusicTrack[] = []
   let 音频根元素: HTMLElement | null = null
   const 已装饰链接 = new WeakMap<HTMLAnchorElement, HTMLButtonElement>()
@@ -84,6 +87,7 @@ export function 使用文章音频(获取文章标题: () => string) {
       }
 
       let 索引 = 曲目索引.get(地址.href)
+      const 首次出现 = 索引 === undefined
       if (索引 === undefined) {
         索引 = 曲目列表.length
         曲目索引.set(地址.href, 索引)
@@ -92,6 +96,8 @@ export function 使用文章音频(获取文章标题: () => string) {
           name: 获取音频名称(元素, 当前标题, 索引 + 1),
           artist: 文章标题,
           url: 地址.href,
+          // 同一音频在正文中可能重复出现，只把第一次出现的位置作为跳转目标。
+          anchorId: `${锚点前缀}-${索引}`,
         })
       }
 
@@ -111,6 +117,13 @@ export function 使用文章音频(获取文章标题: () => string) {
       }
 
       按钮.dataset.articleAudioIndex = String(索引)
+      const 外包装 = 按钮.parentElement
+      if (外包装) {
+        外包装.dataset.articleAudioId = 曲目列表[索引]!.id
+        if (首次出现) {
+          外包装.id = 曲目列表[索引]!.anchorId!
+        }
+      }
     }
 
     当前曲目列表 = 曲目列表

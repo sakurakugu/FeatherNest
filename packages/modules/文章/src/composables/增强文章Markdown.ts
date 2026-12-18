@@ -3,6 +3,7 @@ import {
   MarkdownGithub提示块正则,
   Markdown提示块大写类型集合,
 } from '../markdown-schema'
+import { 增强PlantUML } from './增强PlantUML'
 
 // ------------------------------------------------------------------
 // Mermaid 增强（适配客户端的渲染脚本）
@@ -524,9 +525,11 @@ async function bindFancybox(container: HTMLElement) {
     Carousel: { transition: 'slide' },
   } as any
 
+  const 可预览图片选择器 =
+    '.article-markdown-preview img:not(.plantuml-image):not(.plantuml-fs-image):not([data-wiki-link-card] img)'
   Fancybox.close()
-  Fancybox.unbind(container, '.article-markdown-preview img')
-  Fancybox.bind(container, '.article-markdown-preview img', options)
+  Fancybox.unbind(container, 可预览图片选择器)
+  Fancybox.bind(container, 可预览图片选择器, options)
   Fancybox.unbind('[data-fancybox="article-cover"]')
   Fancybox.bind('[data-fancybox="article-cover"]', options)
 }
@@ -538,7 +541,7 @@ async function bindFancybox(container: HTMLElement) {
 function enhanceFigures(container: HTMLElement) {
   const images = container.querySelectorAll('img')
   images.forEach((img) => {
-    if (img.closest('figure, .image-grid, .mermaid-diagram-container, a.card-github')) return
+    if (img.closest('figure, .image-grid, .mermaid-diagram-container, a.card-github, .plantuml-diagram-container, [data-wiki-link-card]')) return
     const alt = img.getAttribute('alt')
     if (!alt || !alt.trim()) return
 
@@ -667,6 +670,7 @@ function enhanceArchiveTabs(container: HTMLElement) {
 export function 增强文章Markdown(container: HTMLElement) {
   nextTick(() => {
     enhanceMermaid(container)
+    增强PlantUML(container)
     enhanceAdmonitions(container)
     enhanceGithubCards(container)
     enhanceFigures(container)

@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { createVNode, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, render as vueRender, watch, type VNode } from 'vue'
+import { useRouter } from 'vue-router'
+import ArticleCard from './文章卡片.vue'
 import { 增强文章Markdown } from '../composables/增强文章Markdown'
 import {
   renderArticleMarkdown,
   type RenderedArticleMarkdown,
 } from '../markdown'
+import type { ArticleMetaRecord } from '../types'
+import { 获取WikiLink文章索引 } from '../wiki-link-data'
 import '../styles/article-markdown.css'
 
 interface Props {
@@ -12,7 +16,9 @@ interface Props {
   tag?: string
   enableEnhance?: boolean
   debounceMs?: number
-  buildHeadingId?: (index: number) => string
+  buildHeadingId?: (index: number, text: string) => string
+  /** 传入后由父组件负责更新；不传时组件会在挂载后自动获取全站文章索引。 */
+  wikiLinkArticles?: ArticleMetaRecord[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -20,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   enableEnhance: true,
   debounceMs: 0,
   buildHeadingId: undefined,
+  wikiLinkArticles: undefined,
 })
 
 const emit = defineEmits<{
@@ -34,6 +41,48 @@ const renderedMarkdown = ref<RenderedArticleMarkdown>({
 let markdownRenderTimer: number | null = null
 let 复制状态计时器: number | null = null
 let 当前复制状态按钮: HTMLElement | null = null
+const 内部WikiLink文章 = ref<ArticleMetaRecord[] | null>(null)
+let 已请求内部WikiLink文章 = false
+const router = useRouter()
+const 当前组件实例 = getCurrentInstance()
+const 已挂载WikiLink卡片 = new Map<HTMLElement, VNode>()
+
+function 卸载WikiLink卡片() {
+  for (const 宿主 of 已挂载WikiLink卡片.keys()) {
+    vueRender(null, 宿主)
+  }
+  已挂载WikiLink卡片.clear()
+}
+
+function 挂载WikiLink卡片() {
+  const element = containerRef.value
+  if (!element) {
+    return
+  }
+  const 文章列表 = props.wikiLinkArticles ?? 内部WikiLink文章.value ?? []
+  const 文章映射 = new Map(文章列表.map((article) => [article.slug, article]))
+  element.querySelectorAll<HTMLElement>('[data-wiki-link-card]').forEach((宿主) => {
+    const slug = 宿主.dataset.wikiLinkCard
+    const article = slug ? 文章映射.get(slug) : undefined
+    if (!article) {
+      return
+    }
+    const 标题 = 宿主.dataset.wikiLinkCardTitle
+    const cardArticle = 标题 && 标题 !== article.title ? { ...article, title: 标题 } : article
+    const vnode = createVNode(ArticleCard, {
+      article: cardArticle,
+      onClick: (clickedSlug: string) => {
+        void router.push(`/blog/${encodeURIComponent(clickedSlug)}`)
+      },
+      onTagClick: (name: string) => {
+        void router.push({ name: 'BlogHome', query: { search: name } })
+      },
+    })
+    vnode.appContext = 当前组件实例?.appContext ?? null
+    vueRender(vnode, 宿主)
+    已挂载WikiLink卡片.set(宿主, vnode)
+  })
+}
 
 function 应用Markdown增强() {
   if (!props.enableEnhance) {
@@ -42,17 +91,20 @@ function 应用Markdown增强() {
 
   nextTick(() => {
     const element = containerRef.value
-    if (element) {
-      增强文章Markdown(element)
+    if (!element) {
+      return
     }
+    卸载WikiLink卡片()
+    增强文章Markdown(element)
+    挂载WikiLink卡片()
   })
 }
 
 function 执行Markdown渲染() {
-  renderedMarkdown.value = renderArticleMarkdown(
-    props.content,
-    props.buildHeadingId ?? ((index) => `heading-${index}`),
-  )
+  renderedMarkdown.value = renderArticleMarkdown(props.content, {
+    buildHeadingId: props.buildHeadingId,
+    wikiLink: { articles: props.wikiLinkArticles ?? 内部WikiLink文章.value ?? [] },
+  })
 }
 
 function 调度Markdown渲染() {
@@ -179,6 +231,27 @@ watch(
   { immediate: true },
 )
 
+watch([() => props.wikiLinkArticles, 内部WikiLink文章], () => {
+  调度Markdown渲染()
+})
+
+async function 加载内部WikiLink文章() {
+  if (已请求内部WikiLink文章 || props.wikiLinkArticles !== undefined) {
+    return
+  }
+  已请求内部WikiLink文章 = true
+  try {
+    内部WikiLink文章.value = await 获取WikiLink文章索引()
+  } catch (error) {
+    已请求内部WikiLink文章 = false
+    console.warn('[Markdown] 加载 Wiki Link 文章索引失败，链接将按目标文本显示', error)
+  }
+}
+
+onMounted(() => {
+  void 加载内部WikiLink文章()
+})
+
 onBeforeUnmount(() => {
   if (markdownRenderTimer !== null) {
     window.clearTimeout(markdownRenderTimer)
@@ -191,6 +264,7 @@ onBeforeUnmount(() => {
   }
 
   当前复制状态按钮 = null
+  卸载WikiLink卡片()
 })
 </script>
 

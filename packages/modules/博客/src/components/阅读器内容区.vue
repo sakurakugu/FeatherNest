@@ -2,13 +2,14 @@
 import { defineAsyncComponent, nextTick, ref } from 'vue'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import type { RenderedArticleMarkdown } from '@feathernest/module-articles/markdown'
+import type { ArticleMetaRecord } from '@feathernest/module-articles'
 import { 使用文章音频 } from '../composables/使用文章音频'
 
 const props = defineProps<{
   title: string
   content: string
   articleViewMode: 'markdown' | 'mindmap'
-  buildHeadingId: (index: number) => string
+  wikiLinkArticles?: ArticleMetaRecord[]
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +35,7 @@ async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
       v-if="articleViewMode === 'markdown'"
       class="article-markdown-preview"
       :content="content"
-      :build-heading-id="buildHeadingId"
+      :wiki-link-articles="wikiLinkArticles"
       @rendered="处理Markdown渲染"
     />
     <MarkdownMindmap
@@ -140,6 +141,29 @@ async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
   color: #ffffff;
   background: var(--primary);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* 从音乐播放器点击曲目标题跳转后，短暂高亮正文中对应的音频。 */
+.post-content-wrap :deep(.article-audio-link--located .article-audio-button) {
+  animation: article-audio-located-pulse 1.2s ease-out;
+}
+
+@keyframes article-audio-located-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-content-wrap :deep(.article-audio-link--located .article-audio-button) {
+    animation: none;
+  }
 }
 
 .post-content-wrap :deep(.article-audio-icon) {

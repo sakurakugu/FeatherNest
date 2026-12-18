@@ -797,12 +797,26 @@
   border-radius: 0.9rem;
 }
 
-.article-markdown-preview iframe {
+.article-markdown-preview iframe,
+.article-markdown-preview video {
   display: block;
+  width: 100%;
   max-width: 100%;
-  margin-left: auto;
-  margin-right: auto;
+  height: auto;
+  margin: 1rem auto;
+  border: 0;
   border-radius: 0.75rem;
+}
+
+/* 嵌入的平台播放器通常不带尺寸，按 16:9 自适应占满正文宽度。 */
+.article-markdown-preview iframe {
+  aspect-ratio: 16 / 9;
+}
+
+.article-markdown-preview video {
+  max-height: 80vh;
+  background: #000;
+  object-fit: contain;
 }
 
 /* ---------- Image Grid ---------- */
@@ -1265,6 +1279,231 @@ a.card-github.fetch-error {
     height: 32px;
     font-size: 16px;
   }
+}
+
+.article-markdown-preview :where(h1, h2, h3, h4, h5, h6)[id] {
+  scroll-margin-top: 80px;
+}
+
+/* ---------- PlantUML ---------- */
+.article-markdown-preview .plantuml-diagram-container {
+  position: relative;
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--bg-secondary);
+  transition: box-shadow 0.3s ease, background-color 0.3s ease;
+  touch-action: pan-y pinch-zoom;
+}
+
+.article-markdown-preview .plantuml-diagram-container:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.article-markdown-preview .plantuml-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.article-markdown-preview .plantuml-image {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 420px;
+  height: auto;
+  margin: 0;
+  border-radius: 0.5rem;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.12s ease-out;
+  cursor: grab;
+}
+
+.article-markdown-preview .plantuml-diagram-container[data-plantuml-interaction-init='true'] .plantuml-image:active {
+  cursor: grabbing;
+}
+
+.dark .article-markdown-preview .plantuml-image {
+  filter: brightness(0.95);
+}
+
+.article-markdown-preview .plantuml-error {
+  color: #f59e0b;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin: 1rem;
+  text-align: center;
+  font-weight: 500;
+}
+
+.article-markdown-preview .plantuml-error p {
+  margin: 0 0 0.5rem 0;
+}
+
+.article-markdown-preview .plantuml-error button {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 4px;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.article-markdown-preview .plantuml-error button:hover {
+  transform: translateY(-1px);
+}
+
+.plantuml-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+  z-index: 10;
+}
+
+.plantuml-diagram-container:hover .plantuml-controls,
+.plantuml-controls:hover {
+  opacity: 1;
+}
+
+.plantuml-ctrl-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 28px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  backdrop-filter: blur(8px);
+}
+
+.plantuml-ctrl-btn:hover {
+  background: var(--bg-hover);
+  transform: translateY(-1px);
+}
+
+.plantuml-ctrl-btn:active {
+  background: var(--border-color);
+  transform: translateY(0);
+}
+
+.plantuml-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.plantuml-fs-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 90vw;
+  height: 85vh;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.plantuml-fs-content:active {
+  cursor: grabbing;
+}
+
+.plantuml-fs-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 0.5rem;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.12s ease-out;
+}
+
+.plantuml-fs-controls {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+  z-index: 10000;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+.plantuml-fs-controls .plantuml-ctrl-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 18px;
+}
+
+.plantuml-fs-controls .plantuml-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.plantuml-fs-controls .plantuml-ctrl-btn:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+@media (max-width: 768px) {
+  .article-markdown-preview .plantuml-wrapper {
+    padding: 1rem;
+  }
+  .article-markdown-preview .plantuml-image {
+    max-height: 400px;
+  }
+  .plantuml-controls {
+    opacity: 0.8;
+  }
+  .plantuml-ctrl-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+}
+
+/* ---------- Wiki Link 卡片宿主：直接复用首页文章流的 ArticleCard ---------- */
+.article-markdown-preview .article-wiki-card-host {
+  margin: 0.75rem 0;
+}
+
+.article-markdown-preview .article-wiki-card-host .article-excerpt {
+  margin-top: 0;
+}
+
+.article-markdown-preview .article-wiki-card-host .article-cover img {
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
 }
 
 /* ---------- Fancybox Custom ---------- */

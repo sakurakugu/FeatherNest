@@ -6,7 +6,11 @@
 
 - `packages/modules/文章/src/markdown-schema.ts`
 - `packages/modules/文章/src/markdown.ts`
+- `packages/modules/文章/src/plantuml.ts`
+- `packages/modules/文章/src/wiki-link.ts`
+- `packages/modules/文章/src/wiki-link-data.ts`
 - `packages/modules/文章/src/composables/增强文章Markdown.ts`
+ - `packages/modules/文章/src/composables/增强PlantUML.ts`
 - `packages/modules/文章/src/components/Markdown渲染器.vue`
 - `packages/modules/文章/src/components/Markdown思维导图.vue`
 - `packages/ui/src/components/AIChatWidget/MarkdownMessage.vue`
@@ -31,7 +35,7 @@
 ##### 五级标题
 ###### 六级标题
 
-文章渲染时会给标题自动生成 `id`，并提取标题文本用于目录。
+文章渲染时会给标题自动生成 `id`，并提取标题文本用于目录。标题 `id` 使用 GitHub 风格锚点（例如「安装步骤」→ `安装步骤`，重名时追加 `-1`），Wiki Link 的 `#标题` 会按同样规则生成跳转地址。
 
 ### 段落和换行
 
@@ -541,6 +545,56 @@ flowchart TD
 - 支持深色主题切换后重新渲染。
 - 支持拖拽、缩放、重置和全屏查看。
 - Mermaid 代码块不会使用项目的增强代码块外框。
+
+### PlantUML 图表
+
+````markdown
+```plantuml
+@startuml
+Alice -> Bob: 你好
+@enduml
+```
+````
+
+```plantuml
+@startuml
+Alice -> Bob: 你好
+@enduml
+```
+
+规则：
+
+- 语言标识必须是 `plantuml`（不区分大小写）。
+- 前端使用 `fflate` 做 raw DEFLATE 压缩和 PlantUML 专用 base64 编码，再拼接为 `<server>/svg/<encoded>` 的图片地址，由 PlantUML 服务器生成图片。
+- 默认服务器为 `https://www.plantuml.com/plantuml`，配置位于 `markdown-schema.ts` 的 `plantuml` 字段（`server`、`lightTheme`、`darkTheme`）。
+- 亮色默认不注入主题，暗色默认注入 `!theme cyborg`；源码已有 `!theme` 或 `skinparam backgroundColor` 时保持原样。
+- 图片会按正文宽度等比撑满并限制最大高度，预览与全屏下尺寸一致；支持明暗主题自动切换、加载失败提示与重试、缩放、拖拽、双击重置及全屏查看。
+- 空代码块退化为普通代码块。PlantUML 源码会发送到配置的 PlantUML 服务器，敏感内容请改用自建服务器。
+
+### Wiki Link（Obsidian 内部链接）
+
+```markdown
+[[plantuml-guide]]
+
+[[plantuml-guide|自定义显示标题]]
+
+请参阅 [[plantuml-guide]] 了解详情。
+
+[[plantuml-guide#安装步骤]]
+[[#本页标题|跳到本页标题]]
+```
+
+规则：
+
+- 支持 `[[slug]]`、`[[slug#标题]]`、`[[slug|别名]]`、`[[slug#标题|别名]]` 和 `[[#本页标题]]`。
+- `[[slug]]` 独占一个段落且不带 `#标题` 时，直接复用首页文章流的 `文章卡片` 组件展示文章卡片（日期、分类、浏览量、点赞数、摘要、标签与封面）；带别名时卡片标题使用别名。
+- 出现在正文中间或带 `#标题` 时生成普通站内链接，链接文字默认取文章标题。
+- 目标先按文章 slug 精确匹配（不区分大小写），没有 `/` 时再按 slug 末段匹配唯一文章；末段重名时不会猜测目标。
+- 与链接目标相同的别名（如 `[[plantuml-guide|plantuml-guide]]`）按 Obsidian 的自动别名处理，回退为文章标题。
+- `![[...]]` 附件嵌入、行内代码、代码块以及已有 Markdown 链接内的 Wiki Link 都按原文显示。
+- 找不到目标文章时仍生成 `/blog/<slug>` 的普通链接；文章卡片需要加载全站文章元数据索引（`GET /api/v1/articles/all-meta`，其中包含 `excerpt`、`cover_url` 等卡片所需字段）。
+- `#标题` 使用与页面标题一致的 GitHub 风格 slug 锚点；直接打开带锚点的文章地址时，正文与 Wiki Link 索引加载完成后会滚动到对应标题。
+- 在 Milkdown 编辑器里写作时，序列化产生的 `\[\[` 方括号转义会自动还原为 Wiki Link 原始语法，预览和保存都保留 `[[...]]`。
 
 ### 增强代码块
 

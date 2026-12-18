@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import type { ArticleRecord } from '@feathernest/module-articles'
+import type { ArticleMetaRecord } from '../types'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { computed } from 'vue'
-import type { FeedArticleRecord } from '../feed'
+
+export interface ArticleCardArticle extends ArticleMetaRecord {
+  created_at?: string | null
+  pinned?: boolean
+}
 
 const props = defineProps<{
-  article: FeedArticleRecord | ArticleRecord
+  article: ArticleCardArticle
   highlightKeyword?: string
   layout?: 'list' | 'grid'
 }>()
@@ -49,6 +53,15 @@ const highlightedTitle = computed(() => {
   }
   return safeTitle.replace(new RegExp(escapeRegExp(keyword), 'gi'), (match) => `<mark>${match}</mark>`)
 })
+
+const articleDate = computed(() => {
+  const value = props.article.published_at || props.article.created_at
+  if (!value) {
+    return ''
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString()
+})
 </script>
 
 <template>
@@ -60,7 +73,7 @@ const highlightedTitle = computed(() => {
     ]"
   >
     <div class="article-content">
-      <a class="article-title" @click.prevent="handleClick">
+      <a class="article-title no-styling" @click.prevent="handleClick">
         <template v-if="highlightKeyword">
           <span v-html="highlightedTitle" />
         </template>
@@ -78,7 +91,7 @@ const highlightedTitle = computed(() => {
         <div class="meta-row">
           <span class="meta-item">
             <span class="meta-icon"><Icon icon="material-symbols:calendar-today-outline-rounded" /></span>
-            <span class="meta-text">{{ new Date(article.published_at || article.created_at).toLocaleDateString() }}</span>
+            <span class="meta-text">{{ articleDate }}</span>
           </span>
           <span v-if="article.category" class="meta-item">
             <span class="meta-icon"><Icon icon="material-symbols:book-2-outline-rounded" /></span>
@@ -99,7 +112,7 @@ const highlightedTitle = computed(() => {
         <span v-for="tag in article.tags" :key="tag.id" class="meta-tag" @click.stop="handleTagClick(tag.name)">#{{ tag.name }}</span>
       </div>
     </div>
-    <a v-if="article.cover_url" class="article-cover" @click.prevent="handleClick">
+    <a v-if="article.cover_url" class="article-cover no-styling" @click.prevent="handleClick">
       <div class="article-cover-mask" />
       <div class="article-cover-arrow">
         <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor">
@@ -108,7 +121,7 @@ const highlightedTitle = computed(() => {
       </div>
       <ArticleCoverImage :url="article.cover_url" :alt="article.title" />
     </a>
-    <a v-else class="article-enter" @click.prevent="handleClick">
+    <a v-else class="article-enter no-styling" @click.prevent="handleClick">
       <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
         <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" />
       </svg>

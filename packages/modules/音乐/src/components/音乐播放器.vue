@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { 使用音乐播放器 } from '../composables/使用音乐播放器'
+import type { MusicTrack } from '../types'
 
 const {
   state,
@@ -47,6 +48,49 @@ const playModeLabel = computed(() => {
 const volumePercent = computed(() => Math.round((state.value.isMuted ? 0 : state.value.volume) * 100))
 const hasLyrics = computed(() => state.value.lyrics.length > 0)
 const hasPlaylist = computed(() => state.value.playlist.length > 0)
+
+const 定位高亮类名 = 'article-audio-link--located'
+let 定位高亮计时器: number | null = null
+let 上次定位元素: HTMLElement | null = null
+
+function 清除定位高亮() {
+  if (定位高亮计时器 !== null) {
+    window.clearTimeout(定位高亮计时器)
+    定位高亮计时器 = null
+  }
+  上次定位元素?.classList.remove(定位高亮类名)
+  上次定位元素 = null
+}
+
+/** 点击曲目标题时，滚动到正文中该音频的位置。 */
+function 定位曲目(track: MusicTrack | null | undefined) {
+  if (!track?.anchorId) {
+    return
+  }
+
+  const 记录的锚点 = document.getElementById(track.anchorId)
+  // 文章重新渲染后锚点可能变化，按曲目 id 再找一次正文中的当前位置。
+  const element =
+    记录的锚点 instanceof HTMLElement && 记录的锚点.dataset.articleAudioId === track.id
+      ? 记录的锚点
+      : Array.from(document.querySelectorAll<HTMLElement>('[data-article-audio-id]')).find(
+          (候选) => 候选.dataset.articleAudioId === track.id,
+        )
+  // 播放队列可能仍来自另一篇文章，正文中没有这首音频时不跳转。
+  if (!element) {
+    return
+  }
+
+  清除定位高亮()
+  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  上次定位元素 = element
+  element.classList.add(定位高亮类名)
+  定位高亮计时器 = window.setTimeout(() => {
+    清除定位高亮()
+  }, 1600)
+}
+
+onBeforeUnmount(清除定位高亮)
 
 function handleProgressClick(event: MouseEvent) {
   const target = event.currentTarget
@@ -135,7 +179,16 @@ watch(
 
         <div class="track-info">
           <div class="track-title-row">
-            <div class="track-title" :title="currentTrack?.name || '暂无歌曲'">
+            <button
+              v-if="currentTrack?.anchorId"
+              type="button"
+              class="track-title track-title--link"
+              :title="`跳转到正文中的「${currentTrack.name}」`"
+              @click="定位曲目(currentTrack)"
+            >
+              {{ currentTrack.name }}
+            </button>
+            <div v-else class="track-title" :title="currentTrack?.name || '暂无歌曲'">
               {{ currentTrack?.name || '暂无歌曲' }}
             </div>
             <button
@@ -242,26 +295,42 @@ watch(
         <div class="drawer-inner">
           <div class="drawer-panel">
             <div class="playlist">
-              <button
+              <div
                 v-for="(track, index) in state.playlist"
                 :key="track.id"
                 class="playlist-item"
                 :class="{ active: index === state.currentIndex }"
-                type="button"
                 @click="playTrackByIndex(index)"
               >
-                <img v-if="track.cover" class="playlist-cover" :src="track.cover" :alt="`${track.name} 封面`">
-                <span v-else class="playlist-cover empty">
-                  <Icon icon="material-symbols:music-note-rounded" />
-                </span>
+                <button
+                  type="button"
+                  class="playlist-cover-button"
+                  :aria-label="`播放：${track.name}`"
+                  :title="`播放：${track.name}`"
+                  @click.stop="playTrackByIndex(index)"
+                >
+                  <img v-if="track.cover" class="playlist-cover" :src="track.cover" :alt="`${track.name} 封面`">
+                  <span v-else class="playlist-cover empty">
+                    <Icon icon="material-symbols:music-note-rounded" />
+                  </span>
+                </button>
                 <span class="playlist-text">
-                  <span class="playlist-title">{{ track.name }}</span>
+                  <button
+                    v-if="track.anchorId"
+                    type="button"
+                    class="playlist-title playlist-title--link"
+                    :title="`跳转到正文中的「${track.name}」`"
+                    @click.stop="定位曲目(track)"
+                  >
+                    {{ track.name }}
+                  </button>
+                  <span v-else class="playlist-title">{{ track.name }}</span>
                   <span class="playlist-artist">{{ track.artist }}</span>
                 </span>
                 <span v-if="index === state.currentIndex" class="playlist-playing">
                   <Icon icon="material-symbols:graphic-eq-rounded" />
                 </span>
-              </button>
+              </div>
             </div>
           </div>
         </div>
@@ -453,6 +522,31 @@ watch(
   font-size: 0.96rem;
   font-weight: 700;
   line-height: 1.25;
+}
+
+.track-title--link {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.track-title--link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.track-title--link:focus-visible,
+.playlist-title--link:focus-visible,
+.playlist-cover-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  outline-offset: 2px;
 }
 
 .track-artist {
@@ -725,6 +819,23 @@ watch(
   overflow: hidden;
 }
 
+.playlist-cover-button {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.playlist-cover-button:active {
+  transform: scale(0.94);
+}
+
 .playlist-cover.empty {
   display: grid;
   place-items: center;
@@ -750,6 +861,27 @@ watch(
   color: var(--text-primary);
   font-size: 0.82rem;
   font-weight: 700;
+}
+
+.playlist-title--link {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.playlist-title--link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .playlist-artist {

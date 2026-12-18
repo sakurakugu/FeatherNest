@@ -47,4 +47,5 @@ def 构建文章列表项响应(
 def 构建文章元数据响应(article: 博客发布, author: 用户) -> 文章元数据信息:
     """构造文章最小元数据响应。"""
     setattr(article, "author", author)
-    return 文章元数据信息.model_validate(article)
+    response = 文章元数据信息.model_validate(article)
+    return response.model_copy(update={"cover_url": 签署托管文件URL(response.cover_url)})

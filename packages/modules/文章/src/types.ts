@@ -30,6 +30,8 @@ export interface ArticleMetaRecord {
   id: string
   title: string
   slug: string
+  excerpt: string | null
+  cover_url: string | null
   published_at: string | null
   view_count: number
   like_count: number

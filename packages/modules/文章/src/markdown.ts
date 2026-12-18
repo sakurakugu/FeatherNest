@@ -1,8 +1,11 @@
 import * as markdownItKatexModule from '@vscode/markdown-it-katex'
+import GithubSlugger from 'github-slugger'
 import MarkdownIt, {
   type MarkdownIt as MarkdownIt实例,
   type MarkdownItOptions,
   type RendererRule,
+  type StateCore,
+  type StateInline,
 } from 'markdown-it'
 import markdownItAbbr from 'markdown-it-abbr'
 import markdownItContainer from 'markdown-it-container'
@@ -26,11 +29,16 @@ import {
   type Markdown代码块框架,
 } from './markdown-schema'
 import { 应用授权Markdown图片渲染器 } from './media'
+import { 构建PlantUML地址, 编码PlantUML源码, 注入PlantUML主题 } from './plantuml'
+import { 解析WikiLink, type WikiLink解析结果, type WikiLink文章 } from './wiki-link'
 
 type MarkdownItPlugin = (md: MarkdownIt实例, ...params: any[]) => void
 
 const gridRenderer = 创建Markdown渲染器()
 const articleRenderer = 创建Markdown渲染器({ linkify: true, breaks: true })
+
+/** 当前正在渲染的文章索引，供同步执行的 Markdown 渲染流程解析 Wiki Link。 */
+let 当前WikiLink文章: readonly WikiLink文章[] = []
 
 const 默认表格打开渲染: RendererRule =
   articleRenderer.renderer.rules.table_open
@@ -55,6 +63,14 @@ articleRenderer.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
   const 信息 = 解析代码块信息(token.info)
   if (信息.language.toLowerCase() === Markdown自定义语法Schema.mermaid.language) {
+    token.info = 信息.language
+    return 默认代码块渲染(tokens, idx, options, env, self)
+  }
+  if (信息.language.toLowerCase() === Markdown自定义语法Schema.plantuml.language) {
+    const plantumlHtml = 渲染PlantUML代码块(token.content)
+    if (plantumlHtml !== null) {
+      return plantumlHtml
+    }
     token.info = 信息.language
     return 默认代码块渲染(tokens, idx, options, env, self)
   }
@@ -91,7 +107,154 @@ function 创建Markdown渲染器(options: MarkdownItOptions = {}): MarkdownIt实
       return `<div class="admonition bdm-${escapeHtml(type)}" data-admonition-type="${escapeHtml(type)}"><p class="bdm-title">${escapeHtml(title)}</p><div class="archive-admonition__content">\n`
     },
   })
+  注册WikiLink规则(renderer)
   return renderer
+}
+
+function 注册WikiLink规则(renderer: MarkdownIt实例) {
+  renderer.inline.ruler.before('link', 'wiki_link', (state: StateInline, silent: boolean) => {
+    if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) {
+      return false
+    }
+    // `![[...]]` 附件嵌入语法按原样显示，不转为文章链接。
+    if (state.pos > 0 && state.src.charCodeAt(state.pos - 1) === 0x21) {
+      return false
+    }
+    // skipToken 验证以及与已有 Markdown 链接嵌套时都按普通文本处理，避免生成嵌套链接。
+    if (state.level > 0 || state.linkLevel > 0 || 是否位于Markdown链接内(state)) {
+      return false
+    }
+
+    const match = state.src
+      .slice(state.pos, state.posMax)
+      .match(new RegExp(`^${Markdown自定义语法Schema.wikiLink.pattern}`))
+    if (!match) {
+      return false
+    }
+    const 结果 = 解析WikiLink(match[1]!, 当前WikiLink文章)
+    if (!结果) {
+      return false
+    }
+    if (!silent) {
+      const token = state.push('wiki_link', 'a', 0)
+      token.meta = { wikiLink: 结果 }
+      token.content = 结果.text
+    }
+    state.pos += match[0].length
+    return true
+  })
+
+  renderer.renderer.rules.wiki_link = (tokens, index) => {
+    const 结果 = 获取WikiLinkToken结果(tokens[index]?.meta)
+    if (!结果) {
+      return ''
+    }
+    return `<a class="article-wiki-link" href="${escapeHtml(结果.href)}" data-wiki-link>${escapeHtml(结果.text)}</a>`
+  }
+
+  renderer.renderer.rules.wiki_link_card = (tokens, index) => {
+    const 结果 = 获取WikiLinkToken结果(tokens[index]?.meta)
+    return 结果 ? 渲染WikiLink卡片(结果) : ''
+  }
+
+  renderer.core.ruler.push('wiki_link_card', (state: StateCore) => {
+    const tokens = state.tokens
+    for (let index = 0; index + 2 < tokens.length; index += 1) {
+      if (tokens[index]?.type !== 'paragraph_open') {
+        continue
+      }
+      const inline = tokens[index + 1]
+      if (!inline || inline.type !== 'inline' || tokens[index + 2]?.type !== 'paragraph_close') {
+        continue
+      }
+      const 卡片链接 = 获取独立段落WikiLink(inline.children)
+      if (!卡片链接) {
+        continue
+      }
+      const cardToken = new state.Token('wiki_link_card', '', 0)
+      cardToken.block = true
+      cardToken.meta = { wikiLink: 卡片链接 }
+      cardToken.content = 卡片链接.text
+      tokens.splice(index, 3, cardToken)
+    }
+  })
+}
+
+function 是否位于Markdown链接内(state: StateInline): boolean {
+  let depth = 0
+  for (let index = state.tokens.length - 1; index >= 0; index -= 1) {
+    const type = state.tokens[index]?.type
+    if (type === 'link_close') {
+      depth += 1
+    } else if (type === 'link_open') {
+      if (depth === 0) {
+        return true
+      }
+      depth -= 1
+    }
+  }
+  return false
+}
+
+function 获取WikiLinkToken结果(meta: unknown): WikiLink解析结果 | null {
+  if (!meta || typeof meta !== 'object') {
+    return null
+  }
+  return (meta as { wikiLink?: WikiLink解析结果 }).wikiLink ?? null
+}
+
+function 获取独立段落WikiLink(children: unknown[] | null | undefined): WikiLink解析结果 | null {
+  if (!children?.length) {
+    return null
+  }
+  let left = 0
+  let right = children.length - 1
+  const 是否为空白文本 = (child: unknown) => {
+    const token = child as { type?: string; content?: string } | undefined
+    return token?.type === 'text' && !token.content?.trim()
+  }
+  while (left <= right && 是否为空白文本(children[left])) {
+    left += 1
+  }
+  while (right >= left && 是否为空白文本(children[right])) {
+    right -= 1
+  }
+  if (left !== right) {
+    return null
+  }
+  const 唯一节点 = children[left] as { type?: string; meta?: unknown } | undefined
+  if (唯一节点?.type !== 'wiki_link') {
+    return null
+  }
+  const 结果 = 获取WikiLinkToken结果(唯一节点.meta)
+  if (!结果?.article || 结果.heading || !结果.slug) {
+    return null
+  }
+  return 结果
+}
+
+function 渲染WikiLink卡片(结果: WikiLink解析结果): string {
+  const article = 结果.article
+  if (!article) {
+    return ''
+  }
+  // 实际卡片由 MarkdownRenderer 用首页文章流的同一个 ArticleCard 组件挂载。
+  return `<div class="article-wiki-card-host" data-wiki-link-card="${escapeHtml(article.slug)}" data-wiki-link-card-title="${escapeHtml(结果.text)}"></div>`
+}
+
+function 渲染PlantUML代码块(code: string): string | null {
+  if (!code.trim()) {
+    return null
+  }
+  const 配置 = Markdown自定义语法Schema.plantuml
+  const lightSource = 注入PlantUML主题(code, 配置.lightTheme)
+  const darkSource = 注入PlantUML主题(code, 配置.darkTheme)
+  const lightUrl = 构建PlantUML地址(配置.server, 编码PlantUML源码(lightSource))
+  const darkUrl =
+    darkSource === lightSource
+      ? lightUrl
+      : 构建PlantUML地址(配置.server, 编码PlantUML源码(darkSource))
+  return `<div class="plantuml-diagram-container"><div class="plantuml-wrapper"><img class="plantuml-image" src="${escapeHtml(lightUrl)}" data-light-src="${escapeHtml(lightUrl)}" data-dark-src="${escapeHtml(darkUrl)}" alt="PlantUML 图表" loading="lazy" decoding="async"></div></div>`
 }
 
 function 安全注册Markdown插件(
@@ -687,35 +850,46 @@ interface InlineTextToken {
   children?: InlineTextToken[] | null
 }
 
+export interface RenderArticleMarkdownOptions {
+  /** 自定义标题 id；不传时按 GitHub 风格由标题文本生成锚点。 */
+  buildHeadingId?: (index: number, text: string) => string
+  /** Wiki Link 解析上下文；未提供文章索引时仍会渲染为普通链接，但不会生成文章卡片。 */
+  wikiLink?: { articles?: readonly WikiLink文章[] }
+}
+
 export function renderArticleMarkdown(
   raw: string,
-  buildHeadingId: (index: number) => string = (index) => `heading-${index}`,
+  options: RenderArticleMarkdownOptions = {},
 ): RenderedArticleMarkdown {
-  const processed = preprocessMarkdown(raw)
-  const tokens = articleRenderer.parse(processed, {})
-  const headings: RenderedMarkdownHeading[] = []
-  let headingIndex = 0
+  const 上次WikiLink文章 = 当前WikiLink文章
+  当前WikiLink文章 = options.wikiLink?.articles ?? []
+  try {
+    const processed = preprocessMarkdown(raw)
+    const tokens = articleRenderer.parse(processed, {})
+    const headings: RenderedMarkdownHeading[] = []
+    const slugger = new GithubSlugger()
+    let headingIndex = 0
 
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token.type !== 'heading_open') {
-      continue
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index]
+      if (token.type !== 'heading_open') {
+        continue
+      }
+
+      headingIndex += 1
+      const level = Number.parseInt(token.tag.replace('h', ''), 10)
+      const text = extractInlineText(tokens[index + 1] as InlineTextToken | undefined)
+      const id = options.buildHeadingId?.(headingIndex, text) || slugger.slug(text) || `heading-${headingIndex}`
+      token.attrSet('id', id)
+      headings.push({ id, text, level })
     }
 
-    headingIndex += 1
-    const level = Number.parseInt(token.tag.replace('h', ''), 10)
-    const id = buildHeadingId(headingIndex)
-    token.attrSet('id', id)
-    headings.push({
-      id,
-      text: extractInlineText(tokens[index + 1] as InlineTextToken | undefined),
-      level,
-    })
-  }
-
-  return {
-    html: articleRenderer.renderer.render(tokens, articleRenderer.options, {}),
-    headings,
+    return {
+      html: articleRenderer.renderer.render(tokens, articleRenderer.options, {}),
+      headings,
+    }
+  } finally {
+    当前WikiLink文章 = 上次WikiLink文章
   }
 }
 

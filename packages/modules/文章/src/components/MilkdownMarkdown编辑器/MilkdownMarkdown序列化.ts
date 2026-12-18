@@ -22,6 +22,7 @@ import {
   转义缩写定义正则,
   转义行内数学正则,
   转义图片语法正则,
+  转义WikiLink正则,
   容器提示块标题转义正则,
 } from './MilkdownMarkdown语法常量'
 
@@ -43,6 +44,7 @@ export function normalizeSerializedMarkdown(markdown: string): string {
     .replace(转义缩写定义正则, '*[$1]:$2')
     .replace(转义GitHub提示块正文正则, '[!$1]')
     .replace(转义图片语法正则, normalizeSerializedMarkdownImage)
+    .replace(转义WikiLink正则, '[[$1]]')
     .replace(转义剧透文本正则, `:${剧透语法名称}[$1]`)
     .replace(转义GitHub卡片正则, `::${GitHub卡片语法名称}{repo="$1"}`)
     .replace(

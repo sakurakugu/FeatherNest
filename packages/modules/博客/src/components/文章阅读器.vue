@@ -34,6 +34,7 @@ const {
   nextArticle,
   relatedArticles,
   randomArticles,
+  wikiLinkArticles,
   articleLiking,
   readingTimeInfo,
   articleViewModeOptions,
@@ -41,7 +42,6 @@ const {
   articleUrl,
   articleCoverImage,
   articleCommentsPath,
-  buildHeadingId,
   syncArticleToc,
   handleArticleNav,
   handleRelatedClick,
@@ -78,7 +78,7 @@ const {
             :title="articleStore.current.title"
             :content="articleStore.current.content"
             :article-view-mode="articleViewMode"
-            :build-heading-id="buildHeadingId"
+            :wiki-link-articles="wikiLinkArticles"
             @rendered="syncArticleToc"
           />
 
