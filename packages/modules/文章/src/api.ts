@@ -177,6 +177,11 @@ export async function 恢复文章(id: string): Promise<ArticleRecord> {
   return data
 }
 
+export async function 设置文章置顶(id: string, pinned: boolean): Promise<ArticleRecord> {
+  const { data } = await api.patch<ArticleRecord>(`/articles/${id}/pinned`, { pinned })
+  return data
+}
+
 export async function 获取分类列表(): Promise<CategoryRecord[]> {
   const { data } = await api.get<CategoryRecord[]>('/categories')
   return data

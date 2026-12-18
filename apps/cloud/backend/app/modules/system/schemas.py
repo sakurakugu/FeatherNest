@@ -143,6 +143,7 @@ class 系统设置信息(BaseModel):
     comments_require_approval: bool = True
     tools_enabled: bool = False
     ai_chat_enabled: bool = False
+    feed_show_unpublished: bool = False
     ssg_update_mode: SSG更新模式 = "on_publish"
     ssg_schedule_interval_minutes: int = 60
 
@@ -164,6 +165,7 @@ class 系统设置更新(BaseModel):
     comments_require_approval: bool | None = None
     tools_enabled: bool | None = None
     ai_chat_enabled: bool | None = None
+    feed_show_unpublished: bool | None = None
     ssg_update_mode: SSG更新模式 | None = None
     ssg_schedule_interval_minutes: int | None = Field(default=None, ge=5, le=1440)
 

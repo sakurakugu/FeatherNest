@@ -7,6 +7,7 @@ from app.modules.files.models import File, FilePurpose
 from app.modules.files.schemas import FileRead, FileSearchItemRead
 from app.modules.media.models import 文娱资源
 from app.modules.moments.models import 动态图片
+from app.modules.moments.presentation import 构建动态摘要标题
 from app.shared.storage.file_url import 构建公开文件URL, 构建签名文件URL
 
 根目录名称 = "全部文件"
@@ -83,7 +84,7 @@ def 构建文章图片文件读取(record: 文章图片) -> FileRead:
 
 def 构建动态图片文件读取(record: 动态图片) -> FileRead:
     """将动态图片模型转换为统一的文件响应。"""
-    moment_title = record.moment.title if record.moment is not None and record.moment.title is not None else "未命名动态"
+    moment_title = 构建动态摘要标题(record.moment) if record.moment is not None else "未命名动态"
     return FileRead(
         id=record.id,
         folder_id=None,
@@ -161,7 +162,7 @@ def 构建文章图片搜索读取(record: 文章图片) -> FileSearchItemRead:
 
 def 构建动态图片搜索读取(record: 动态图片) -> FileSearchItemRead:
     """将动态图片模型转换为搜索结果项。"""
-    moment_title = record.moment.title if record.moment is not None and record.moment.title is not None else "未命名动态"
+    moment_title = 构建动态摘要标题(record.moment) if record.moment is not None else "未命名动态"
     return FileSearchItemRead(
         id=record.id,
         folder_id=None,

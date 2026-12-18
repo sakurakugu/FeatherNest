@@ -80,6 +80,7 @@ export async function 更新管理设置(
       | 'comments_require_approval'
       | 'tools_enabled'
       | 'ai_chat_enabled'
+      | 'feed_show_unpublished'
       | 'ssg_update_mode'
       | 'ssg_schedule_interval_minutes'
     >

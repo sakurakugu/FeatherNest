@@ -62,6 +62,37 @@ export const blogRoutes: RouteRecordRaw[] = [
     meta: { blogView: 'rss', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
   },
   {
+    path: '/dynamic',
+    alias: '/moments',
+    name: 'BlogDynamic',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'dynamic', searchPlaceholder: '搜索动态...', searchTarget: 'current' },
+  },
+  {
+    path: '/categories',
+    name: 'BlogCategories',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'categories', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
+  },
+  {
+    path: '/tags',
+    name: 'BlogTags',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'tags', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
+  },
+  {
+    path: '/booknav',
+    name: 'BlogBooknav',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'booknav', searchPlaceholder: '搜索书签...', searchTarget: 'current' },
+  },
+  {
+    path: '/projects',
+    name: 'BlogProjects',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'projects', searchPlaceholder: '搜索项目...', searchTarget: 'current' },
+  },
+  {
     path: '/atom',
     redirect: '/rss',
   },

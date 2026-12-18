@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
@@ -14,7 +14,7 @@ from app.mcp.registry import MCP工具定义, 注册工具
 from app.modules.feed.service import 清除Feed首页缓存, 同步动态Feed条目
 from app.modules.moments.models import 动态
 from app.modules.moments.permissions import 确保动态写入权限
-from app.modules.moments.presentation import 构建动态读取响应
+from app.modules.moments.presentation import 构建动态读取响应, 构建动态摘要标题
 from app.modules.moments.schemas import 动态信息
 from app.modules.moments.service import (
     删除动态,
@@ -46,8 +46,12 @@ class 动态ID参数(BaseModel):
 class 动态创建参数(BaseModel):
     """创建动态参数。"""
 
-    title: str | None = Field(default=None, max_length=100)
     content: str = Field(max_length=1000)
+    location: str | None = Field(default=None, max_length=100)
+    pinned: bool = Field(default=False, description="是否置顶")
+    visibility: Literal["login_required", "public"] = Field(
+        default="login_required", description="可见范围：登录可见或公开"
+    )
     is_published: bool = Field(default=False, description="是否直接发布，默认创建未发布动态")
 
 
@@ -56,8 +60,10 @@ class 动态更新参数(BaseModel):
 
     moment_id: str = Field(description="动态 ID")
     expected_last_edited_at: str = Field(description="调用方读取到的 last_edited_at")
-    title: str | None = Field(default=None, max_length=100)
     content: str | None = Field(default=None, max_length=1000)
+    location: str | None = Field(default=None, max_length=100)
+    pinned: bool | None = Field(default=None, description="是否置顶")
+    visibility: Literal["login_required", "public"] | None = Field(default=None, description="可见范围")
     is_published: bool | None = Field(default=None, description="发布状态，true 发布，false 转为未发布")
 
 
@@ -108,8 +114,10 @@ def _动态快照(moment: 动态) -> dict[str, Any]:
     """构建动态撤销快照。"""
     return {
         "id": str(moment.id),
-        "title": moment.title,
         "content": moment.content,
+        "location": moment.location,
+        "visibility": moment.visibility,
+        "pinned": moment.pinned,
         "is_published": moment.is_published,
         "view_count": moment.view_count,
         "like_count": moment.like_count,
@@ -189,11 +197,19 @@ async def 应用动态MCP更新(db, moment: 动态, body: 动态更新参数, *,
     changed = False
     publish_state_changed = False
 
-    if body.title is not None and moment.title != body.title:
-        moment.title = body.title
-        changed = True
     if body.content is not None and moment.content != body.content:
         moment.content = body.content
+        changed = True
+    if body.location is not None:
+        normalized_location = body.location.strip() or None
+        if moment.location != normalized_location:
+            moment.location = normalized_location
+            changed = True
+    if body.pinned is not None and moment.pinned != body.pinned:
+        moment.pinned = body.pinned
+        changed = True
+    if body.visibility is not None and moment.visibility != body.visibility:
+        moment.visibility = body.visibility
         changed = True
     if body.is_published is not None and moment.is_published != body.is_published:
         if not body.is_published:
@@ -246,8 +262,10 @@ async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> d
 
     now = datetime.now(timezone.utc)
     moment = 动态(
-        title=body.title,
         content=body.content,
+        location=body.location,
+        visibility=body.visibility,
+        pinned=body.pinned,
         is_published=body.is_published,
         published_at=now if body.is_published else None,
         last_edited_at=now,
@@ -262,7 +280,7 @@ async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> d
     reloaded = await _重新加载动态(context, str(moment.id))
     after = _动态快照(reloaded)
     return {
-        "summary": f"已创建动态：{reloaded.title or '无标题'}",
+        "summary": f"已创建动态：{构建动态摘要标题(reloaded)}",
         "target": {"type": "moment", "id": str(reloaded.id)},
         "undoable": True,
         "undo_tool_name": "moments.delete",
@@ -284,7 +302,7 @@ async def moments_update(args: dict[str, Any], context: MCP调用上下文) -> d
     reloaded = await _重新加载动态(context, str(moment.id))
     after = _动态快照(reloaded)
     return {
-        "summary": f"已更新动态：{reloaded.title or '无标题'}",
+        "summary": f"已更新动态：{构建动态摘要标题(reloaded)}",
         "target": {"type": "moment", "id": str(reloaded.id)},
         "undoable": True,
         "undo_tool_name": "moments.update",
@@ -300,7 +318,7 @@ async def moments_delete(args: dict[str, Any], context: MCP调用上下文) -> d
     db = _获取MCP会话(context)
     moment = await 获取我的动态或404(context, body.moment_id)
     before = _动态快照(await _重新加载动态(context, body.moment_id))
-    title = moment.title or "无标题"
+    title = 构建动态摘要标题(moment)
     await 删除动态(db, body.moment_id, context.user, permanent=False)
     deleted = await _重新加载动态(context, body.moment_id, is_deleted=True)
     return {
@@ -325,7 +343,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
     reloaded = await _重新加载动态(context, str(restored.id))
     after = _动态快照(reloaded)
     return {
-        "summary": f"已恢复动态：{reloaded.title or '无标题'}",
+        "summary": f"已恢复动态：{构建动态摘要标题(reloaded)}",
         "target": {"type": "moment", "id": str(reloaded.id)},
         "undoable": True,
         "undo_tool_name": "moments.delete",
@@ -356,7 +374,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.create",
-        description="为当前用户创建动态，未指定 is_published 时创建未发布动态。",
+        description="为当前用户创建动态（支持位置、置顶与可见性），未指定 is_published 时创建未发布动态。",
         input_schema=动态创建参数.model_json_schema(),
         permission="full",
         handler=moments_create,
@@ -365,7 +383,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.update",
-        description="更新当前用户动态的标题、正文或发布状态，必须提供 expected_last_edited_at。",
+        description="更新当前用户动态的正文、位置、置顶、可见性或发布状态，必须提供 expected_last_edited_at。",
         input_schema=动态更新参数.model_json_schema(),
         permission="full",
         handler=moments_update,

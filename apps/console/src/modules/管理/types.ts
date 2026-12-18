@@ -5,6 +5,7 @@ export type SSGUpdateMode = 'on_publish' | 'scheduled'
 /** 后台管理设置：在公开设置基础上增加仅后台可见的开关与运维配置 */
 export type AdminSettings = PublicSettings & {
   comments_require_approval: boolean
+  feed_show_unpublished: boolean
   ssg_update_mode: SSGUpdateMode
   ssg_schedule_interval_minutes: number
 }

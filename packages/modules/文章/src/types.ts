@@ -35,9 +35,12 @@ export interface ArticleMetaRecord {
   published_at: string | null
   view_count: number
   like_count: number
+  liked?: boolean
+  status?: ArticleStatus
   author: ArticleAuthor
   tags: TagRecord[]
   category: CategoryRecord | null
+  pinned?: boolean
 }
 
 export interface ArticleNavigationRecord {
@@ -122,6 +125,7 @@ export interface ArticleEditorPayload {
 
 export type ArticleUpdatePayload = Partial<ArticleEditorPayload> & {
   organization_state?: ArticleOrganizationState
+  pinned?: boolean
 }
 
 export interface ArticleDraftPayload {

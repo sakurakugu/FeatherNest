@@ -28,6 +28,7 @@ const commentsHidden = ref(false)
 const commentsRequireApproval = ref(true)
 const toolsEnabled = ref(true)
 const aiChatEnabled = ref(false)
+const feedShowUnpublished = ref(false)
 const ssgUpdateMode = ref<SSGUpdateMode>('on_publish')
 const ssgScheduleIntervalMinutes = ref(60)
 const ssgStatus = ref<SSGStatus | null>(null)
@@ -75,6 +76,7 @@ function 应用设置(data: Awaited<ReturnType<typeof 获取管理设置>>) {
   commentsRequireApproval.value = data.comments_require_approval !== false
   toolsEnabled.value = data.tools_enabled !== false
   aiChatEnabled.value = data.ai_chat_enabled !== false
+  feedShowUnpublished.value = data.feed_show_unpublished === true
   ssgUpdateMode.value = data.ssg_update_mode === 'scheduled' ? 'scheduled' : 'on_publish'
   ssgScheduleIntervalMinutes.value = data.ssg_schedule_interval_minutes || 60
 }
@@ -109,6 +111,7 @@ async function saveSettings(payload: {
   comments_require_approval?: boolean
   tools_enabled?: boolean
   ai_chat_enabled?: boolean
+  feed_show_unpublished?: boolean
   ssg_update_mode?: SSGUpdateMode
   ssg_schedule_interval_minutes?: number
 }) {
@@ -145,6 +148,10 @@ function saveToolsEnabled(value: string | number | boolean) {
 
 function saveAiChatEnabled(value: string | number | boolean) {
   return saveSettings({ ai_chat_enabled: Boolean(value) })
+}
+
+function saveFeedShowUnpublished(value: string | number | boolean) {
+  return saveSettings({ feed_show_unpublished: Boolean(value) })
 }
 
 function saveSsgUpdateMode(value: string | number | boolean | undefined) {
@@ -247,6 +254,22 @@ onMounted(fetchSettings)
             :model-value="toolsEnabled"
             :loading="saving"
             @update:model-value="saveToolsEnabled"
+          />
+        </div>
+      </section>
+
+      <section class="settings-panel">
+        <header><span>文章流</span></header>
+
+        <div class="settings-row">
+          <div class="settings-copy">
+            <strong>登录时显示未发布文章</strong>
+            <span>开启后，已登录访问者在博客首页「全部」与「文章」流中也能看到未发布或已撤下的文章，并标记为「未发布」；游客始终看不到这些文章</span>
+          </div>
+          <ElSwitch
+            :model-value="feedShowUnpublished"
+            :loading="saving"
+            @update:model-value="saveFeedShowUnpublished"
           />
         </div>
       </section>

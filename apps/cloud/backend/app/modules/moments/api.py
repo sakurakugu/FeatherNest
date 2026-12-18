@@ -24,6 +24,7 @@ from app.modules.moments.schemas import (
     动态点赞信息,
     动态公开信息,
     动态信息,
+    动态置顶更新,
     动态更新,
     动态浏览信息,
 )
@@ -45,12 +46,13 @@ from app.modules.moments.service import (
     记录动态浏览 as 记录动态浏览_service,
     恢复动态 as 恢复动态_service,
     保存草稿 as 保存草稿_service,
+    设置动态置顶 as 设置动态置顶_service,
     取消点赞动态 as 取消点赞动态_service,
     更新动态 as 更新动态_service,
 )
 from app.shared.engagement import 获取访客ID
 from app.shared.kernel.pagination import PaginatedResponse
-from app.shared.auth.deps import 获取当前用户
+from app.shared.auth.deps import 获取当前用户, 获取当前用户可选
 from app.shared.db.session import get_db
 from fastapi import File, UploadFile
 
@@ -64,7 +66,7 @@ router = APIRouter(prefix="/moments", tags=["moments"])
     "deleted_at",
     "view_count",
     "like_count",
-    "title",
+    "pinned",
     "content",
     "word_count",
     "image_count",
@@ -75,11 +77,11 @@ async def 列出动态(
     request: Request,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
-    _user: 用户 = Depends(获取当前用户),
+    current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    获取已发布的动态列表（登录后可见）。
+    获取当前访问者可见的已发布动态列表。
 
     Args:
         page: 页码，从 1 开始
@@ -94,6 +96,7 @@ async def 列出动态(
         page=page,
         page_size=page_size,
         visitor_id=获取访客ID(request),
+        current_user=current_user,
     )
 
 
@@ -101,11 +104,11 @@ async def 列出动态(
 async def 获取公开动态(
     moment_id: str,
     request: Request,
-    _user: 用户 = Depends(获取当前用户),
+    current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    获取单个已发布动态详情（登录后可见）。
+    获取单个已发布动态详情（按动态可见性校验）。
 
     Args:
         moment_id: 动态 ID
@@ -117,7 +120,7 @@ async def 获取公开动态(
     Raises:
         HTTPException: 404 - 动态不存在
     """
-    moment = await 获取公开动态或404(db, moment_id)
+    moment = await 获取公开动态或404(db, moment_id, current_user)
     return await 构建动态公开读取(db, moment, visitor_id=获取访客ID(request))
 
 
@@ -126,7 +129,7 @@ async def 点赞动态(
     moment_id: str,
     request: Request,
     response: Response,
-    _user: 用户 = Depends(获取当前用户),
+    current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -141,14 +144,14 @@ async def 点赞动态(
     Returns:
         动态点赞信息: 点赞结果
     """
-    return await 点赞动态_service(db, moment_id, request, response)
+    return await 点赞动态_service(db, moment_id, request, response, current_user)
 
 
 @router.delete("/{moment_id}/like", response_model=动态点赞信息)
 async def 取消点赞动态(
     moment_id: str,
     request: Request,
-    _user: 用户 = Depends(获取当前用户),
+    current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -162,7 +165,7 @@ async def 取消点赞动态(
     Returns:
         动态点赞信息: 取消点赞结果
     """
-    return await 取消点赞动态_service(db, moment_id, request)
+    return await 取消点赞动态_service(db, moment_id, request, current_user)
 
 
 @router.post("/{moment_id}/view", response_model=动态浏览信息)
@@ -170,7 +173,7 @@ async def 记录动态浏览(
     moment_id: str,
     request: Request,
     response: Response,
-    _user: 用户 = Depends(获取当前用户),
+    current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -185,7 +188,7 @@ async def 记录动态浏览(
     Returns:
         动态浏览信息: 浏览记录结果
     """
-    return await 记录动态浏览_service(db, moment_id, request, response)
+    return await 记录动态浏览_service(db, moment_id, request, response, current_user)
 
 @router.get("/draft", response_model=动态草稿信息 | None)
 async def 获取草稿(
@@ -258,6 +261,17 @@ async def 更新动态(
 ):
     """更新已发布动态。"""
     return await 更新动态_service(db, moment_id, body, user)
+
+
+@router.patch("/{moment_id}/pinned", response_model=动态信息)
+async def 设置动态置顶(
+    moment_id: str,
+    body: 动态置顶更新,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """切换动态置顶状态。"""
+    return await 设置动态置顶_service(db, moment_id, body.pinned, user)
 
 
 @router.get("/{moment_id}/images", response_model=list[动态图片信息])

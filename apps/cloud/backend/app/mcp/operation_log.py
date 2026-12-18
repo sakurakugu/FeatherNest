@@ -154,8 +154,10 @@ async def _按快照恢复动态(db: AsyncSession, user: 用户, target_id: str,
     if not before_is_published:
         await _确保动态可恢复为草稿(db, user, target_id)
 
-    moment.title = before_json.get("title")
     moment.content = str(before_json.get("content") or "")
+    moment.location = before_json.get("location")
+    moment.visibility = str(before_json.get("visibility") or "login_required")
+    moment.pinned = bool(before_json.get("pinned"))
     moment.is_published = before_is_published
     moment.published_at = _解析时间(before_json.get("published_at")) if before_is_published else None
     if before_is_published and moment.published_at is None:

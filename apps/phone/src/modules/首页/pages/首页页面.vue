@@ -10,6 +10,7 @@ const {
   showAnnouncements,
   showFilterBar,
   activeSort,
+  feedType,
   hasSearchFilters,
   articleSlug,
   momentId,
@@ -31,6 +32,7 @@ const {
   selectSort,
   clearSearchFilters,
   toggleFilterBar,
+  switchFeedType,
 } = 使用博客首页({
   blogBasePath: '/blog',
   momentBasePath: '/moments',
@@ -61,6 +63,7 @@ const {
         :show-announcements="showAnnouncements"
         :show-filter-bar="showFilterBar"
         :active-sort="activeSort"
+        :feed-type="feedType"
         :has-search-filters="hasSearchFilters"
         :article-slug="articleSlug"
         :moment-id="momentId"
@@ -74,6 +77,7 @@ const {
         @announcement-click="switchToAnnouncements"
         @media="switchToMedia"
         @toggle-filter="toggleFilterBar"
+        @feed-type-change="switchFeedType"
         @update:total-articles="totalArticles = $event"
         @tag-click="searchByTag"
         @article-click="goArticle"

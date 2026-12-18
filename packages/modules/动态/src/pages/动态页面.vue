@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '@feathernest/ui/styles/manager.css'
+import { Icon } from '@iconify/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useInfiniteScroll, useStorage, watchDebounced } from '@vueuse/core'
@@ -23,10 +24,10 @@ import {
   格式化完整时间,
   格式化相对时间,
 } from '@feathernest/ui'
-import { 上传动态图片, 删除动态图片, 获取动态图片, 获取我的动态, 重新排序动态图片 } from '../api'
+import { 上传动态图片, 删除动态图片, 获取动态图片, 获取我的动态, 重新排序动态图片, 设置动态置顶 } from '../api'
 import { 解析管理文件URL地址 } from '../managedFile'
 import { 使用动态存储 } from '../store'
-import type { MomentImageRecord, MomentSortField, UserMoment } from '../types'
+import type { MomentImageRecord, MomentSortField, MomentVisibility, UserMoment } from '../types'
 import { 使用保存快捷键 } from '../使用保存快捷键'
 import MomentImageComposer from '../components/动态图片编辑器.vue'
 
@@ -83,12 +84,12 @@ const 排序字段 = ref<MomentSortField | ''>('')
 const 排序方向 = ref<'asc' | 'desc'>('desc')
 const 排序选项 = computed<Array<{ value: MomentSortField; label: string }>>(() => {
   const 公共选项: Array<{ value: MomentSortField; label: string }> = [
+    { value: 'pinned', label: '置顶' },
     { value: 'content', label: '内容长度' },
     { value: 'image_count', label: '图片数量' },
     { value: 'word_count', label: '字数' },
     { value: 'view_count', label: '浏览量' },
     { value: 'like_count', label: '点赞数' },
-    { value: 'title', label: '标题' },
   ]
   return 回收站模式.value
     ? [
@@ -113,8 +114,7 @@ const 内容页签 = computed<Array<{ value: 内容筛选值; label: string; cou
    列配置
    ========================================================================== */
 const 动态列 = [
-  { value: 'title', label: '动态', width: 'minmax(180px, 1.4fr)', minWidth: 180 },
-  { value: 'content', label: '内容', width: 'minmax(200px, 2fr)', minWidth: 200 },
+  { value: 'content', label: '内容', width: 'minmax(240px, 2.6fr)', minWidth: 240 },
   { value: 'images', label: '图片', width: '128px', minWidth: 128 },
   { value: 'words', label: '字数', width: '76px', minWidth: 76 },
   { value: 'stats', label: '浏览 / 点赞', width: '112px', minWidth: 112 },
@@ -122,8 +122,7 @@ const 动态列 = [
   { value: 'updated_at', label: '最近编辑', width: '140px', minWidth: 140 },
 ] as const
 type 动态列值 = (typeof 动态列)[number]['value']
-const 可见列 = useStorage<动态列值[]>('feathernest.moment-manager.columns.v2', [
-  'title',
+const 可见列 = useStorage<动态列值[]>('feathernest.moment-manager.columns.v3', [
   'content',
   'images',
   'words',
@@ -136,7 +135,6 @@ const 表格最小宽度 = computed(
 )
 
 function 切换列(列: 动态列值) {
-  if (列 === 'title') return
   可见列.value = 可见列.value.includes(列)
     ? 可见列.value.filter((项) => 项 !== 列)
     : [...可见列.value, 列]
@@ -148,7 +146,6 @@ function 列标题(列: (typeof 动态列)[number]) {
 }
 
 function 列排序字段(列值: 动态列值): MomentSortField | null {
-  if (列值 === 'title') return 'title'
   if (列值 === 'content') return 'content'
   if (列值 === 'images') return 'image_count'
   if (列值 === 'words') return 'word_count'
@@ -306,7 +303,16 @@ useInfiniteScroll(列表容器, () => 拉取列表(true), {
    ========================================================================== */
 const 撰写弹窗打开 = ref(false)
 const 编辑中 = ref<UserMoment | null>(null)
-const 草稿表单 = ref({ title: '', content: '' })
+const 草稿表单 = ref({
+  content: '',
+  location: '',
+  pinned: false,
+  visibility: 'login_required' as MomentVisibility,
+})
+const 可见性选项: Array<{ value: MomentVisibility; label: string; icon: string }> = [
+  { value: 'login_required', label: '登录可见', icon: 'material-symbols:lock-outline' },
+  { value: 'public', label: '非登录可见', icon: 'material-symbols:public' },
+]
 const 图片列表 = ref<MomentImageRecord[]>([])
 const 草稿加载中 = ref(false)
 const 图片加载中 = ref(false)
@@ -341,11 +347,13 @@ function 安排自动保存() {
   停止自动保存()
   自动保存定时器 = window.setTimeout(async () => {
     if (是否编辑已发布.value) return
-    if (!草稿表单.value.content.trim() && !草稿表单.value.title.trim()) return
+    if (!草稿表单.value.content.trim()) return
     try {
       await store.保存草稿({
-        title: 草稿表单.value.title,
         content: 草稿表单.value.content,
+        location: 草稿表单.value.location || null,
+        pinned: 草稿表单.value.pinned,
+        visibility: 草稿表单.value.visibility,
       })
     } catch (错误) {
       console.error('[动态管理] 草稿自动保存失败', 错误)
@@ -359,12 +367,17 @@ async function 加载草稿() {
     const 草稿 = await store.获取草稿()
     if (是否编辑已发布.value) return
     if (草稿) {
-      草稿表单.value = { title: 草稿.title || '', content: 草稿.content }
+      草稿表单.value = {
+        content: 草稿.content,
+        location: 草稿.location || '',
+        pinned: 草稿.pinned ?? false,
+        visibility: 草稿.visibility || 'login_required',
+      }
       await 加载图片(草稿.id)
       图片展开.value = 图片列表.value.length > 0
       return
     }
-    草稿表单.value = { title: '', content: '' }
+    草稿表单.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
     图片列表.value = []
     图片展开.value = false
   } catch (错误) {
@@ -393,8 +406,10 @@ async function 加载图片(动态ID: string) {
 async function 确保草稿ID(): Promise<string> {
   if (当前编辑动态ID.value) return 当前编辑动态ID.value
   const 草稿 = await store.保存草稿({
-    title: 草稿表单.value.title,
     content: 草稿表单.value.content,
+    location: 草稿表单.value.location || null,
+    pinned: 草稿表单.value.pinned,
+    visibility: 草稿表单.value.visibility,
   })
   return 草稿.id
 }
@@ -402,7 +417,7 @@ async function 确保草稿ID(): Promise<string> {
 async function 打开撰写() {
   停止自动保存()
   编辑中.value = null
-  草稿表单.value = { title: '', content: '' }
+  草稿表单.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
   图片列表.value = []
   图片展开.value = false
   撰写弹窗打开.value = true
@@ -413,7 +428,12 @@ async function 打开编辑(动态: UserMoment) {
   if (回收站模式.value) return
   停止自动保存()
   编辑中.value = 动态
-  草稿表单.value = { title: 动态.title || '', content: 动态.content }
+  草稿表单.value = {
+    content: 动态.content,
+    location: 动态.location || '',
+    pinned: 动态.pinned,
+    visibility: 动态.visibility,
+  }
   图片列表.value = 动态.images
   图片展开.value = 动态.images.length > 0
   撰写弹窗打开.value = true
@@ -423,7 +443,7 @@ async function 打开编辑(动态: UserMoment) {
 function 重置撰写状态() {
   停止自动保存()
   编辑中.value = null
-  草稿表单.value = { title: '', content: '' }
+  草稿表单.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
   图片列表.value = []
   图片展开.value = false
 }
@@ -431,7 +451,7 @@ function 重置撰写状态() {
 async function 回到草稿() {
   停止自动保存()
   编辑中.value = null
-  草稿表单.value = { title: '', content: '' }
+  草稿表单.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
   图片列表.value = []
   图片展开.value = false
   await 加载草稿()
@@ -451,8 +471,10 @@ async function 保存草稿() {
   try {
     停止自动保存()
     await store.保存草稿({
-      title: 草稿表单.value.title,
       content: 草稿表单.value.content,
+      location: 草稿表单.value.location || null,
+      pinned: 草稿表单.value.pinned,
+      visibility: 草稿表单.value.visibility,
     })
     ElMessage.success('草稿已保存')
   } catch (错误) {
@@ -468,8 +490,8 @@ async function 清空草稿() {
         图片列表.value.map((图片) => 删除动态图片(当前草稿ID.value, 图片.id)),
       )
     }
-    await store.保存草稿({ title: '', content: '' })
-    草稿表单.value = { title: '', content: '' }
+    await store.保存草稿({ content: '', location: null, pinned: false, visibility: 'login_required' })
+    草稿表单.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
     图片列表.value = []
     图片展开.value = false
     ElMessage.success('草稿已清空')
@@ -493,14 +515,18 @@ async function 提交() {
   try {
     if (是否编辑已发布.value && 编辑中.value) {
       await store.更新动态(编辑中.value.id, {
-        title: 草稿表单.value.title,
         content: 草稿表单.value.content,
+        location: 草稿表单.value.location || null,
+        pinned: 草稿表单.value.pinned,
+        visibility: 草稿表单.value.visibility,
       })
       ElMessage.success('动态已更新')
     } else {
       await store.发布({
-        title: 草稿表单.value.title,
         content: 草稿表单.value.content,
+        location: 草稿表单.value.location || null,
+        pinned: 草稿表单.value.pinned,
+        visibility: 草稿表单.value.visibility,
       })
       ElMessage.success('动态已发布')
     }
@@ -602,6 +628,22 @@ async function 执行恢复(动态: UserMoment) {
     await 拉取列表()
   } catch (错误) {
     ElMessage.error(获取API错误消息(错误, '恢复动态失败'))
+  }
+}
+
+const 置顶中 = ref<string | null>(null)
+
+async function 切换置顶(动态: UserMoment) {
+  if (置顶中.value) return
+  置顶中.value = 动态.id
+  try {
+    const 更新 = await 设置动态置顶(动态.id, !动态.pinned)
+    列表.value = 列表.value.map((项) => (项.id === 更新.id ? 更新 : 项))
+    ElMessage.success(更新.pinned ? '已置顶' : '已取消置顶')
+  } catch (错误) {
+    ElMessage.error(获取API错误消息(错误, '设置置顶失败'))
+  } finally {
+    置顶中.value = null
   }
 }
 
@@ -764,7 +806,7 @@ onBeforeUnmount(() => {
           <input
             v-model="搜索词"
             type="search"
-            placeholder="搜索动态标题或内容"
+            placeholder="搜索动态内容"
             aria-label="搜索动态"
             maxlength="200"
           />
@@ -859,7 +901,6 @@ onBeforeUnmount(() => {
                     <input
                       type="checkbox"
                       :checked="可见列.includes(列.value)"
-                      :disabled="列.value === 'title'"
                       @change="切换列(列.value)"
                     />
                     {{ 列.label }}
@@ -871,20 +912,25 @@ onBeforeUnmount(() => {
 
           <div v-for="动态 in 列表" :key="动态.id" class="manager-row" role="row">
             <div v-for="列 in 展示列" :key="列.value" role="cell" class="manager-cell">
-              <div v-if="列.value === 'title'" class="moment-title-cell">
-                <button
-                  type="button"
-                  class="moment-title"
-                  :disabled="回收站模式"
-                  @click="打开编辑(动态)"
-                >
-                  {{ 动态.title || '无标题' }}
-                </button>
+              <div v-if="列.value === 'content'" class="moment-content-cell">
+                <span class="moment-flags">
+                  <span v-if="动态.pinned" class="moment-flag moment-flag--pinned">
+                    <Icon icon="material-symbols:keep-rounded" />
+                    置顶
+                  </span>
+                  <span v-if="动态.visibility === 'login_required'" class="moment-flag moment-flag--login">
+                    <Icon icon="material-symbols:lock-outline" />
+                    仅登录可见
+                  </span>
+                  <span v-if="动态.location" class="moment-flag moment-flag--location" :title="动态.location">
+                    <Icon icon="material-symbols:location-on-rounded" />
+                    {{ 动态.location }}
+                  </span>
+                </span>
+                <span class="moment-excerpt" :title="动态.content">
+                  {{ 摘要(动态.content) || '（空内容）' }}
+                </span>
               </div>
-
-              <span v-else-if="列.value === 'content'" class="moment-excerpt" :title="动态.content">
-                {{ 摘要(动态.content) || '（空内容）' }}
-              </span>
 
               <div v-else-if="列.value === 'images'" class="moment-image-cell">
                 <template v-if="动态.images.length">
@@ -969,6 +1015,19 @@ onBeforeUnmount(() => {
                   </ElPopconfirm>
                 </template>
                 <template v-else>
+                  <ElTooltip :content="动态.pinned ? '取消置顶' : '置顶动态'" placement="top">
+                    <button
+                      type="button"
+                      class="moment-pin-btn"
+                      :class="{ 'is-active': 动态.pinned }"
+                      :title="动态.pinned ? '取消置顶' : '置顶动态'"
+                      :aria-label="动态.pinned ? '取消置顶' : '置顶动态'"
+                      :disabled="置顶中 === 动态.id"
+                      @click="切换置顶(动态)"
+                    >
+                      <ElIcon><Icon icon="material-symbols:keep-rounded" /></ElIcon>
+                    </button>
+                  </ElTooltip>
                   <ElTooltip content="编辑动态" placement="top">
                     <button
                       type="button"
@@ -1024,11 +1083,20 @@ onBeforeUnmount(() => {
                 </span>
               </ElTooltip>
             </div>
-            <h3>
-              <button type="button" :disabled="回收站模式" @click="打开编辑(动态)">
-                {{ 动态.title || '无标题' }}
-              </button>
-            </h3>
+            <div class="moment-card-flags">
+              <span v-if="动态.pinned" class="moment-flag moment-flag--pinned">
+                <Icon icon="material-symbols:keep-rounded" />
+                置顶
+              </span>
+              <span v-if="动态.visibility === 'login_required'" class="moment-flag moment-flag--login">
+                <Icon icon="material-symbols:lock-outline" />
+                仅登录可见
+              </span>
+              <span v-if="动态.location" class="moment-flag moment-flag--location">
+                <Icon icon="material-symbols:location-on-rounded" />
+                {{ 动态.location }}
+              </span>
+            </div>
             <p>{{ 摘要(动态.content) || '（空内容）' }}</p>
             <div class="moment-card-media" :class="{ 'is-empty': !动态.images.length }">
               <template v-if="动态.images.length">
@@ -1079,6 +1147,19 @@ onBeforeUnmount(() => {
                   </ElPopconfirm>
                 </template>
                 <template v-else>
+                  <ElTooltip :content="动态.pinned ? '取消置顶' : '置顶动态'" placement="top">
+                    <button
+                      type="button"
+                      class="moment-pin-btn"
+                      :class="{ 'is-active': 动态.pinned }"
+                      :title="动态.pinned ? '取消置顶' : '置顶动态'"
+                      :aria-label="动态.pinned ? '取消置顶' : '置顶动态'"
+                      :disabled="置顶中 === 动态.id"
+                      @click="切换置顶(动态)"
+                    >
+                      <ElIcon><Icon icon="material-symbols:keep-rounded" /></ElIcon>
+                    </button>
+                  </ElTooltip>
                   <ElTooltip content="编辑动态" placement="top">
                     <button
                       type="button"
@@ -1160,19 +1241,43 @@ onBeforeUnmount(() => {
       </template>
 
       <div class="manager-dialog-form moment-form">
-        <div class="moment-field">
-          <label class="moment-field-label" for="moment-title-input">
-            <span>标题（可选）</span>
-            <span class="counter">{{ 草稿表单.title.length }} / 100</span>
-          </label>
-          <ElInput
-            id="moment-title-input"
-            v-model="草稿表单.title"
-            maxlength="100"
-            placeholder="给这条动态起个标题，留空也可以"
-            @input="安排自动保存"
-          />
+        <div class="moment-field-row">
+          <div class="moment-field moment-field-row__grow">
+            <label class="moment-field-label" for="moment-location-input">
+              <span>位置（可选）</span>
+              <span class="counter">{{ 草稿表单.location.length }} / 100</span>
+            </label>
+            <ElInput
+              id="moment-location-input"
+              v-model="草稿表单.location"
+              maxlength="100"
+              placeholder="例如：杭州西湖"
+              @input="安排自动保存"
+            />
+          </div>
+          <div class="moment-field">
+            <label class="moment-field-label"><span>可见范围</span></label>
+            <div class="moment-visibility-options" role="group" aria-label="动态可见范围">
+              <button
+                v-for="option in 可见性选项"
+                :key="option.value"
+                type="button"
+                class="moment-visibility-option"
+                :class="{ 'is-active': 草稿表单.visibility === option.value }"
+                :aria-pressed="草稿表单.visibility === option.value"
+                @click="草稿表单.visibility = option.value; 安排自动保存()"
+              >
+                <Icon :icon="option.icon" />
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
         </div>
+
+        <label class="moment-pin-checkbox">
+          <input v-model="草稿表单.pinned" type="checkbox" @change="安排自动保存" />
+          <span>置顶这条动态</span>
+        </label>
 
         <div class="moment-field">
           <label class="moment-field-label" for="moment-content-input">
@@ -1490,5 +1595,132 @@ onBeforeUnmount(() => {
     width: 56px;
     height: 56px;
   }
+}
+
+/* 动态状态徽标（置顶 / 可见范围 / 位置） */
+.moment-content-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.moment-flags,
+.moment-card-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.moment-card-flags {
+  margin-bottom: 6px;
+}
+
+.moment-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
+}
+
+.moment-flag svg {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.moment-flag--pinned {
+  background: color-mix(in srgb, var(--el-color-warning) 16%, transparent);
+  color: var(--el-color-warning);
+}
+
+.moment-flag--public {
+  background: color-mix(in srgb, var(--el-color-success) 14%, transparent);
+  color: var(--el-color-success);
+}
+
+.moment-flag--location {
+  background: color-mix(in srgb, var(--el-text-color-regular) 10%, transparent);
+  color: var(--el-text-color-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.moment-pin-btn.is-active {
+  color: var(--el-color-warning);
+}
+
+/* 弹窗里的位置、可见范围与置顶 */
+.moment-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.moment-field-row__grow {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.moment-visibility-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.moment-visibility-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border: 1.5px solid var(--el-border-color);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.moment-visibility-option svg {
+  font-size: 14px;
+}
+
+.moment-visibility-option:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.moment-visibility-option.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: #fff;
+}
+
+.moment-pin-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  user-select: none;
+}
+
+.moment-pin-checkbox input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--el-color-primary);
 }
 </style>

@@ -128,3 +128,8 @@ export async function 恢复动态(id: string): Promise<UserMoment> {
   const { data } = await api.post<UserMoment>(`/moments/${id}/restore`)
   return data
 }
+
+export async function 设置动态置顶(id: string, pinned: boolean): Promise<UserMoment> {
+  const { data } = await api.patch<UserMoment>(`/moments/${id}/pinned`, { pinned })
+  return data
+}

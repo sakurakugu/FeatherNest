@@ -14,6 +14,7 @@ from app.modules.moments.service import (
     删除动态,
     点赞动态,
     发布动态,
+    设置动态置顶,
     记录动态浏览,
     恢复动态,
     恢复动态删除状态,
@@ -34,8 +35,10 @@ def build_moment() -> 动态:
     """构造测试动态。"""
     return 动态(
         id=generate_uuid7(),
-        title="测试动态",
         content="hello",
+        location=None,
+        visibility="login_required",
+        pinned=False,
         is_published=True,
         view_count=0,
         like_count=0,
@@ -181,7 +184,6 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         draft = build_moment()
         draft.is_published = False
         draft.published_at = None
-        draft.title = "旧标题"
         draft.content = "旧内容"
         user = build_user()
         db = AsyncMock()
@@ -199,7 +201,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
 
             result = await 发布动态(
                 db,
-                动态创建(title="新标题", content="新内容"),
+                动态创建(content="新内容", location="杭州西湖", pinned=True, visibility="public"),
                 user,
             )
 
@@ -207,8 +209,10 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(draft.is_published)
         self.assertEqual(draft.published_at, now)
         self.assertEqual(draft.last_edited_at, now)
-        self.assertEqual(draft.title, "新标题")
         self.assertEqual(draft.content, "新内容")
+        self.assertEqual(draft.location, "杭州西湖")
+        self.assertTrue(draft.pinned)
+        self.assertEqual(draft.visibility, "public")
         db.delete.assert_not_awaited()
         self.assertEqual(db.flush.await_count, 2)
 
@@ -231,17 +235,42 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
             result = await 更新动态(
                 db,
                 str(moment.id),
-                动态更新(title="新标题", content="新内容"),
+                动态更新(content="新内容", location="杭州西湖"),
                 user,
             )
 
         self.assertEqual(result.id, moment.id)
-        self.assertEqual(moment.title, "新标题")
         self.assertEqual(moment.content, "新内容")
+        self.assertEqual(moment.location, "杭州西湖")
         self.assertEqual(moment.last_edited_at, edited_time)
         sync_feed_item_mock.assert_awaited_once_with(db, moment)
         invalidate_cache_mock.assert_awaited_once()
         db.flush.assert_awaited_once()
+
+    async def test_切换动态置顶会同步_feed_并刷新缓存(self) -> None:
+        moment = build_moment()
+        user = build_user()
+        db = AsyncMock()
+        db.execute.return_value = SimpleNamespace(scalar_one=lambda: moment)
+
+        with (
+            patch("app.modules.moments.service.获取动态或404", AsyncMock(return_value=moment)),
+            patch("app.modules.moments.service.同步动态Feed条目", AsyncMock()) as sync_feed_item_mock,
+            patch("app.modules.moments.service.清除Feed首页缓存", AsyncMock()) as invalidate_cache_mock,
+        ):
+            result = await 设置动态置顶(db, str(moment.id), True, user)
+
+        self.assertTrue(result.pinned)
+        self.assertTrue(moment.pinned)
+        sync_feed_item_mock.assert_awaited_once_with(db, moment)
+        invalidate_cache_mock.assert_awaited_once()
+        db.flush.assert_awaited_once()
+
+    async def test_动态默认仅登录可见(self) -> None:
+        body = 动态创建(content="默认可见性")
+        self.assertEqual(body.visibility, "login_required")
+        self.assertFalse(body.pinned)
+        self.assertIsNone(body.location)
 
     async def test_软删除动态会移入回收站(self) -> None:
         moment = build_moment()

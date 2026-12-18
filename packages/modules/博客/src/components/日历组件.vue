@@ -38,6 +38,43 @@ const availableYears = computed(() => {
   return Array.from(years).sort((a, b) => b - a)
 })
 
+/** 年度文章热力图：12 个月 × 4 周（当月 1-7、8-14、15-21、22 日及以后）。 */
+const heatmapData = computed(() => {
+  const data = Array.from({ length: 12 }, () => [0, 0, 0, 0])
+  for (const post of articles.value) {
+    if (!post.published_at) continue
+    const date = new Date(post.published_at)
+    if (date.getFullYear() !== displayYear.value) continue
+    const month = date.getMonth()
+    const week = Math.min(Math.floor((date.getDate() - 1) / 7), 3)
+    data[month]![week] += 1
+  }
+  return data
+})
+
+const heatmapCells = computed(() => {
+  const cells: Array<{ month: number; week: number; count: number; level: number; tooltip: string }> = []
+  for (let week = 0; week < 4; week += 1) {
+    for (let month = 0; month < 12; month += 1) {
+      const count = heatmapData.value[month]![week]!
+      cells.push({
+        month,
+        week,
+        count,
+        level: Math.min(count, 4),
+        tooltip: `${month + 1}月第${week + 1}周：${count} 篇文章`,
+      })
+    }
+  }
+  return cells
+})
+
+function 打开热力图月份(month: number) {
+  displayMonth.value = month
+  selectedDateKey.value = null
+  currentView.value = 'day'
+}
+
 const headerText = computed(() => {
   if (currentView.value === 'day') {
     return `${displayYear.value}年${monthNames[displayMonth.value]}`
@@ -242,6 +279,23 @@ onMounted(async () => {
             </template>
           </div>
         </div>
+        <div class="heatmap" aria-label="年度文章发布热力图">
+          <div class="heatmap-months" aria-hidden="true">
+            <span v-for="month in 12" :key="month">{{ month }}</span>
+          </div>
+          <div class="heatmap-grid" role="group" aria-label="每月每周文章发布数量">
+            <button
+              v-for="cell in heatmapCells"
+              :key="`${cell.month}-${cell.week}`"
+              type="button"
+              class="heatmap-cell"
+              :class="`level-${cell.level}`"
+              :title="cell.tooltip"
+              :aria-label="cell.tooltip"
+              @click="打开热力图月份(cell.month)"
+            />
+          </div>
+        </div>
       </div>
 
       <!-- Month View -->
@@ -393,6 +447,65 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 年度文章发布热力图：12 列 × 4 行，每格对应某月的一周 */
+.heatmap {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.heatmap-months {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  margin-bottom: 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 2px;
+}
+
+.heatmap-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--btn-plain-bg-hover, rgba(0, 0, 0, 0.05));
+  cursor: pointer;
+  transition: transform 150ms ease, opacity 150ms ease;
+}
+
+.heatmap-cell.level-1 {
+  background: var(--primary);
+  opacity: 0.45;
+}
+
+.heatmap-cell.level-2 {
+  background: var(--primary);
+  opacity: 0.65;
+}
+
+.heatmap-cell.level-3 {
+  background: var(--primary);
+  opacity: 0.85;
+}
+
+.heatmap-cell.level-4 {
+  background: var(--primary);
+  opacity: 1;
+}
+
+.heatmap-cell:hover {
+  transform: scale(1.25);
+  z-index: 1;
 }
 
 .weekdays {

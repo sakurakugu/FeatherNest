@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +25,7 @@ async def list_feed(
     category: str | None = None,
     tag: str | None = None,
     search: str | None = None,
+    feed_type: Literal["all", "article", "moment"] = Query("all", alias="type"),
     current_user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
@@ -36,4 +39,5 @@ async def list_feed(
         tag=tag,
         search=search,
         visitor_id=获取访客ID(request),
+        feed_type=feed_type,
     )

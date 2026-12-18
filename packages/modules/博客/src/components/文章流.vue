@@ -6,6 +6,7 @@ import { ElEmpty, ElIcon, ElSkeleton } from 'element-plus'
 import type { ComponentPublicInstance } from 'vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { fetchFeedList, type FeedItemRecord } from '../feed'
+import type { BlogFeedType } from '../view'
 import { 使用博客外观存储 } from '../store'
 import AnnouncementList from './公告轮播.vue'
 import MomentFeedCard from './动态卡片.vue'
@@ -20,6 +21,7 @@ const props = defineProps<{
   showAnnouncements: boolean
   showFilterBar: boolean
   isAuthenticated: boolean
+  feedType?: BlogFeedType
 }>()
 
 const emit = defineEmits<{
@@ -44,9 +46,13 @@ const showFeedSkeleton = ref(true)
 const searchArticles = ref<ArticleRecord[]>([])
 const 动态编写卡片引用 = ref<ComponentPublicInstance<{ 保存草稿: () => Promise<void> }> | null>(null)
 
+const 当前Feed类型 = computed<BlogFeedType>(() => props.feedType ?? 'all')
 const hasSearchFilters = computed(() => Boolean(props.search || props.category || props.activeSort !== 'comprehensive'))
+const 显示文章搜索结果 = computed(() => 当前Feed类型.value !== 'moment' && hasSearchFilters.value)
 const resultCountText = computed(() => hasSearchFilters.value ? `共 ${totalArticles.value} 个结果` : '')
-const shouldShowAnnouncements = computed(() => props.showAnnouncements && !props.showMomentComposer)
+const shouldShowAnnouncements = computed(
+  () => props.showAnnouncements && (当前Feed类型.value === 'moment' || !props.showMomentComposer),
+)
 
 const isLayoutSwitching = ref(false)
 const displayLayout = ref(appearance.postListLayout)
@@ -71,7 +77,9 @@ function buildFeedQuery(): ArticleQuery {
 }
 
 async function loadFeed(page = 1, options: { silent?: boolean } = {}) {
-  if (hasSearchFilters.value) {
+  if (当前Feed类型.value === 'moment') {
+    await loadFeedItems(page, options)
+  } else if (hasSearchFilters.value) {
     await loadSearchArticles(page, options)
   } else {
     await loadFeedItems(page, options)
@@ -115,7 +123,10 @@ async function loadFeedItems(page = 1, options: { silent?: boolean } = {}) {
     feedInitialLoading.value = true
   }
   try {
-    const data = await fetchFeedList(page, buildFeedQuery())
+    const data = await fetchFeedList(page, {
+      ...buildFeedQuery(),
+      type: 当前Feed类型.value === 'all' ? undefined : 当前Feed类型.value,
+    })
     feedItems.value = data.items
     currentPage.value = data.page
     totalPages.value = data.pages
@@ -147,7 +158,7 @@ async function 自动保存并关闭编写区() {
 }
 
 watch(
-  [() => props.search, () => props.category, () => props.activeSort],
+  [() => props.search, () => props.category, () => props.activeSort, () => props.feedType],
   async () => {
     await 自动保存并关闭编写区()
     void loadFeed(1, { silent: true })
@@ -179,9 +190,9 @@ defineExpose({
 
 <template>
   <Transition name="feed-switch" mode="out-in">
-    <div :key="hasSearchFilters ? 'search' : 'feed'" class="feed-mode-wrapper">
+    <div :key="显示文章搜索结果 ? 'search' : 'feed'" class="feed-mode-wrapper">
       <!-- 搜索模式：文章结果列表 -->
-      <template v-if="hasSearchFilters">
+      <template v-if="显示文章搜索结果">
         <div class="filter-bar">
           <div class="filter-row">
             <div class="filter-tabs">
@@ -240,7 +251,7 @@ defineExpose({
       <template v-else>
         <Transition name="moment-compose-reveal" appear>
           <MomentComposeCard
-            v-if="props.showMomentComposer && props.isAuthenticated"
+            v-if="props.showMomentComposer && props.isAuthenticated && 当前Feed类型 !== 'moment'"
             ref="动态编写卡片引用"
             title="编写动态"
             overlay-mode
@@ -251,7 +262,15 @@ defineExpose({
 
         <AnnouncementList v-if="shouldShowAnnouncements" />
 
-        <div v-if="showFilterBar" class="filter-bar">
+        <div v-if="当前Feed类型 === 'moment' && props.search" class="filter-bar moment-search-bar">
+          <span class="results-stats">搜索“{{ props.search }}” · 共 {{ totalArticles }} 条动态</span>
+          <button class="clear-filter" @click="emit('clearFilters')">
+            <ElIcon class="clear-filter-icon"><Close /></ElIcon>
+            <span>清除搜索</span>
+          </button>
+        </div>
+
+        <div v-if="showFilterBar && 当前Feed类型 !== 'moment'" class="filter-bar">
           <div class="filter-row">
             <div class="filter-tabs">
               <button
@@ -276,7 +295,7 @@ defineExpose({
 
         <ElSkeleton :loading="showFeedSkeleton" animated>
           <div v-if="feedItems.length === 0 && !showFeedSkeleton" class="empty-state">
-            <ElEmpty description="暂无内容" />
+            <ElEmpty :description="当前Feed类型 === 'moment' ? '暂无动态' : '暂无内容'" />
           </div>
 
           <div v-loading="feedRefreshing" class="feed-list" :class="{ 'grid-mode': displayLayout === 'grid', 'layout-switching': isLayoutSwitching }">

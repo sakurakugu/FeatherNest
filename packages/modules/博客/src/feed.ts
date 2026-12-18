@@ -13,6 +13,7 @@ export interface FeedArticleRecord {
   status: 'private' | 'login_required' | 'public'
   view_count: number
   like_count: number
+  liked?: boolean
   word_count: number
   author: ArticleAuthor
   category: CategoryRecord | null
@@ -30,8 +31,10 @@ export interface FeedMomentAuthor {
 
 export interface FeedMomentRecord {
   id: string
-  title: string | null
   content: string
+  location: string | null
+  visibility: 'login_required' | 'public'
+  pinned: boolean
   images: MomentImageRecord[]
   view_count: number
   like_count: number
@@ -61,6 +64,7 @@ export interface FeedQuery {
   search?: string
   category?: string
   tag?: string
+  type?: 'article' | 'moment'
 }
 
 export interface FeedListResponse {
@@ -80,4 +84,20 @@ export async function fetchFeedList(page = 1, query: FeedQuery = {}): Promise<Fe
     },
   })
   return data
+}
+
+export async function 获取全部公开动态列表(): Promise<FeedMomentRecord[]> {
+  const 全部: FeedMomentRecord[] = []
+  let page = 1
+  while (true) {
+    const response = await fetchFeedList(page, { type: 'moment' })
+    for (const item of response.items) {
+      if (item.type === 'moment' && item.moment) {
+        全部.push(item.moment)
+      }
+    }
+    if (page >= response.pages || response.items.length === 0) break
+    page += 1
+  }
+  return 全部
 }

@@ -15,6 +15,7 @@ from app.modules.system.service import (
     get_system_status,
     读取系统设置含更新时间,
 )
+from app.modules.system.models import SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED, 系统设置
 
 
 class 系统服务测试(unittest.IsolatedAsyncioTestCase):
@@ -40,6 +41,24 @@ class 系统服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(payload.comments_hidden)
         self.assertFalse(payload.tools_enabled)
         self.assertFalse(payload.ai_chat_enabled)
+        self.assertFalse(payload.feed_show_unpublished)
+
+    async def test_已开启时读取未发布文章显示开关(self) -> None:
+        db = AsyncMock()
+        result = Mock()
+        scalars = Mock()
+        setting = 系统设置(
+            key=SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED,
+            bool_value=True,
+            updated_at=datetime.now(timezone.utc),
+        )
+        scalars.all.return_value = [setting]
+        result.scalars.return_value = scalars
+        db.execute.return_value = result
+
+        payload, _ = await 读取系统设置含更新时间(db)
+
+        self.assertTrue(payload.feed_show_unpublished)
 
     async def test_状态缓存未过期时直接返回缓存(self) -> None:
         import app.modules.system.service as service_module

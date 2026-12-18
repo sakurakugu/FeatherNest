@@ -64,6 +64,7 @@ import {
   获取全部标签列表,
   获取我的文章分类列表,
   获取我的文章列表,
+  设置文章置顶,
 } from '../../api'
 import MarkdownRenderer from '../../components/Markdown渲染器.vue'
 import { 构建文章传输负载, 读取文章迁移文件 } from '../../transfer'
@@ -611,6 +612,7 @@ async function submitConversion() {
 function handleArticleAction(article: ArticleRecord, action: string) {
   if (action === 'edit') void openWriting(article.id)
   if (action === 'copy-link') void copyArticleLink(article)
+  if (action === 'pin') void toggleArticlePin(article)
   if (action === 'delete') openArticleDeletePopover(article)
   if (action === 'todo' || action === 'material') openConvertDialog(article, action)
   if (action === 'inbox' || action === 'organized' || action === 'archived')
@@ -620,6 +622,21 @@ function handleArticleAction(article: ArticleRecord, action: string) {
     void router.push(
       `${路由前缀.value}/${converted.target_type === 'todo' ? 'todos' : 'materials'}?open=${encodeURIComponent(converted.target_id)}`,
     )
+}
+
+async function toggleArticlePin(article: ArticleRecord) {
+  try {
+    const updated = await 设置文章置顶(article.id, !article.pinned)
+    articles.value = articles.value.map((item) =>
+      item.id === article.id ? { ...item, pinned: updated.pinned } : item,
+    )
+    if (selectedArticle.value?.id === article.id) {
+      selectedArticle.value = { ...selectedArticle.value, pinned: updated.pinned }
+    }
+    ElMessage.success(updated.pinned ? '文章已置顶' : '已取消置顶')
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '设置文章置顶失败'))
+  }
 }
 
 function openArticleDeletePopover(article: ArticleRecord) {
@@ -1350,6 +1367,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                   ><small v-if="article.has_unpublished_changes && article.status !== 'private'"
                     >· 待更新</small
                   >
+                  <small v-if="article.pinned" class="article-pin-badge">置顶</small>
                 </div>
                 <span v-if="visibleArticleColumns.includes('status')" class="manager-status"
                   ><i :class="`manager-dot--${article.status}`" />{{
@@ -1417,6 +1435,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                           >编辑文章</ElDropdownItem
                         >
                         <ElDropdownItem command="copy-link" :icon="Link">复制链接</ElDropdownItem>
+                        <ElDropdownItem command="pin">{{ article.pinned ? '取消置顶' : '置顶文章' }}</ElDropdownItem>
                         <ElDropdownItem command="inbox" :icon="Document" divided
                           >待整理</ElDropdownItem
                         >
@@ -1583,6 +1602,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                             >编辑文章</ElDropdownItem
                           >
                           <ElDropdownItem command="copy-link" :icon="Link">复制链接</ElDropdownItem>
+                          <ElDropdownItem command="pin">{{ selectedArticle.pinned ? '取消置顶' : '置顶文章' }}</ElDropdownItem>
                           <ElDropdownItem command="inbox" :icon="Document" divided
                             >待整理</ElDropdownItem
                           >
@@ -1721,6 +1741,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                             >编辑文章</ElDropdownItem
                           >
                           <ElDropdownItem command="copy-link" :icon="Link">复制链接</ElDropdownItem>
+                        <ElDropdownItem command="pin">{{ article.pinned ? '取消置顶' : '置顶文章' }}</ElDropdownItem>
                           <ElDropdownItem command="inbox" :icon="Document" divided
                             >待整理</ElDropdownItem
                           >
@@ -2810,6 +2831,10 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
 .article-manager .manager-title button:hover,
 .article-manager .manager-card h3 button:hover {
   text-decoration: underline;
+}
+.article-manager .manager-title .article-pin-badge {
+  color: var(--el-color-primary);
+  font-weight: 600;
 }
 .article-manager .manager-title small,
 .article-manager .manager-tax em {

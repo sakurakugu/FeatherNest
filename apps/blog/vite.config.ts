@@ -110,6 +110,9 @@ function resolveManualChunk(id: string) {
 //
 export default defineConfig({
   base: '/',
+  define: {
+    'import.meta.env.VITE_BUILD_TIME': JSON.stringify(new Date().toISOString()),
+  },
   resolve: {
     alias: createFrontendAliasEntries({
       appDir: __dirname,

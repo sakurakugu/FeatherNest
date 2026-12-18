@@ -12,6 +12,7 @@ import {
   解析博客视图模式,
   type BlogSortMode,
   type BlogViewMode,
+  type BlogFeedType,
 } from '../view'
 
 export interface BlogTocItem {
@@ -44,6 +45,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
   const showFilterBar = ref(false)
   const previousAnnouncementsState = ref(true)
   const activeSort = ref<BlogSortMode>('comprehensive')
+  const feedType = ref<BlogFeedType>('all')
   const articleToc = ref<BlogTocItem[]>([])
 
   const hasSearchFilters = computed(() => Boolean(search.value || categoryFilter.value || activeSort.value !== 'comprehensive'))
@@ -87,6 +89,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
       search: string
       category: string | null
       sort: BlogSortMode
+      feedType: BlogFeedType
     },
     replace = false,
   ) {
@@ -107,6 +110,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     search.value = nextState.search
     categoryFilter.value = nextState.category
     activeSort.value = nextState.sort
+    feedType.value = nextState.feedType
   }
 
   function 返回Feed() {
@@ -115,6 +119,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
       search: search.value,
       category: categoryFilter.value,
       sort: activeSort.value,
+      feedType: feedType.value,
     }, true)
   }
 
@@ -146,6 +151,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
       search: tagName,
       category: null,
       sort: 'comprehensive',
+      feedType: feedType.value,
     })
   }
 
@@ -162,6 +168,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
       search: search.value,
       category: categoryFilter.value,
       sort: activeSort.value,
+      feedType: feedType.value,
     })
   }
 
@@ -178,6 +185,9 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
 
   function 处理分类选择(slug: string | null) {
     categoryFilter.value = slug
+    if (slug !== null && feedType.value === 'moment') {
+      feedType.value = 'article'
+    }
     if (slug === null) {
       search.value = ''
       activeSort.value = 'comprehensive'
@@ -202,7 +212,23 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
       search: '',
       category: null,
       sort: 'comprehensive',
+      feedType: feedType.value,
     })
+  }
+
+  function 切换Feed类型(type: BlogFeedType) {
+    feedType.value = type
+    if (currentViewMode.value !== 'feed') {
+      search.value = ''
+      categoryFilter.value = null
+      activeSort.value = 'comprehensive'
+    }
+    if (type === 'moment') {
+      categoryFilter.value = null
+      activeSort.value = 'comprehensive'
+      showFilterBar.value = false
+    }
+    执行搜索()
   }
 
   function 切换筛选栏() {
@@ -269,6 +295,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     showAnnouncements,
     showFilterBar,
     activeSort,
+    feedType,
     hasSearchFilters,
     articleSlug,
     momentId,
@@ -292,6 +319,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     selectSort: 选择排序,
     clearSearchFilters: 清除搜索筛选,
     toggleFilterBar: 切换筛选栏,
+    switchFeedType: 切换Feed类型,
     updateSearch: 更新搜索关键词,
     submitSearch: 提交搜索,
   }

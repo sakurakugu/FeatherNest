@@ -10,9 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.users.models import 用户
 from app.shared.auth.deps import 获取当前用户, 获取当前用户可选
 from app.shared.db.session import get_db
+from app.shared.engagement import 获取访客ID
 
-from app.modules.articles.publication import 列出博客管理, 发布博客, 修改博客发布状态, 提交博客发布事务
-from app.modules.articles.schemas import 博客发布请求, 博客可见性更新
+from app.modules.articles.publication import (
+    列出博客管理,
+    发布博客,
+    修改博客发布状态,
+    提交博客发布事务,
+    设置文章置顶,
+)
+from app.modules.articles.schemas import 博客发布请求, 博客可见性更新, 文章置顶更新
 from app.modules.articles.conversion import 文章转待办 as 文章转待办_service, 文章转资料 as 文章转资料_service
 from app.modules.articles.workflow import 博客查询
 from app.modules.articles.models import 博客发布
@@ -109,6 +116,7 @@ async def list_all_meta(
 
 @router.get("", response_model=PaginatedResponse)
 async def 列出文章(
+    request: Request,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
     category: str | None = None,
@@ -140,6 +148,7 @@ async def 列出文章(
         tag=tag,
         search=search,
         sign_cover_url=True,
+        visitor_id=获取访客ID(request),
     )
 
 
@@ -461,6 +470,18 @@ async def 更新文章(
         文章信息: 更新后的文章
     """
     article = await 更新文章_service(db, article_id, body, user)
+    return 构建文章读取响应(article, user)
+
+
+@router.patch("/{article_id}/pinned", response_model=文章信息)
+async def 切换文章置顶(
+    article_id: str,
+    body: 文章置顶更新,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """切换文章置顶状态并刷新已发布快照。"""
+    article = await 设置文章置顶(db, article_id, body.pinned, user)
     return 构建文章读取响应(article, user)
 
 

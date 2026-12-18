@@ -2,10 +2,13 @@
 import { Icon } from '@iconify/vue'
 import type { ArticleMetaRecord } from '../types'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
-import { computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { 点赞文章, 取消点赞文章 } from '../api'
 
 export interface ArticleCardArticle extends ArticleMetaRecord {
   created_at?: string | null
+  last_edited_at?: string | null
   pinned?: boolean
 }
 
@@ -26,6 +29,45 @@ function handleClick() {
 
 function handleTagClick(name: string) {
   emit('tagClick', name)
+}
+
+const localLiked = ref(Boolean(props.article.liked))
+const localLikeCount = ref(props.article.like_count ?? 0)
+const likeLoading = ref(false)
+
+watch(
+  () => props.article.liked,
+  (value) => {
+    localLiked.value = Boolean(value)
+  },
+)
+
+watch(
+  () => props.article.like_count,
+  (value) => {
+    localLikeCount.value = value ?? 0
+  },
+)
+
+async function handleLike() {
+  if (likeLoading.value) return
+  likeLoading.value = true
+  try {
+    const result = localLiked.value
+      ? await 取消点赞文章(props.article.slug)
+      : await 点赞文章(props.article.slug)
+    localLikeCount.value = result.like_count
+    localLiked.value = result.liked
+    if (result.changed) {
+      ElMessage.success(result.liked ? '点赞成功' : '已取消点赞')
+    } else {
+      ElMessage.info(result.liked ? '已经点过赞了' : '当前还没有点赞')
+    }
+  } catch {
+    ElMessage.error('点赞失败')
+  } finally {
+    likeLoading.value = false
+  }
 }
 
 function escapeRegExp(value: string): string {
@@ -55,7 +97,9 @@ const highlightedTitle = computed(() => {
 })
 
 const articleDate = computed(() => {
-  const value = props.article.published_at || props.article.created_at
+  const value = props.article.status === 'private'
+    ? props.article.last_edited_at || props.article.created_at
+    : props.article.published_at || props.article.created_at
   if (!value) {
     return ''
   }
@@ -83,7 +127,7 @@ const articleDate = computed(() => {
       </a>
       <div class="article-meta">
         <div v-if="article.pinned" class="pinned-row">
-          <span class="pinned-badge">
+          <span v-if="article.pinned" class="pinned-badge">
             <Icon icon="material-symbols:pinboard" />
             <span>置顶</span>
           </span>
@@ -101,15 +145,37 @@ const articleDate = computed(() => {
             <span class="meta-icon"><Icon icon="material-symbols:visibility-outline-rounded" /></span>
             <span class="meta-text">{{ article.view_count }}</span>
           </span>
-          <span class="meta-item">
-            <span class="meta-icon"><Icon icon="material-symbols:favorite-outline-rounded" /></span>
-            <span class="meta-text">{{ article.like_count }}</span>
-          </span>
+          <button
+            v-if="article.status !== 'private'"
+            type="button"
+            class="meta-item meta-like-btn"
+            :class="{ 'is-liked': localLiked }"
+            :disabled="likeLoading"
+            :aria-label="localLiked ? '取消点赞' : '点赞文章'"
+            :title="localLiked ? '取消点赞' : '点赞文章'"
+            @click.stop="handleLike"
+          >
+            <span class="meta-icon">
+              <Icon :icon="localLiked ? 'material-symbols:favorite-rounded' : 'material-symbols:favorite-outline-rounded'" />
+            </span>
+            <span class="meta-text">{{ localLikeCount }}</span>
+          </button>
         </div>
       </div>
       <p class="article-excerpt">{{ article.excerpt || '暂无摘要' }}</p>
-      <div v-if="article.tags.length" class="tag-row">
+      <div
+        v-if="article.tags.length || article.status === 'login_required' || article.status === 'private'"
+        class="tag-row"
+      >
         <span v-for="tag in article.tags" :key="tag.id" class="meta-tag" @click.stop="handleTagClick(tag.name)">#{{ tag.name }}</span>
+        <span v-if="article.status === 'private'" class="visibility-badge visibility-badge--unpublished">
+          <Icon icon="material-symbols:edit-square-outline-rounded" />
+          <span>未发布</span>
+        </span>
+        <span v-if="article.status === 'login_required'" class="visibility-badge">
+          <Icon icon="material-symbols:lock-outline" />
+          <span>仅登录可见</span>
+        </span>
       </div>
     </div>
     <a v-if="article.cover_url" class="article-cover no-styling" @click.prevent="handleClick">
@@ -210,6 +276,8 @@ const articleDate = computed(() => {
 .pinned-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
@@ -228,6 +296,33 @@ const articleDate = computed(() => {
 .pinned-badge svg {
   width: 1.25rem;
   height: 1.25rem;
+}
+
+.visibility-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.visibility-badge svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.visibility-badge--public {
+  background: var(--btn-regular-bg);
+  color: var(--btn-content);
+}
+
+.visibility-badge--unpublished {
+  background: color-mix(in srgb, var(--el-color-warning) 14%, transparent);
+  color: var(--el-color-warning);
 }
 
 .meta-row {
@@ -266,6 +361,29 @@ const articleDate = computed(() => {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-secondary);
+}
+
+.meta-like-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.meta-like-btn:hover .meta-icon {
+  background: var(--btn-regular-bg-hover);
+  color: var(--primary);
+}
+
+.meta-like-btn.is-liked .meta-icon {
+  color: var(--el-color-danger, #f56c6c);
+}
+
+.meta-like-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
 }
 
 .tag-row {

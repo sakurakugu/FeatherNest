@@ -16,6 +16,7 @@ SYSTEM_SETTING_TOOLS_ENABLED = "tools_enabled"
 SYSTEM_SETTING_AI_CHAT_ENABLED = "ai_chat_enabled"
 SYSTEM_SETTING_SSG_UPDATE_MODE = "ssg_update_mode"
 SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES = "ssg_schedule_interval_minutes"
+SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED = "feed_show_unpublished"
 
 SSG_UPDATE_MODE_ON_PUBLISH = "on_publish"
 SSG_UPDATE_MODE_SCHEDULED = "scheduled"

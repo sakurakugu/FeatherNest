@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, type Component, type ComponentPublicInstance } from 'vue'
 import type { CategoryRecord } from '@feathernest/module-articles'
-import type { BlogSortMode, BlogViewMode } from '../view'
+import type { BlogFeedType, BlogSortMode, BlogViewMode } from '../view'
 import BlogFeed from './文章流.vue'
 import CategoryBar from './分类栏.vue'
 
@@ -35,6 +35,7 @@ const props = defineProps<{
   articleToc: BlogTocItem[]
   mainViewKey: string
   isAuthenticated: boolean
+  feedType?: BlogFeedType
   extraViews?: BlogExtraViews
 }>()
 
@@ -57,6 +58,7 @@ const emit = defineEmits<{
   clearFilters: []
   back: []
   'update:articleToc': [items: BlogTocItem[]]
+  feedTypeChange: [value: BlogFeedType]
 }>()
 
 function 是否为扩展视图模式(mode: BlogViewMode): mode is BlogExtraViewMode {
@@ -95,6 +97,7 @@ async function 自动保存并收起动态编写区() {
       :active-category="categoryFilter"
       :total-articles="totalArticles"
       :view-mode="currentViewMode"
+      :feed-type="feedType ?? 'all'"
       :is-authenticated="isAuthenticated"
       :show-moment-composer="显示动态编写区"
       :show-announcements="showAnnouncements"
@@ -108,6 +111,7 @@ async function 自动保存并收起动态编写区() {
       @announcement-click="自动保存并收起动态编写区(); emit('announcementClick')"
       @media="自动保存并收起动态编写区(); emit('media')"
       @toggle-filter="收起动态编写区(); emit('toggleFilter')"
+      @feed-type-change="emit('feedTypeChange', $event)"
     />
     <main class="main-area">
       <Transition name="main-view" mode="out-in">
@@ -130,6 +134,7 @@ async function 自动保存并收起动态编写区() {
               :search="search"
               :category="categoryFilter"
               :active-sort="activeSort"
+              :feed-type="feedType ?? 'all'"
               :show-moment-composer="显示动态编写区"
               :show-announcements="showAnnouncements"
               :show-filter-bar="showFilterBar"

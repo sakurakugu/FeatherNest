@@ -494,6 +494,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
             patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
             patch("app.modules.articles.queries.确保访客ID", return_value="visitor-1"),
             patch("app.modules.articles.queries.单次添加集合成员", AsyncMock(return_value=True)),
+            patch("app.modules.articles.queries.清除Feed首页缓存", AsyncMock()),
         ):
             result = await 按标识点赞文章(
                 db,
@@ -521,6 +522,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
             patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
             patch("app.modules.articles.queries.确保访客ID", return_value="visitor-1"),
             patch("app.modules.articles.queries.单次添加集合成员", AsyncMock(return_value=False)),
+            patch("app.modules.articles.queries.清除Feed首页缓存", AsyncMock()),
         ):
             result = await 按标识点赞文章(
                 db,
@@ -546,6 +548,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
             patch("app.modules.articles.queries.移除集合成员", AsyncMock(return_value=True)),
+            patch("app.modules.articles.queries.清除Feed首页缓存", AsyncMock()),
         ):
             result = await 取消按标识点赞文章(db, article.slug, None, request)
 

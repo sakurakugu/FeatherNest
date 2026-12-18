@@ -30,17 +30,24 @@ class 动态(Base):
             "(is_deleted = FALSE AND deleted_at IS NULL) OR (is_deleted = TRUE AND deleted_at IS NOT NULL)",
             name="ck_moments_deleted_state",
         ),
+        CheckConstraint(
+            "visibility IN ('login_required', 'public')",
+            name="ck_moments_visibility",
+        ),
         Index(
             "ux_moments_single_draft",
             text("(true)"),
             unique=True,
             postgresql_where=text("is_published = FALSE AND is_deleted = FALSE"),
         ),
+        Index("ix_moments_pinned_published_at", "pinned", "published_at"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    title: Mapped[str | None] = mapped_column(String(100))
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    location: Mapped[str | None] = mapped_column(String(100))
+    visibility: Mapped[str] = mapped_column(String(20), default="login_required", nullable=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     view_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     like_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

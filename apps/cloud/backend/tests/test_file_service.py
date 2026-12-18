@@ -94,12 +94,13 @@ def build_scalars_result(records: list[object]) -> SimpleNamespace:
     )
 
 
-def build_moment(user: 用户, *, title: str | None = "测试动态") -> 动态:
+def build_moment(user: 用户, *, content: str = "测试动态") -> 动态:
     """构造测试动态。"""
     return 动态(
         id=uuid4(),
-        title=title,
-        content="content",
+        content=content,
+        visibility="login_required",
+        pinned=False,
         is_published=False,
         view_count=0,
         like_count=0,
@@ -466,7 +467,7 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_重命名动态_avif_图片会自动纠正后缀(self) -> None:
         user = build_user()
-        moment = build_moment(user, title="封面碎片")
+        moment = build_moment(user, content="封面碎片")
         moment_image = 动态图片(
             id=uuid4(),
             moment_id=moment.id,
@@ -585,7 +586,7 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
     @patch("app.shared.storage.file_url.time.time", return_value=1_700_000_000)
     async def test_跨目录搜索会包含动态图片(self, _mock_time) -> None:
         user = build_user()
-        moment = build_moment(user, title="旅行碎片")
+        moment = build_moment(user, content="旅行碎片")
         moment_image = 动态图片(
             id=uuid4(),
             moment_id=moment.id,
@@ -835,7 +836,7 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_打包下载会包含动态图片目录(self) -> None:
         user = build_user()
-        moment = build_moment(user, title="旅行碎片")
+        moment = build_moment(user, content="旅行碎片")
         moment_image = 动态图片(
             id=uuid4(),
             moment_id=moment.id,

@@ -165,7 +165,7 @@ async def 搜索资源(
             动态.is_deleted.is_(False),
             or_(
                 func.lower(动态图片.original_name).contains(normalized_keyword),
-                func.lower(func.coalesce(动态.title, "")).contains(normalized_keyword),
+                func.lower(动态.content).contains(normalized_keyword),
             ),
         )
         .options(selectinload(动态图片.moment))

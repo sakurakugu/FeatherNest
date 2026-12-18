@@ -38,6 +38,7 @@ class FeedItem(Base):
     type: Mapped[FeedItemType] = mapped_column(Enum(FeedItemType, name="feeditemtype"), nullable=False)
     source_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     is_visible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

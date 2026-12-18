@@ -2,9 +2,9 @@
 /* global HTMLElement, WheelEvent */
 import { Icon } from '@iconify/vue'
 import { ElBadge } from 'element-plus'
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CategoryRecord } from '@feathernest/module-articles'
-import type { BlogViewMode } from '../view'
+import type { BlogFeedType, BlogViewMode } from '../view'
 import { 使用公告中心 } from '../stores/announcement-center'
 
 const props = defineProps<{
@@ -12,6 +12,7 @@ const props = defineProps<{
   activeCategory: string | null
   totalArticles: number
   viewMode?: BlogViewMode
+  feedType?: BlogFeedType
   isAuthenticated?: boolean
   showMomentComposer?: boolean
   showAnnouncements?: boolean
@@ -27,9 +28,71 @@ const emit = defineEmits<{
   'toggle-announcements': []
   'announcement-click': []
   'toggle-filter': []
+  'feed-type-change': [value: BlogFeedType]
 }>()
 
 const { hasUnreadAnnouncement, announcements } = 使用公告中心()
+
+const 当前Feed类型 = computed<BlogFeedType>(() => props.feedType ?? 'all')
+const 显示文章总数 = computed(
+  () => props.totalArticles || props.categories.reduce((sum, cat) => sum + (cat.article_count || 0), 0),
+)
+const feed类型选项: Array<{ value: BlogFeedType; label: string; icon: string; tip: string }> = [
+  { value: 'all', label: '全部', icon: 'material-symbols:dynamic-feed-rounded', tip: '文章和动态' },
+  { value: 'article', label: '文章', icon: 'material-symbols:article-rounded', tip: '仅文章' },
+  { value: 'moment', label: '动态', icon: 'material-symbols:forum-rounded', tip: '仅动态' },
+]
+const 当前Feed类型选项 = computed(
+  () => feed类型选项.find((item) => item.value === 当前Feed类型.value) ?? feed类型选项[0]!,
+)
+const feed切换提示 = computed(() =>
+  `左右滑动或点击切换首页内容（当前：${当前Feed类型选项.value.tip}）`,
+)
+
+let 滑动起点X: number | null = null
+let 滑动起点Y = 0
+let 刚完成滑动 = false
+let 滑动重置定时器: number | null = null
+
+function 开始Feed滑动(event: PointerEvent) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+  滑动起点X = event.clientX
+  滑动起点Y = event.clientY
+}
+
+function 结束Feed滑动(event: PointerEvent) {
+  if (滑动起点X === null) return
+  const dx = event.clientX - 滑动起点X
+  const dy = event.clientY - 滑动起点Y
+  滑动起点X = null
+  if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return
+  刚完成滑动 = true
+  if (滑动重置定时器 !== null) window.clearTimeout(滑动重置定时器)
+  滑动重置定时器 = window.setTimeout(() => { 刚完成滑动 = false }, 80)
+  切换相邻Feed(dx < 0 ? 1 : -1)
+}
+
+function 取消Feed滑动() {
+  滑动起点X = null
+}
+
+function 切换相邻Feed(direction: number) {
+  const index = feed类型选项.findIndex((item) => item.value === 当前Feed类型.value)
+  const next = feed类型选项[(index + direction + feed类型选项.length) % feed类型选项.length]
+  if (next && next.value !== 当前Feed类型.value) {
+    emit('feed-type-change', next.value)
+  }
+}
+
+function 点击切换Feed类型() {
+  if (刚完成滑动) return
+  切换相邻Feed(1)
+}
+
+function 按方向切换Feed(direction: number) {
+  if (刚完成滑动) return
+  切换相邻Feed(direction)
+}
 
 const LONG_PRESS_DURATION = 600
 let pressTimer: number | null = null
@@ -103,24 +166,58 @@ onMounted(() => {
 <template>
   <div class="category-bar">
     <div class="category-bar-inner">
-      <button
-        class="category-pill category-pill--icon"
-        :class="{ active: props.viewMode === 'feed' && !activeCategory }"
-        aria-label="首页"
-        @click="selectCategory(null)"
+      <div
+        class="feed-switcher"
+        role="group"
+        :aria-label="feed切换提示"
+        :title="feed切换提示"
+        @pointerdown="开始Feed滑动"
+        @pointerup="结束Feed滑动"
+        @pointercancel="取消Feed滑动"
+        @pointerleave="取消Feed滑动"
+        @keydown.left.prevent="按方向切换Feed(-1)"
+        @keydown.right.prevent="按方向切换Feed(1)"
       >
-        <Icon icon="material-symbols:home" class="category-pill-icon" />
-      </button>
+        <button
+          type="button"
+          class="feed-switcher-arrow"
+          aria-label="上一个首页内容类型"
+          title="上一个内容类型"
+          @click.stop="按方向切换Feed(-1)"
+        >
+          <Icon icon="material-symbols:chevron-left-rounded" />
+        </button>
+        <button
+          type="button"
+          class="feed-switcher-current"
+          :class="{ active: props.viewMode === 'feed' && !activeCategory }"
+          :aria-label="`${feed切换提示}，点击切换到下一个内容类型`"
+          @click.stop="点击切换Feed类型"
+        >
+          <Icon :icon="当前Feed类型选项.icon" class="category-pill-icon" />
+          <span>{{ 当前Feed类型选项.label }}</span>
+        </button>
+        <button
+          type="button"
+          class="feed-switcher-arrow"
+          aria-label="下一个首页内容类型"
+          title="下一个内容类型"
+          @click.stop="按方向切换Feed(1)"
+        >
+          <Icon icon="material-symbols:chevron-right-rounded" />
+        </button>
+      </div>
       <button
         class="category-pill"
         :class="{ active: props.viewMode === 'archive' }"
         @click="emit('archive')"
       >
         归档
-        <span class="category-pill-count">{{ totalArticles }}</span>
+        <span class="category-pill-count">{{ 显示文章总数 }}</span>
       </button>
       <div class="category-divider" />
       <button
+        v-if="当前Feed类型 !== 'moment'"
         class="category-pill category-pill--icon filter-btn"
         :class="{ active: props.showFilterBar || props.hasActiveFilters }"
         aria-label="筛选"
@@ -195,6 +292,8 @@ onMounted(() => {
 .category-bar {
   position: relative;
   z-index: 2;
+  min-width: 0;
+  max-width: 100%;
   background: var(--card-bg-transparent);
   border-radius: var(--radius-large);
   border: 1px solid rgba(255, 255, 255, 0.45);
@@ -242,6 +341,79 @@ onMounted(() => {
 
 .category-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* 首页内容类型切换器：点击循环或左右滑动切换，样式与分类胶囊一致 */
+.feed-switcher {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  border: 1.5px solid var(--line-divider);
+  color: var(--btn-content);
+  background: transparent;
+  touch-action: pan-y;
+  user-select: none;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.feed-switcher:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.feed-switcher-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.9rem;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 150ms ease-out, background-color 150ms ease-out;
+}
+
+.feed-switcher-arrow:hover {
+  opacity: 1;
+  background: var(--btn-plain-bg-hover);
+}
+
+.feed-switcher-arrow :deep(svg),
+.feed-switcher-arrow svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.feed-switcher-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.feed-switcher-current.active {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.feed-switcher-current .category-pill-icon {
+  width: 1rem;
+  height: 1rem;
 }
 
 .category-pill {

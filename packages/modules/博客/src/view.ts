@@ -11,10 +11,16 @@ export const BLOG_VIEW_MODES = [
   'media',
   'gallery',
   'rss',
+  'dynamic',
+  'categories',
+  'tags',
+  'booknav',
+  'projects',
 ] as const
 
 export type BlogViewMode = typeof BLOG_VIEW_MODES[number]
 export type BlogSortMode = 'comprehensive' | 'latest' | 'hot'
+export type BlogFeedType = 'all' | 'article' | 'moment'
 
 const BLOG_ROUTE_NAME_BY_VIEW: Record<BlogViewMode, string> = {
   feed: 'BlogHome',
@@ -27,12 +33,18 @@ const BLOG_ROUTE_NAME_BY_VIEW: Record<BlogViewMode, string> = {
   media: 'BlogMedia',
   gallery: 'BlogGallery',
   rss: 'BlogRss',
+  dynamic: 'BlogDynamic',
+  categories: 'BlogCategories',
+  tags: 'BlogTags',
+  booknav: 'BlogBooknav',
+  projects: 'BlogProjects',
 }
 
 export interface BlogFeedQueryState {
   search: string
   category: string | null
   sort: BlogSortMode
+  feedType: BlogFeedType
 }
 
 export function 是否为博客视图模式(value: unknown): value is BlogViewMode {
@@ -63,6 +75,9 @@ export function 构建博客Feed查询(state: BlogFeedQueryState): Record<string
   if (state.sort !== 'comprehensive') {
     query.sort = state.sort
   }
+  if (state.feedType !== 'all') {
+    query.type = state.feedType
+  }
 
   return Object.keys(query).length > 0 ? query : undefined
 }
@@ -73,11 +88,15 @@ export function 解析博客Feed查询(route: RouteLocationNormalizedLoaded): Bl
   const sort = route.query.sort === 'latest' || route.query.sort === 'hot'
     ? route.query.sort
     : 'comprehensive'
+  const feedType: BlogFeedType = route.query.type === 'article' || route.query.type === 'moment'
+    ? route.query.type
+    : 'all'
 
   return {
     search,
     category,
     sort,
+    feedType,
   }
 }
 

@@ -51,8 +51,10 @@ def 构建动态读取响应(moment: 动态, author: 用户, *, liked: bool = Fa
     return 动态信息.model_validate(
         {
             "id": moment.id,
-            "title": moment.title,
             "content": moment.content,
+            "location": moment.location,
+            "visibility": moment.visibility,
+            "pinned": moment.pinned,
             "is_published": moment.is_published,
             "view_count": moment.view_count,
             "like_count": moment.like_count,
@@ -73,8 +75,10 @@ def 构建动态公开读取响应(moment: 动态, author: 用户, *, liked: boo
     return 动态公开信息.model_validate(
         {
             "id": moment.id,
-            "title": moment.title,
             "content": moment.content,
+            "location": moment.location,
+            "visibility": moment.visibility,
+            "pinned": moment.pinned,
             "view_count": moment.view_count,
             "like_count": moment.like_count,
             "liked": liked,
@@ -91,8 +95,10 @@ def 构建动态草稿读取响应(moment: 动态) -> 动态草稿信息:
     return 动态草稿信息.model_validate(
         {
             "id": moment.id,
-            "title": moment.title,
             "content": moment.content,
+            "location": moment.location,
+            "visibility": moment.visibility,
+            "pinned": moment.pinned,
             "images": _构建动态图片(moment),
             "is_deleted": moment.is_deleted,
             "deleted_at": moment.deleted_at,
@@ -100,3 +106,12 @@ def 构建动态草稿读取响应(moment: 动态) -> 动态草稿信息:
             "updated_at": moment.updated_at,
         }
     )
+
+
+def 构建动态摘要标题(moment: 动态, limit: int = 20) -> str:
+    """从动态正文取首行摘要，用于文件路径等需要短标题的场景。"""
+    for line in (moment.content or "").splitlines():
+        stripped = line.strip().lstrip("#>*-+ ").strip()
+        if stripped:
+            return stripped[:limit]
+    return "未命名动态"

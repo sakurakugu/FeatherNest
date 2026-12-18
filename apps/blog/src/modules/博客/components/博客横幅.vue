@@ -82,6 +82,11 @@ const pageTitleMap: Record<string, string> = {
   media: '作品推荐列表',
   gallery: '相册',
   rss: 'RSS / Atom 订阅',
+  dynamic: '动态',
+  categories: '分类',
+  tags: '标签',
+  booknav: '书签导航',
+  projects: '项目',
 }
 const pageTitle = computed(() => pageTitleMap[props.viewMode] || '')
 

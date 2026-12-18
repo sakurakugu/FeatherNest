@@ -67,6 +67,7 @@ const articleViewModeModel = computed({
       :updated-at="article.last_edited_at || article.updated_at"
       :category="article.category"
       :tags="article.tags"
+      :status="article.status"
       @tag-click="emit('tagClick', $event)"
     />
 
@@ -93,6 +94,7 @@ const articleViewModeModel = computed({
           <Icon icon="material-symbols:local-cafe-outline-rounded" class="sponsor-btn-icon" />
         </ElButton>
         <ElButton
+          v-if="article.status !== 'private'"
           size="small"
           class="like-btn"
           :loading="articleLiking"

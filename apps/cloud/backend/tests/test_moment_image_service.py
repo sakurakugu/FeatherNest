@@ -32,8 +32,9 @@ def build_moment(user: 用户) -> 动态:
     now = utc_dt(2026, 5, 4, 10, 0)
     return 动态(
         id=uuid4(),
-        title="图片动态",
         content="content",
+        visibility="login_required",
+        pinned=False,
         is_published=False,
         view_count=0,
         like_count=0,

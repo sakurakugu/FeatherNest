@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BlogCalendarWidget, BlogSiteStatsWidget, BlogTocWidget } from '@feathernest/module-blog/widgets'
+import { BlogCalendarWidget, BlogSiteInfoWidget, BlogSiteStatsWidget, BlogTocWidget } from '@feathernest/module-blog/widgets'
 
 interface BlogTocItem {
   id: string
@@ -21,6 +21,7 @@ const emit = defineEmits<{
 <template>
   <div :class="rootClass">
     <BlogSiteStatsWidget v-if="!(articleSlug && articleToc.length)" />
+    <BlogSiteInfoWidget v-if="!(articleSlug && articleToc.length)" />
     <div class="sidebar-right-sticky">
       <template v-if="articleSlug && articleToc.length">
         <BlogTocWidget :toc="articleToc" @item-click="emit('itemClick', $event)" />

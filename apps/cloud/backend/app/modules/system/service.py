@@ -21,6 +21,7 @@ from app.modules.system.models import (
     SYSTEM_SETTING_COMMENTS_ENABLED,
     SYSTEM_SETTING_COMMENTS_HIDDEN,
     SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
+    SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED,
     SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES,
     SYSTEM_SETTING_SSG_UPDATE_MODE,
     SYSTEM_SETTING_TOOLS_ENABLED,
@@ -44,6 +45,7 @@ _STATUS_STALE_SECONDS = 45.0
     SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
     SYSTEM_SETTING_TOOLS_ENABLED,
     SYSTEM_SETTING_AI_CHAT_ENABLED,
+    SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED,
     SYSTEM_SETTING_SSG_UPDATE_MODE,
     SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES,
 )
@@ -106,6 +108,7 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
     comments_require_approval_setting = settings.get(SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL)
     tools_enabled_setting = settings.get(SYSTEM_SETTING_TOOLS_ENABLED)
     ai_chat_enabled_setting = settings.get(SYSTEM_SETTING_AI_CHAT_ENABLED)
+    feed_show_unpublished_setting = settings.get(SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED)
     ssg_mode_setting = settings.get(SYSTEM_SETTING_SSG_UPDATE_MODE)
     ssg_interval_setting = settings.get(SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES)
     response = 系统设置信息(
@@ -125,6 +128,11 @@ async def 读取系统设置含更新时间(db: AsyncSession) -> tuple[系统设
         else False,
         ai_chat_enabled=ai_chat_enabled_setting.bool_value
         if ai_chat_enabled_setting is not None and ai_chat_enabled_setting.bool_value is not None
+        else False,
+        # 未配置时默认不在文章流中展示未发布文章。
+        feed_show_unpublished=feed_show_unpublished_setting.bool_value
+        if feed_show_unpublished_setting is not None
+        and feed_show_unpublished_setting.bool_value is not None
         else False,
         ssg_update_mode=_解析SSG更新模式(ssg_mode_setting.str_value if ssg_mode_setting is not None else None),
         ssg_schedule_interval_minutes=_解析SSG定时间隔(
@@ -249,6 +257,12 @@ async def 更新系统设置(db: AsyncSession, body: 系统设置更新) -> 系�
         await _set_bool_setting(db, SYSTEM_SETTING_TOOLS_ENABLED, body.tools_enabled)
     if body.ai_chat_enabled is not None:
         await _set_bool_setting(db, SYSTEM_SETTING_AI_CHAT_ENABLED, body.ai_chat_enabled)
+    if body.feed_show_unpublished is not None:
+        await _set_bool_setting(
+            db,
+            SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED,
+            body.feed_show_unpublished,
+        )
     if body.ssg_update_mode is not None:
         await _set_str_setting(db, SYSTEM_SETTING_SSG_UPDATE_MODE, body.ssg_update_mode)
     if body.ssg_schedule_interval_minutes is not None:

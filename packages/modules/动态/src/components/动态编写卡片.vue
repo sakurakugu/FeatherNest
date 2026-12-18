@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
+import { Icon } from '@iconify/vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElCard, ElInput, ElMessage, ElPopconfirm, ElSkeleton, ElSpace } from 'element-plus'
@@ -12,7 +13,7 @@ import {
   重新排序动态图片,
 } from '../api'
 import { 使用动态存储 } from '../store'
-import type { MomentImageRecord } from '../types'
+import type { MomentImageRecord, MomentVisibility } from '../types'
 import MomentImageComposer from './动态图片编辑器.vue'
 
 const props = withDefaults(defineProps<{
@@ -36,9 +37,15 @@ const route = useRoute()
 const router = useRouter()
 
 const draftForm = ref({
-  title: '',
   content: '',
+  location: '',
+  pinned: false,
+  visibility: 'login_required' as MomentVisibility,
 })
+const 可见性选项: Array<{ value: MomentVisibility; label: string; icon: string }> = [
+  { value: 'login_required', label: '登录可见', icon: 'material-symbols:lock-outline' },
+  { value: 'public', label: '非登录可见', icon: 'material-symbols:public' },
+]
 const loadingDraft = ref(false)
 const momentImages = ref<MomentImageRecord[]>([])
 const momentImagesLoading = ref(false)
@@ -76,8 +83,10 @@ async function loadDraft() {
   loadingDraft.value = true
   try {
     const draft = await momentStore.获取草稿()
-    draftForm.value.title = draft?.title || ''
     draftForm.value.content = draft?.content || ''
+    draftForm.value.location = draft?.location || ''
+    draftForm.value.pinned = draft?.pinned ?? false
+    draftForm.value.visibility = draft?.visibility || 'login_required'
     if (draft?.id) {
       await loadMomentImages(draft.id)
       momentImagesExpanded.value = momentImages.value.length > 0
@@ -119,23 +128,26 @@ async function ensureMomentDraftForImageUpload(): Promise<string> {
   }
 
   const draft = await momentStore.保存草稿({
-    title: draftForm.value.title,
     content: draftForm.value.content,
+    location: draftForm.value.location || null,
+    pinned: draftForm.value.pinned,
+    visibility: draftForm.value.visibility,
   })
   console.info('[MomentComposer] 已创建图片上传草稿', { draftId: draft.id })
   return draft.id
 }
 
 async function 保存草稿到服务器(allowEmpty = false) {
-  const title = draftForm.value.title.trim()
   const content = draftForm.value.content.trim()
-  if (!allowEmpty && !title && !content) {
+  if (!allowEmpty && !content) {
     return
   }
 
   await momentStore.保存草稿({
-    title: draftForm.value.title,
     content: draftForm.value.content,
+    location: draftForm.value.location || null,
+    pinned: draftForm.value.pinned,
+    visibility: draftForm.value.visibility,
   })
   emit('saved')
 }
@@ -143,7 +155,7 @@ async function 保存草稿到服务器(allowEmpty = false) {
 function autoSave() {
   if (saveTimeout) window.clearTimeout(saveTimeout)
   saveTimeout = window.setTimeout(async () => {
-    if (draftForm.value.content.trim() || draftForm.value.title.trim()) {
+    if (draftForm.value.content.trim()) {
       try {
         await 保存草稿到服务器()
       } catch (error) {
@@ -180,12 +192,14 @@ async function handlePublish() {
 
   try {
     const published = await momentStore.发布({
-      title: draftForm.value.title,
       content: draftForm.value.content,
+      location: draftForm.value.location || null,
+      pinned: draftForm.value.pinned,
+      visibility: draftForm.value.visibility,
     })
     console.info('[MomentComposer] 动态已发布', { momentId: published.id })
     ElMessage.success('发布成功')
-    draftForm.value = { title: '', content: '' }
+    draftForm.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
     momentImages.value = []
     momentImagesExpanded.value = false
     emit('published')
@@ -202,8 +216,8 @@ async function handleClearDraft() {
         momentImages.value.map((image) => 删除动态图片(currentMomentDraftId.value, image.id)),
       )
     }
-    draftForm.value = { title: '', content: '' }
-    await momentStore.保存草稿({ title: '', content: '' })
+    draftForm.value = { content: '', location: '', pinned: false, visibility: 'login_required' }
+    await momentStore.保存草稿({ content: '', location: null, pinned: false, visibility: 'login_required' })
     momentImages.value = []
     momentImagesExpanded.value = false
     console.info('[MomentComposer] 草稿已清空')
@@ -340,14 +354,6 @@ defineExpose({
         <div class="moment-compose-form">
           <div class="moment-compose-fields">
             <div class="moment-compose-editor" :class="{ 'moment-compose-editor--over-limit': isOverLimit }">
-              <ElInput
-                v-model="draftForm.title"
-                class="moment-compose-title-input"
-                placeholder="标题（可选）"
-                maxlength="100"
-                @input="autoSave"
-              />
-              <div class="moment-compose-editor__divider" aria-hidden="true" />
               <div class="moment-compose-content-field">
               <ElInput
                 v-model="draftForm.content"
@@ -369,6 +375,37 @@ defineExpose({
                   {{ draftForm.content.length }}/1000
                 </span>
               </div>
+            </div>
+            <div class="moment-compose-options">
+              <div class="moment-compose-location">
+                <Icon icon="material-symbols:location-on-rounded" class="moment-compose-option-icon" />
+                <ElInput
+                  v-model="draftForm.location"
+                  placeholder="位置（可选）"
+                  maxlength="100"
+                  clearable
+                  @input="autoSave"
+                />
+              </div>
+              <div class="moment-compose-visibility" role="group" aria-label="动态可见范围">
+                <span class="moment-compose-option-label">可见范围</span>
+                <button
+                  v-for="option in 可见性选项"
+                  :key="option.value"
+                  type="button"
+                  class="moment-compose-visibility-option"
+                  :class="{ active: draftForm.visibility === option.value }"
+                  :aria-pressed="draftForm.visibility === option.value"
+                  @click="draftForm.visibility = option.value; autoSave()"
+                >
+                  <Icon :icon="option.icon" />
+                  {{ option.label }}
+                </button>
+              </div>
+              <label class="moment-compose-pin">
+                <input v-model="draftForm.pinned" type="checkbox" @change="autoSave" />
+                <span>置顶</span>
+              </label>
             </div>
             <MomentImageComposer
               :expanded="momentImagesExpanded"
@@ -707,6 +744,101 @@ defineExpose({
 .dark .moment-compose-form :deep(.el-textarea__inner:focus) {
   background: var(--moment-compose-content-surface);
   background-color: var(--moment-compose-content-surface) !important;
+}
+
+/* 位置、置顶与可见范围设置行 */
+.moment-compose-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.moment-compose-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+
+.moment-compose-option-icon {
+  font-size: 1.15rem;
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+
+.moment-compose-location :deep(.el-input__wrapper) {
+  box-shadow: 0 0 0 1px var(--line-divider) inset;
+  background: transparent;
+  border-radius: 8px;
+  padding: 2px 10px;
+}
+
+.moment-compose-location :deep(.el-input__inner) {
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+}
+
+.moment-compose-visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.moment-compose-option-label {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.moment-compose-visibility-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 9px;
+  border: 1.5px solid var(--line-divider);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--btn-content);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.moment-compose-visibility-option svg {
+  font-size: 0.95rem;
+}
+
+.moment-compose-visibility-option:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.moment-compose-visibility-option.active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: #fff;
+}
+
+.moment-compose-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.moment-compose-pin input {
+  accent-color: var(--el-color-primary);
+  width: 14px;
+  height: 14px;
 }
 
 @media (max-width: 767px) {

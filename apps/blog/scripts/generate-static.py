@@ -29,9 +29,9 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 默认产物目录 = 博客目录 / "dist"
 # v5：新增公开文章 Markdown 与 llms.txt，旧清单回退全量生成以补齐产物和内容指纹。
 清单版本 = 5
-静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss"]
-文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss"]
-动态列表受影响栏目 = ["/"]
+静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/booknav", "/projects"]
+文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags"]
+动态列表受影响栏目 = ["/", "/dynamic"]
 站点标题 = "Sakurakuguの小窝"
 站点描述 = "Sakurakugu 的文章、生活记录与作品分享"
 站点作者名 = "Sakurakugu"
@@ -78,6 +78,7 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
         "excerpt": 文章.get("excerpt"),
         "cover_url": 剥离签名参数(文章.get("cover_url") or ""),
         "word_count": 文章.get("word_count"),
+        "pinned": bool(文章.get("pinned")),
         "published_at": 文章.get("published_at"),
         "last_edited_at": 文章.get("last_edited_at"),
         "updated_at": 文章.get("updated_at"),
@@ -89,12 +90,20 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
 
 def 计算动态指纹(条目: dict[str, Any]) -> str:
     """计算公开动态用于增量比对的内容指纹。"""
+    动态 = 条目.get("moment") or {}
     关键字段 = {
         "source_id": str(条目.get("source_id") or ""),
-        "title": 条目.get("title"),
-        "summary": 条目.get("summary"),
+        "content": 动态.get("content"),
+        "location": 动态.get("location"),
+        "pinned": bool(动态.get("pinned")),
+        "visibility": 动态.get("visibility"),
+        "images": [
+            (图片.get("id"), 图片.get("original_name"))
+            for 图片 in (动态.get("images") or [])
+            if isinstance(图片, dict)
+        ],
         "published_at": 条目.get("published_at"),
-        "updated_at": 条目.get("updated_at"),
+        "last_edited_at": 动态.get("last_edited_at"),
     }
     return hashlib.sha256(json.dumps(关键字段, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 

@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { ChatLineRound, House, Link, Picture, VideoPlay } from '@element-plus/icons-vue'
+import {
+  ChatDotRound,
+  ChatLineRound,
+  Collection,
+  FolderOpened,
+  House,
+  Link,
+  Picture,
+  PriceTag,
+  Suitcase,
+  VideoPlay,
+} from '@element-plus/icons-vue'
 import { ElIcon } from 'element-plus'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 
@@ -26,6 +37,46 @@ const settings = 使用设置存储()
             <ElIcon><Link /></ElIcon>
           </span>
           <span class="nav-item__label">友链</span>
+        </div>
+      </router-link>
+      <router-link to="/dynamic" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><ChatDotRound /></ElIcon>
+          </span>
+          <span class="nav-item__label">动态</span>
+        </div>
+      </router-link>
+      <router-link to="/categories" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><FolderOpened /></ElIcon>
+          </span>
+          <span class="nav-item__label">分类</span>
+        </div>
+      </router-link>
+      <router-link to="/tags" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><PriceTag /></ElIcon>
+          </span>
+          <span class="nav-item__label">标签</span>
+        </div>
+      </router-link>
+      <router-link to="/projects" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><Suitcase /></ElIcon>
+          </span>
+          <span class="nav-item__label">项目</span>
+        </div>
+      </router-link>
+      <router-link to="/booknav" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><Collection /></ElIcon>
+          </span>
+          <span class="nav-item__label">书签导航</span>
         </div>
       </router-link>
       <router-link v-if="!settings.commentsHidden" to="/guestbook" class="nav-item">

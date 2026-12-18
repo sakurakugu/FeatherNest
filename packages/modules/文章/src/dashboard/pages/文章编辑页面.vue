@@ -14,6 +14,7 @@ import {
   ElOption,
   ElSelect,
   ElSkeleton,
+  ElSwitch,
   ElTag,
 } from 'element-plus'
 import {
@@ -40,6 +41,7 @@ import {
   根据ID获取我的文章,
   生成文章AI元信息建议,
   获取文章图片,
+  设置文章置顶,
 } from '../../api'
 import MarkdownRenderer from '../../components/Markdown渲染器.vue'
 import {
@@ -109,6 +111,8 @@ const saveFailed = ref(false)
 const propertiesVisible = ref(false)
 const exporting = ref(false)
 const visibility = ref<'private' | 'public' | 'login_required'>('private')
+const pinned = ref(false)
+const pinning = ref(false)
 const savedVisibility = ref(visibility.value)
 const visibilityOptions = [
   { value: 'public', label: '公开' },
@@ -707,6 +711,20 @@ function applyArticleToForm(article: ArticleRecord) {
   }
 }
 
+async function handlePinToggle(value: string | number | boolean) {
+  if (!currentArticleId.value || pinning.value) return
+  pinning.value = true
+  try {
+    const article = await 设置文章置顶(currentArticleId.value, Boolean(value))
+    pinned.value = article.pinned ?? Boolean(value)
+    ElMessage.success(pinned.value ? '文章已置顶' : '已取消置顶')
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '设置文章置顶失败'))
+  } finally {
+    pinning.value = false
+  }
+}
+
 function buildEmptyForm(): ArticleEditorPayload {
   return {
     title: '',
@@ -1094,6 +1112,7 @@ async function syncArticleByRoute(articleId: string) {
   loadFailed.value = false
   saveFailed.value = false
   visibility.value = 'private'
+  pinned.value = false
   if (!articleId) {
     loading.value = false
     resetEditorForm()
@@ -1111,6 +1130,7 @@ async function syncArticleByRoute(articleId: string) {
 
     currentArticleId.value = article.id
     visibility.value = article.status
+    pinned.value = article.pinned ?? false
     applyArticleToForm(article)
     await 同步文章图片(article.id)
     markFormSaved()
@@ -2383,6 +2403,14 @@ async function 删除选中未使用文章图片() {
                     {{ item.label }}
                   </button>
                 </div>
+              </ElFormItem>
+              <ElFormItem v-if="props.embedded" label="置顶">
+                <ElSwitch
+                  :model-value="pinned"
+                  :loading="pinning"
+                  active-text="在首页和文章列表中置顶"
+                  @change="handlePinToggle"
+                />
               </ElFormItem>
               <div class="article-editor-metadata-grid">
                 <ElFormItem>

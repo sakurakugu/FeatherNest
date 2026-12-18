@@ -62,6 +62,7 @@ async def 创建文章(db: AsyncSession, body: 文章创建, user: 用户) -> �
         cover_url=body.cover_url,
         word_count=计算字数(body.content),
         category_id=body.category_id,
+        pinned=body.pinned,
         last_edited_at=current_time,
     )
     db.add(article)
@@ -97,6 +98,7 @@ async def 创建文章草稿(db: AsyncSession, body: 文章草稿创建 | None, 
         word_count=计算字数(payload.content or ""),
         category_id=payload.category_id,
         organization_state=payload.organization_state,
+        pinned=payload.pinned,
         archived_at=current_time if payload.organization_state == "archived" else None,
         last_edited_at=current_time,
     )
@@ -137,6 +139,11 @@ async def 更新文章(db: AsyncSession, article_id: str, body: 文章更新, us
 
     if "content" in data:
         article.word_count = 计算字数(article.content)
+
+    if "pinned" in data and article.blog is not None:
+        article.blog.pinned = article.pinned
+        await 同步文章Feed条目(db, article.blog)
+        await 清除Feed首页缓存()
 
     if article.title and article.slug.startswith("draft-"):
         article.slug = await 构建可用文章标识(

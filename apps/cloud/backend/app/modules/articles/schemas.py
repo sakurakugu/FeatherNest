@@ -58,6 +58,7 @@ class 文章创建(BaseModel):
     model_config = ConfigDict(extra="forbid")
     category_id: UUID | None = None
     tag_ids: list[UUID] = []
+    pinned: bool = False
 
 
 class 文章草稿创建(BaseModel):
@@ -72,6 +73,7 @@ class 文章草稿创建(BaseModel):
     category_id: UUID | None = None
     tag_ids: list[UUID] | None = None
     organization_state: Literal["inbox", "organized", "archived"] = "organized"
+    pinned: bool = False
 
 
 class 文章更新(BaseModel):
@@ -85,6 +87,7 @@ class 文章更新(BaseModel):
     category_id: UUID | None = None
     tag_ids: list[UUID] | None = None
     organization_state: Literal["inbox", "organized", "archived"] | None = None
+    pinned: bool | None = None
 
     @field_validator("organization_state")
     @classmethod
@@ -213,6 +216,12 @@ class 文章信息(BaseModel):
     updated_at: datetime # 这个如果观看次数+1也会变，因此新增了 last_edited_at 字段来专门记录内容修改时间
     revision: int = 1
     has_unpublished_changes: bool = False
+    pinned: bool = False
+
+    @field_validator("pinned", mode="before")
+    @classmethod
+    def 规范化置顶字段(cls, value: object) -> bool:
+        return bool(value)
 
 
 class 文章列表项(BaseModel):
@@ -231,6 +240,7 @@ class 文章列表项(BaseModel):
     status: str
     view_count: int
     like_count: int
+    liked: bool = False
     word_count: int
     author: 用户公开信息
     category: 分类信息 | None = None
@@ -242,6 +252,12 @@ class 文章列表项(BaseModel):
     last_edited_at: datetime
     revision: int = 1
     has_unpublished_changes: bool = False
+    pinned: bool = False
+
+    @field_validator("pinned", mode="before")
+    @classmethod
+    def 规范化置顶字段(cls, value: object) -> bool:
+        return bool(value)
 
 
 class 博客发布请求(BaseModel):
@@ -261,6 +277,14 @@ class 博客可见性更新(BaseModel):
     visibility: Literal["public", "login_required"]
 
 
+class 文章置顶更新(BaseModel):
+    """切换文章置顶状态。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pinned: bool
+
+
 class 文章元数据信息(BaseModel):
     """文章最小元数据响应（用于日历、归档等场景）。"""
 
@@ -277,6 +301,12 @@ class 文章元数据信息(BaseModel):
     author: 用户公开信息
     tags: list[标签信息] = []
     category: 分类信息 | None = None
+    pinned: bool = False
+
+    @field_validator("pinned", mode="before")
+    @classmethod
+    def 规范化置顶字段(cls, value: object) -> bool:
+        return bool(value)
 
 
 class 文章点赞信息(BaseModel):

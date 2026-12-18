@@ -34,10 +34,11 @@ def 构建文章列表项响应(
     author: 用户,
     *,
     sign_cover_url: bool = False,
+    liked: bool = False,
 ) -> 文章列表项:
     """构造文章列表项响应。"""
     setattr(article, "author", author)
-    response = 文章列表项.model_validate(article)
+    response = 文章列表项.model_validate(article).model_copy(update={"liked": liked})
     if not sign_cover_url:
         return response
 

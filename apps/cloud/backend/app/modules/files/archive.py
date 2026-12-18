@@ -12,6 +12,7 @@ from app.modules.articles.models import 文章图片
 from app.modules.files.folders import 构建文件夹谱系
 from app.modules.files.models import File, FileFolder
 from app.modules.moments.models import 动态图片
+from app.modules.moments.presentation import 构建动态摘要标题
 from app.shared.storage.client import 获取对象字节
 
 默认普通文件名 = "file"
@@ -117,7 +118,7 @@ def 构建文章图片归档路径(record: 文章图片) -> list[str]:
 
 def 构建动态图片归档路径(record: 动态图片) -> list[str]:
     """构造动态图片在压缩包中的路径前缀。"""
-    moment_title = record.moment.title if record.moment is not None and record.moment.title is not None else "未命名动态"
+    moment_title = 构建动态摘要标题(record.moment) if record.moment is not None else "未命名动态"
     return [动态图片目录名称, moment_title.strip() or "未命名动态"]
 
 

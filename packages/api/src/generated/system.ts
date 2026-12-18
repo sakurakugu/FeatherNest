@@ -656,6 +656,22 @@ export interface paths {
     patch: operations['\u66F4\u65B0\u6587\u7AE0_api_v1_articles__article_id__patch']
     trace?: never
   }
+  '/articles/{article_id}/pinned': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['\u5207\u6362\u6587\u7AE0\u7F6E\u9876_api_v1_articles__article_id__pinned_patch']
+    trace?: never
+  }
   '/articles/{article_id}/images': {
     parameters: {
       query?: never
@@ -2336,6 +2352,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/moments/{moment_id}/pinned': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['\u8BBE\u7F6E\u52A8\u6001\u7F6E\u9876_api_v1_moments__moment_id__pinned_patch']
+    trace?: never
+  }
   '/moments/{moment_id}/images': {
     parameters: {
       query?: never
@@ -3367,6 +3399,7 @@ export interface components {
       cover_url?: string | null
       category_id?: string | null
       tag_ids?: string[]
+      pinned?: boolean
     }
     app__modules__articles__schemas________4: {
       title?: string | null
@@ -3376,6 +3409,7 @@ export interface components {
       category_id?: string | null
       tag_ids?: string[] | null
       organization_state?: ('inbox' | 'organized' | 'archived') | null
+      pinned?: boolean | null
     }
     app__modules__articles__schemas________5: {
       name: string
@@ -3408,7 +3442,7 @@ export interface components {
       } | null
       organization_state?: string
       archived_at?: string | null
-      converted_items?: components['schemas']['app__modules__articles__schemas__________5'][]
+      converted_items?: components['schemas']['app__modules__articles__schemas__________6'][]
       excerpt?: string | null
       cover_url?: string | null
       status: string
@@ -3427,21 +3461,36 @@ export interface components {
       updated_at: string
       revision?: number
       has_unpublished_changes?: boolean
+      pinned?: boolean
     }
     'app__modules__articles__schemas_________-Output': {
       id: string
       title: string
       slug: string
+      excerpt?: string | null
+      cover_url?: string | null
       published_at?: string | null
       view_count?: number
       like_count?: number
       author: components['schemas']['app__modules__users__schemas________-Output']
       tags?: components['schemas']['app__modules__articles__schemas________7'][]
       category?: components['schemas']['app__modules__articles__schemas________8'] | null
+      pinned?: boolean
     }
     app__modules__articles__schemas__________1: {
       version?: 2
       articles: components['schemas']['_____-Input'][]
+    }
+    app__modules__articles__schemas__________10: {
+      used_by_publication?: boolean
+      id: string
+      original_name: string
+      url: string
+      preview_url: string
+      thumbnail_url?: string | null
+      size: number
+      mime_type: string
+      created_at: string
     }
     app__modules__articles__schemas__________2: {
       visibility?: 'public' | 'login_required'
@@ -3455,41 +3504,34 @@ export interface components {
       category_id?: string | null
       tag_ids?: string[] | null
       organization_state?: 'inbox' | 'organized' | 'archived'
+      pinned?: boolean
     }
     app__modules__articles__schemas__________4: {
-      imported: number
+      pinned: boolean
     }
     app__modules__articles__schemas__________5: {
+      imported: number
+    }
+    app__modules__articles__schemas__________6: {
       id: string
       target_type: string
       target_id: string
       created_at: string
     }
-    app__modules__articles__schemas__________6: {
+    app__modules__articles__schemas__________7: {
       like_count: number
       changed: boolean
       liked: boolean
     }
-    app__modules__articles__schemas__________7: {
+    app__modules__articles__schemas__________8: {
       title: string
       slug: string
     }
-    app__modules__articles__schemas__________8: {
-      prev?: components['schemas']['app__modules__articles__schemas__________7'] | null
-      next?: components['schemas']['app__modules__articles__schemas__________7'] | null
+    app__modules__articles__schemas__________9: {
+      prev?: components['schemas']['app__modules__articles__schemas__________8'] | null
+      next?: components['schemas']['app__modules__articles__schemas__________8'] | null
       related: components['schemas']['app__modules__articles__schemas_________-Output'][]
       random: components['schemas']['app__modules__articles__schemas_________-Output'][]
-    }
-    app__modules__articles__schemas__________9: {
-      used_by_publication?: boolean
-      id: string
-      original_name: string
-      url: string
-      preview_url: string
-      thumbnail_url?: string | null
-      size: number
-      mime_type: string
-      created_at: string
     }
     app__modules__articles__schemas___________1: {
       title: string
@@ -3978,13 +4020,15 @@ export interface components {
     }
     'app__modules__moments__schemas______-Output': {
       id: string
-      title?: string | null
       content: string
+      location?: string | null
+      visibility?: 'login_required' | 'public'
+      pinned?: boolean
       is_published: boolean
       view_count: number
       like_count: number
       liked?: boolean
-      images?: components['schemas']['app__modules__moments__schemas__________2'][]
+      images?: components['schemas']['app__modules__moments__schemas__________3'][]
       is_deleted?: boolean
       deleted_at?: string | null
       published_at?: string | null
@@ -3992,22 +4036,31 @@ export interface components {
       last_edited_at: string
       updated_at: string
     }
-    'app__modules__moments__schemas________-Input': {
-      title?: string | null
-      content: string
-    }
     app__modules__moments__schemas________1: {
-      title?: string | null
       content: string
+      location?: string | null
+      pinned?: boolean
+      visibility?: 'login_required' | 'public'
     }
     app__modules__moments__schemas________2: {
-      title?: string | null
       content: string
+      location?: string | null
+      pinned?: boolean
+      visibility?: 'login_required' | 'public'
     }
     app__modules__moments__schemas__________: {
       image_ids?: string[]
     }
+    app__modules__moments__schemas__________1: {
+      content: string
+      location?: string | null
+      pinned?: boolean
+      visibility?: 'login_required' | 'public'
+    }
     app__modules__moments__schemas__________2: {
+      pinned: boolean
+    }
+    app__modules__moments__schemas__________3: {
       id: string
       original_name: string
       url: string
@@ -4018,32 +4071,36 @@ export interface components {
       sort_order: number
       created_at: string
     }
-    app__modules__moments__schemas__________3: {
+    app__modules__moments__schemas__________4: {
       id: string
-      title?: string | null
       content: string
+      location?: string | null
+      visibility?: 'login_required' | 'public'
+      pinned?: boolean
       view_count: number
       like_count: number
       liked?: boolean
-      images?: components['schemas']['app__modules__moments__schemas__________2'][]
+      images?: components['schemas']['app__modules__moments__schemas__________3'][]
       published_at: string
       last_edited_at: string
       user: components['schemas']['app__modules__users__schemas________-Output']
     }
-    app__modules__moments__schemas__________4: {
+    app__modules__moments__schemas__________5: {
       like_count: number
       changed: boolean
       liked: boolean
     }
-    app__modules__moments__schemas__________5: {
+    app__modules__moments__schemas__________6: {
       view_count: number
       changed: boolean
     }
-    app__modules__moments__schemas__________6: {
+    app__modules__moments__schemas__________7: {
       id: string
-      title?: string | null
       content: string
-      images?: components['schemas']['app__modules__moments__schemas__________2'][]
+      location?: string | null
+      visibility?: 'login_required' | 'public'
+      pinned?: boolean
+      images?: components['schemas']['app__modules__moments__schemas__________3'][]
       is_deleted?: boolean
       deleted_at?: string | null
       last_edited_at: string
@@ -4245,6 +4302,7 @@ export interface components {
       comments_require_approval?: boolean | null
       tools_enabled?: boolean | null
       ai_chat_enabled?: boolean | null
+      feed_show_unpublished?: boolean | null
       ssg_update_mode?: ('on_publish' | 'scheduled') | null
       ssg_schedule_interval_minutes?: number | null
     }
@@ -4288,6 +4346,7 @@ export interface components {
       comments_require_approval?: boolean
       tools_enabled?: boolean
       ai_chat_enabled?: boolean
+      feed_show_unpublished?: boolean
       ssg_update_mode?: 'on_publish' | 'scheduled'
       ssg_schedule_interval_minutes?: number
     }
@@ -5084,7 +5143,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________4']
+          'application/json': components['schemas']['app__modules__articles__schemas__________5']
         }
       }
       422: {
@@ -5326,7 +5385,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________5']
+          'application/json': components['schemas']['app__modules__articles__schemas__________6']
         }
       }
       422: {
@@ -5359,7 +5418,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________5']
+          'application/json': components['schemas']['app__modules__articles__schemas__________6']
         }
       }
       422: {
@@ -5577,7 +5636,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________6']
+          'application/json': components['schemas']['app__modules__articles__schemas__________7']
         }
       }
       422: {
@@ -5606,7 +5665,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________6']
+          'application/json': components['schemas']['app__modules__articles__schemas__________7']
         }
       }
       422: {
@@ -5635,7 +5694,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________8']
+          'application/json': components['schemas']['app__modules__articles__schemas__________9']
         }
       }
       422: {
@@ -5742,6 +5801,39 @@ export interface operations {
       }
     }
   }
+  '\u5207\u6362\u6587\u7AE0\u7F6E\u9876_api_v1_articles__article_id__pinned_patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        article_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__articles__schemas__________4']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__articles__schemas________9']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   '\u4E0A\u4F20\u6587\u7AE0\u56FE\u7247_api_v1_articles__article_id__images_post': {
     parameters: {
       query?: never
@@ -5762,7 +5854,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________9']
+          'application/json': components['schemas']['app__modules__articles__schemas__________10']
         }
       }
       422: {
@@ -5791,7 +5883,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________9'][]
+          'application/json': components['schemas']['app__modules__articles__schemas__________10'][]
         }
       }
       422: {
@@ -9402,6 +9494,7 @@ export interface operations {
         category?: string | null
         tag?: string | null
         search?: string | null
+        type?: 'all' | 'article' | 'moment'
       }
       header?: never
       path?: never
@@ -9507,7 +9600,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________3']
+          'application/json': components['schemas']['app__modules__moments__schemas__________4']
         }
       }
       422: {
@@ -9536,7 +9629,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________4']
+          'application/json': components['schemas']['app__modules__moments__schemas__________5']
         }
       }
       422: {
@@ -9565,7 +9658,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________4']
+          'application/json': components['schemas']['app__modules__moments__schemas__________5']
         }
       }
       422: {
@@ -9594,7 +9687,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________5']
+          'application/json': components['schemas']['app__modules__moments__schemas__________6']
         }
       }
       422: {
@@ -9622,7 +9715,7 @@ export interface operations {
         }
         content: {
           'application/json':
-            components['schemas']['app__modules__moments__schemas__________6'] | null
+            components['schemas']['app__modules__moments__schemas__________7'] | null
         }
       }
     }
@@ -9636,7 +9729,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__moments__schemas________-Input']
+        'application/json': components['schemas']['app__modules__moments__schemas__________1']
       }
     }
     responses: {
@@ -9645,7 +9738,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________6']
+          'application/json': components['schemas']['app__modules__moments__schemas__________7']
         }
       }
       422: {
@@ -9751,6 +9844,39 @@ export interface operations {
       }
     }
   }
+  '\u8BBE\u7F6E\u52A8\u6001\u7F6E\u9876_api_v1_moments__moment_id__pinned_patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        moment_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__moments__schemas__________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__moments__schemas______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   '\u5217\u51FA\u52A8\u6001\u56FE\u7247_api_v1_moments__moment_id__images_get': {
     parameters: {
       query?: never
@@ -9767,7 +9893,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________2'][]
+          'application/json': components['schemas']['app__modules__moments__schemas__________3'][]
         }
       }
       422: {
@@ -9800,7 +9926,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________2']
+          'application/json': components['schemas']['app__modules__moments__schemas__________3']
         }
       }
       422: {
@@ -9833,7 +9959,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__moments__schemas__________2'][]
+          'application/json': components['schemas']['app__modules__moments__schemas__________3'][]
         }
       }
       422: {
@@ -9891,7 +10017,7 @@ export interface operations {
               | 'deleted_at'
               | 'view_count'
               | 'like_count'
-              | 'title'
+              | 'pinned'
               | 'content'
               | 'word_count'
               | 'image_count'

@@ -9,6 +9,7 @@ const props = defineProps<{
   tags: { name: string; slug: string }[]
   viewCount?: number
   readingTimeInfo?: { minutes: number; words: number } | null
+  status?: 'private' | 'login_required' | 'public'
 }>()
 
 const emit = defineEmits<{
@@ -67,6 +68,22 @@ const hasUpdate = updatedStr && updatedStr !== publishedStr
           <span v-if="i < tags.length - 1" class="meta-tag-divider">/</span>
         </span>
       </div>
+    </div>
+
+    <!-- 未发布（仅登录访问者可见） -->
+    <div v-if="status === 'private'" class="meta-item visibility-meta">
+      <div class="meta-icon">
+        <Icon icon="material-symbols:edit-square-outline-rounded" class="meta-svg" />
+      </div>
+      <span class="meta-text">未发布</span>
+    </div>
+
+    <!-- 仅登录可见（放在标签后面） -->
+    <div v-if="status === 'login_required'" class="meta-item visibility-meta">
+      <div class="meta-icon">
+        <Icon icon="material-symbols:lock-outline" class="meta-svg" />
+      </div>
+      <span class="meta-text">仅登录可见</span>
     </div>
 
     <!-- 浏览量 -->

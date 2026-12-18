@@ -428,7 +428,7 @@ onUnmounted(() => {
               <span class="panel-icon">
                 <Icon icon="material-symbols:add-rounded" />
               </span>
-              <h3>申请友链</h3>
+              <h3>一起互关</h3>
             </div>
 
             <div
@@ -515,12 +515,12 @@ onUnmounted(() => {
                 </div>
                 <div class="tstep-body">
                   <button class="tstep-head" type="button" :aria-expanded="步骤 === 2" @click="回到步骤(2)">
-                    联系方式
+                    消息提醒
                     <Icon icon="material-symbols:chevron-right-rounded" class="chev" />
                   </button>
                   <div v-show="步骤 === 2" class="tstep-content">
                     <div class="field">
-                      <label>联系名称 <span class="opt">选填</span></label>
+                      <label>您的名称 <span class="opt">选填</span></label>
                       <input
                         v-model="申请.联系人"
                         placeholder="张三"
@@ -528,7 +528,7 @@ onUnmounted(() => {
                       >
                     </div>
                     <div class="field">
-                      <label>联系邮箱 <span class="opt">选填</span></label>
+                      <label>您的邮箱 <span class="opt">选填</span></label>
                       <input
                         v-model="申请.邮箱"
                         :class="{ 'is-invalid': 错误.邮箱 }"
@@ -556,7 +556,7 @@ onUnmounted(() => {
                 </div>
                 <div class="tstep-body">
                   <button class="tstep-head" type="button" :aria-expanded="步骤 === 3" @click="回到步骤(3)">
-                    提交申请
+                    发送友链
                     <Icon icon="material-symbols:chevron-right-rounded" class="chev" />
                   </button>
                   <div v-show="步骤 === 3" class="tstep-content">
@@ -565,10 +565,10 @@ onUnmounted(() => {
                         <label>你的友链页面 <span class="opt">选填</span></label>
                         <input v-model="申请.友链页" placeholder="https://example.com/friends" autocomplete="off">
                       </div>
-                      <p class="tstep-text">用于检测并自动处理，防止乱七八糟网站自动被添加上去。</p>
+                      <p class="tstep-text">用于检测并自动处理友链，添加互关。</p>
                       <button class="apply-btn" type="button" :disabled="提交中" @click="提交申请">
                         <span v-if="提交中" class="spinner" />
-                        {{ 提交中 ? '提交中…' : '提交申请' }}
+                        {{ 提交中 ? '发送中…' : '发送友链 ~' }}
                       </button>
                     </template>
                     <div v-else class="apply-result" :class="`is-${结果.类型}`">
@@ -582,7 +582,7 @@ onUnmounted(() => {
                       <div>
                         <p class="result-title">{{ 结果.标题 }}</p>
                         <p class="result-desc">{{ 结果.描述 }}</p>
-                        <button class="link-btn" type="button" @click="重置申请">再申请一个</button>
+                        <button class="link-btn" type="button" @click="重置申请">再添加一个</button>
                       </div>
                     </div>
                   </div>

@@ -15,10 +15,14 @@ export interface MomentAuthor {
   username: string
 }
 
+export type MomentVisibility = 'login_required' | 'public'
+
 export interface MomentListItem {
   id: string
-  title: string | null
   content: string
+  location: string | null
+  visibility: MomentVisibility
+  pinned: boolean
   images: MomentImageRecord[]
   view_count: number
   like_count: number
@@ -29,6 +33,7 @@ export interface MomentListItem {
 }
 
 export interface PublishedMoment extends MomentListItem {
+  published_at: string
   user: MomentAuthor
 }
 
@@ -42,8 +47,10 @@ export interface UserMoment extends MomentListItem {
 
 export interface MomentDraft {
   id: string
-  title: string | null
   content: string
+  location: string | null
+  visibility: MomentVisibility
+  pinned: boolean
   images: MomentImageRecord[]
   is_deleted: boolean
   deleted_at: string | null
@@ -60,8 +67,10 @@ export interface MomentListResponse<T extends MomentListItem> {
 }
 
 export interface MomentPayload {
-  title?: string
   content: string
+  location?: string | null
+  pinned?: boolean
+  visibility?: MomentVisibility
 }
 
 /** 动态管理页支持的排序字段。 */
@@ -71,7 +80,7 @@ export type MomentSortField =
   | 'created_at'
   | 'view_count'
   | 'like_count'
-  | 'title'
+  | 'pinned'
   | 'content'
   | 'word_count'
   | 'image_count'

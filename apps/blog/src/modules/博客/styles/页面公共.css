@@ -1,0 +1,277 @@
+/* Firefly 风格独立页面公共样式，供分类 / 标签 / 项目 / 书签 / 动态页面复用。 */
+
+.ff-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ff-card {
+  background: var(--card-bg-transparent);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: var(--radius-large);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 28px rgba(148, 163, 184, 0.14);
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+
+.dark .ff-card {
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
+}
+
+.ff-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.ff-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ff-page-icon {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  font-size: 1.75rem;
+}
+
+.ff-page-heading h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ff-page-heading p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.ff-page-count {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.ff-page-count svg {
+  font-size: 1.25rem;
+  color: var(--primary);
+}
+
+.ff-page-count strong {
+  color: var(--primary);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.ff-page-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.ff-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ff-search > svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.2rem;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
+.ff-search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem 0.625rem 2.75rem;
+  border: 1px solid var(--line-divider);
+  border-radius: var(--radius-large);
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ff-search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ff-search input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.ff-year-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.ff-year-select > svg:first-child {
+  position: absolute;
+  left: 12px;
+  font-size: 1.15rem;
+  pointer-events: none;
+}
+
+.ff-year-select > svg:last-child {
+  position: absolute;
+  right: 8px;
+  font-size: 1.25rem;
+  pointer-events: none;
+}
+
+.ff-year-select select {
+  min-width: 9.5rem;
+  min-height: 2.75rem;
+  appearance: none;
+  border: 1px solid var(--line-divider);
+  border-radius: var(--radius-large);
+  outline: none;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  padding: 0.625rem 2.25rem 0.625rem 2.35rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.ff-year-select select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.ff-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0.35rem 0.8rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--line-divider);
+  background: transparent;
+  color: var(--btn-content);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.ff-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.ff-pill.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.ff-pill-count {
+  margin-left: 2px;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.ff-pill svg {
+  font-size: 1rem;
+}
+
+.ff-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 16px;
+  color: var(--text-tertiary);
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.ff-empty svg {
+  font-size: 2.75rem;
+  opacity: 0.55;
+}
+
+.ff-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 16px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.ff-spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  border-top-color: var(--primary);
+  animation: ff-spin 0.8s linear infinite;
+}
+
+@keyframes ff-spin {
+  to { transform: rotate(360deg); }
+}
+
+.ff-pagination-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+
+@media (max-width: 640px) {
+  .ff-page-header {
+    padding: 18px;
+  }
+
+  .ff-page-heading h2 {
+    font-size: 1.25rem;
+  }
+
+  .ff-page-count {
+    margin-left: 0;
+  }
+}

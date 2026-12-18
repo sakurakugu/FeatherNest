@@ -54,6 +54,7 @@ def 构建博客管理项(article: 文章) -> dict:
             "updated_at": blog.last_edited_at.isoformat(),
             "view_count": blog.view_count,
             "like_count": blog.like_count,
+            "pinned": blog.pinned,
         }
         if blog
         else None,
@@ -167,6 +168,7 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
         article.blog = blog
     for field in ("title", "content", "excerpt", "cover_url", "word_count"):
         setattr(blog, field, getattr(article, field))
+    blog.pinned = article.pinned
     blog.category_snapshot = (
         分类信息.model_validate(article.category).model_dump(mode="json")
         if article.category
@@ -191,6 +193,20 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
         blog.status,
     )
     return 构建博客管理项(article)
+
+
+async def 设置文章置顶(db: AsyncSession, article_id: str, pinned: bool, user: 用户) -> 文章:
+    """切换文章置顶状态，并让已发布快照立即同步。"""
+    await db.execute(select(文章.id).where(文章.id == article_id).with_for_update())
+    article = await 获取我的文章(db, article_id, user)
+    article.pinned = pinned
+    if article.blog is not None:
+        article.blog.pinned = pinned
+        await 同步文章Feed条目(db, article.blog)
+    await db.flush()
+    await 清除Feed首页缓存()
+    logger.info("文章置顶状态已更新，文章=%s，置顶=%s", article.id, pinned)
+    return article
 
 
 async def 修改博客发布状态(

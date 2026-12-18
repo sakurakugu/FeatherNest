@@ -17,6 +17,11 @@ const GuestbookView = defineAsyncComponent(() => import('../components/留言板
 const MediaView = defineAsyncComponent(() => import('../components/文娱视图.vue'))
 const SubscriptionView = defineAsyncComponent(() => import('../components/订阅视图.vue'))
 const SponsorView = defineAsyncComponent(() => import('../components/赞助页面.vue'))
+const CategoriesView = defineAsyncComponent(() => import('../components/分类页面.vue'))
+const TagsView = defineAsyncComponent(() => import('../components/标签页面.vue'))
+const BooknavView = defineAsyncComponent(() => import('../components/书签导航页面.vue'))
+const ProjectsView = defineAsyncComponent(() => import('../components/项目展示页面.vue'))
+const DynamicView = defineAsyncComponent(() => import('../components/动态视图.vue'))
 const { width, isMobileViewport } = 使用视口()
 const shouldRenderLeftSidebar = computed(() => width.value >= 768)
 const shouldRenderRightSidebar = computed(() => width.value >= 1280)
@@ -32,6 +37,11 @@ const extraViews = {
   media: MediaView,
   gallery: GalleryView,
   rss: SubscriptionView,
+  dynamic: DynamicView,
+  categories: CategoriesView,
+  tags: TagsView,
+  booknav: BooknavView,
+  projects: ProjectsView,
 }
 
 const {
@@ -43,6 +53,7 @@ const {
   showAnnouncements,
   showFilterBar,
   activeSort,
+  feedType,
   hasSearchFilters,
   articleSlug,
   momentId,
@@ -66,6 +77,7 @@ const {
   selectSort,
   clearSearchFilters,
   toggleFilterBar,
+  switchFeedType,
 } = 使用博客首页()
 </script>
 
@@ -102,6 +114,7 @@ const {
             :show-announcements="showAnnouncements"
             :show-filter-bar="showFilterBar"
             :active-sort="activeSort"
+            :feed-type="feedType"
             :has-search-filters="hasSearchFilters"
             :article-slug="articleSlug"
             :moment-id="momentId"
@@ -116,6 +129,7 @@ const {
             @announcement-click="switchToAnnouncements"
             @media="switchToMedia"
             @toggle-filter="toggleFilterBar"
+            @feed-type-change="switchFeedType"
             @update:total-articles="totalArticles = $event"
             @tag-click="searchByTag"
             @article-click="goArticle"
@@ -262,7 +276,7 @@ const {
 /* Main Grid 响应式布局 */
 .main-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   width: 100%;
   padding: 16px 0 24px;
@@ -369,7 +383,7 @@ const {
 /* 平板端 (768px+)：显示左侧栏 */
 @media (min-width: 768px) {
   .main-grid {
-    grid-template-columns: 17.5rem 1fr;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
     grid-template-areas:
       "left-top main"
       "left-sticky main"
@@ -407,7 +421,7 @@ const {
 /* 桌面端 (1280px+)：双侧栏 */
 @media (min-width: 1280px) {
   .main-grid {
-    grid-template-columns: 17.5rem 1fr 17.5rem;
+    grid-template-columns: 17.5rem minmax(0, 1fr) 17.5rem;
     grid-template-areas:
       "left-top main right"
       "left-sticky main right"
