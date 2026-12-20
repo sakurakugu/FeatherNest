@@ -6,6 +6,7 @@ import { 追踪页面访问 } from '@feathernest/domain/system'
 import {
   获取相关文章,
   获取WikiLink文章索引,
+  记录文章浏览,
   点赞文章,
   取消点赞文章,
   使用文章存储,
@@ -182,6 +183,16 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
         })
       } catch {
         // 页面访问统计失败时不阻塞正文渲染。
+      }
+      if (typeof navigator === 'undefined' || !navigator.webdriver) {
+        try {
+          const viewResult = await 记录文章浏览(slug)
+          if (articleStore.current?.slug === slug && typeof viewResult?.view_count === 'number') {
+            articleStore.current.view_count = viewResult.view_count
+          }
+        } catch {
+          // 浏览量记录失败时不阻塞正文渲染。
+        }
       }
     }
     await 滚动到路由锚点()

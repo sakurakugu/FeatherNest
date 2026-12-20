@@ -46,5 +46,7 @@ export async function 获取公开公告(limit = 50): Promise<AnnouncementRecord
 }
 
 export async function 追踪页面访问(payload: PageViewPayload): Promise<void> {
+  // Playwright、Puppeteer 等自动化浏览器不参与访问统计。
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return
   await api.post('/stats/pageview', payload)
 }

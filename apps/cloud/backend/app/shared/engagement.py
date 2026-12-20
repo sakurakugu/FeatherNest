@@ -16,6 +16,38 @@ _VISITOR_COOKIE_MAX_AGE = 86400 * 365 * 5
 
 T = TypeVar("T")
 
+# 常见自动化客户端的 User-Agent 片段；用于避免脚本和无头浏览器计入浏览量。
+_自动化客户端标识 = (
+    "bot/",
+    "bot;",
+    "crawler",
+    "spider",
+    "headless",
+    "playwright",
+    "puppeteer",
+    "selenium",
+    "phantomjs",
+    "curl/",
+    "wget/",
+    "python-requests",
+    "python-httpx",
+    "aiohttp",
+    "httpx/",
+    "go-http-client",
+    "postmanruntime",
+    "axios/",
+    "undici",
+    "node-fetch",
+)
+
+
+def 是否自动化客户端(user_agent: str | None) -> bool:
+    """按 User-Agent 粗略识别自动化客户端；缺少 UA 时同样视为自动化。"""
+    规范UA = (user_agent or "").strip().lower()
+    if not 规范UA:
+        return True
+    return any(标记 in 规范UA for 标记 in _自动化客户端标识)
+
 
 async def _解析_redis_结果(value: Awaitable[T] | T) -> T:
     """兼容 Redis 类型声明里的同步/异步联合返回值。"""

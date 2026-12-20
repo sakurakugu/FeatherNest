@@ -17,7 +17,7 @@ from app.modules.articles.permissions import (
     用户可否阅读文章,
 )
 from app.modules.articles.schema import 构建文章列表项响应
-from app.modules.articles.schemas import 文章点赞信息
+from app.modules.articles.schemas import 文章点赞信息, 文章浏览信息
 from app.modules.articles.search import 构建文章搜索条件
 from app.modules.articles.workflow import (
     文章查询,
@@ -33,9 +33,11 @@ from app.modules.feed.service import (
 )
 from app.modules.users.models import 用户
 from app.shared.engagement import (
+    单次标记键,
     单次添加集合成员,
     包含集合成员,
     确保访客ID,
+    是否自动化客户端,
     获取访客ID,
     移除集合成员,
 )
@@ -43,6 +45,9 @@ from app.shared.kernel.pagination import PaginatedResponse
 
 全部文章分类筛选值 = "all"
 未分类文章分类筛选值 = "uncategorized"
+
+# 同一访客对同一文章的浏览量去重时长（秒）。
+_文章浏览去重秒数 = 86400
 
 
 async def 获取文章或404(db: AsyncSession, article_id: str) -> 文章:
@@ -373,7 +378,7 @@ async def 按标识获取未发布文章(db: AsyncSession, slug: str) -> 文章 
 
 
 async def 按标识获取文章(db: AsyncSession, slug: str, user: 用户 | None) -> 博客发布 | 文章:
-    """按 slug 获取当前用户可访问的文章详情；登录用户开启开关时也可读取未发布文章。"""
+    """按 slug 获取当前用户可访问的文章详情；读取本身不记录浏览量。"""
     result = await db.execute(
         博客查询().where(
             博客发布.slug == slug,
@@ -387,8 +392,6 @@ async def 按标识获取文章(db: AsyncSession, slug: str, user: 用户 | None
             if article.status == 文章状态.login_required:
                 raise HTTPException(status_code=401, detail="该文章需要登录后查看")
             raise HTTPException(status_code=404, detail="文章不存在")
-        article.view_count += 1
-        await db.flush()
         return article
 
     if await 是否在文章流中显示未发布文章(db, user):
@@ -399,7 +402,7 @@ async def 按标识获取文章(db: AsyncSession, slug: str, user: 用户 | None
 
 
 async def 获取相关文章(db: AsyncSession, slug: str, user: 用户 | None) -> 博客发布:
-    """按 slug 获取文章，不增加浏览量。"""
+    """按 slug 获取已发布的可见文章，不记录浏览量。"""
     result = await db.execute(
         博客查询().where(
             博客发布.slug == slug,
@@ -415,6 +418,30 @@ async def 获取相关文章(db: AsyncSession, slug: str, user: 用户 | None) -
             raise HTTPException(status_code=401, detail="该文章需要登录后查看")
         raise HTTPException(status_code=404, detail="文章不存在")
     return article
+
+
+async def 记录文章浏览(
+    db: AsyncSession,
+    slug: str,
+    request: Request,
+    user: 用户 | None = None,
+) -> 文章浏览信息:
+    """记录匿名访客的文章浏览；登录用户、自动化请求和当日重复访客不计入。"""
+    article = await 获取相关文章(db, slug, user)
+    if user is not None or 是否自动化客户端(request.headers.get("user-agent")):
+        return 文章浏览信息(view_count=article.view_count, changed=False)
+    visitor_id = 获取访客ID(request)
+    if not visitor_id:
+        # 访客标识由页面访问上报发放；缺少标识的请求不走正常页面流程，不计数。
+        return 文章浏览信息(view_count=article.view_count, changed=False)
+    changed = await 单次标记键(
+        f"view:article:{article.id}:{visitor_id}",
+        expire_seconds=_文章浏览去重秒数,
+    )
+    if changed:
+        article.view_count += 1
+        await db.flush()
+    return 文章浏览信息(view_count=article.view_count, changed=changed)
 
 
 async def 按标识点赞文章(

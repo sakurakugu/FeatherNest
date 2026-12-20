@@ -38,6 +38,7 @@ from app.shared.engagement import (
     单次标记键,
     单次添加集合成员,
     确保访客ID,
+    是否自动化客户端,
     获取访客ID,
     移除集合成员,
 )
@@ -177,8 +178,10 @@ async def 记录动态浏览(
     response: Response,
     current_user: 用户 | None = None,
 ) -> 动态浏览信息:
-    """记录动态浏览量，并对同一访客做轻量去重。"""
+    """记录匿名访客的动态浏览量，并对同一访客做轻量去重。"""
     moment = await 获取公开动态或404(db, moment_id, current_user)
+    if current_user is not None or 是否自动化客户端(request.headers.get("user-agent")):
+        return 动态浏览信息(view_count=moment.view_count, changed=False)
     visitor_id = 确保访客ID(request, response)
     changed = await 单次标记键(
         f"view:moment:{moment.id}:{visitor_id}",

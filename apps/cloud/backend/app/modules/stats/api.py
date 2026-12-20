@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import 用户
@@ -12,6 +12,7 @@ from app.modules.stats.schemas import 博客统计, 仪表盘统计, 页面浏�
 from app.modules.stats.service import 获取博客统计, 获取仪表盘统计, 获取待办完成历史, 记录页面浏览
 from app.shared.auth.deps import 获取当前用户, 获取当前用户可选
 from app.shared.db.session import get_db
+from app.shared.engagement import 确保访客ID, 是否自动化客户端
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -81,19 +82,27 @@ async def todo_completion_history(
 async def post_pageview(
     body: 页面浏览记录请求,
     request: Request,
+    response: Response,
+    user: 用户 | None = Depends(获取当前用户可选),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    记录页面浏览量。
+    记录匿名访客的页面浏览量，并发放文章浏览去重所需的访客标识。
 
     Args:
         body: 页面访问请求体
         request: FastAPI 请求对象
+        response: FastAPI 响应对象
+        user: 当前登录用户，可为空；已登录访问不计入访问统计
         db: 数据库会话
     """
+    user_agent = request.headers.get("user-agent", "")
+    if user is not None or 是否自动化客户端(user_agent):
+        return
+    确保访客ID(request, response)
     await 记录页面浏览(
         db,
         body=body,
         client_ip=request.client.host if request.client else "unknown",
-        user_agent=request.headers.get("user-agent", ""),
+        user_agent=user_agent,
     )

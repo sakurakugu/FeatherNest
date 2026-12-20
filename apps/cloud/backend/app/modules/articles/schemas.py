@@ -317,6 +317,13 @@ class 文章点赞信息(BaseModel):
     liked: bool
 
 
+class 文章浏览信息(BaseModel):
+    """文章浏览操作响应。"""
+
+    view_count: int
+    changed: bool
+
+
 class 文章导航信息(BaseModel):
     """文章邻接导航响应。"""
 

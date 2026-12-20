@@ -90,6 +90,11 @@ export interface ArticleLikeResult {
   liked: boolean
 }
 
+export interface ArticleViewResult {
+  view_count: number
+  changed: boolean
+}
+
 export type ArticleSortField =
   'title' | 'status' | 'organization_state' | 'category' | 'tags' | 'word_count' | 'last_edited_at'
 export interface ArticleManagerQuery {

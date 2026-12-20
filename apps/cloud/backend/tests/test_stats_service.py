@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import unittest
 from datetime import date
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 from app.modules.articles.models import 文章状态
+from app.modules.stats.api import post_pageview
 from app.modules.stats.service import (
     _构建待办完成历史响应,
     _构建博客统计可见文章条件,
@@ -18,7 +21,9 @@ from app.modules.stats.service import (
     待办完成聚合记录,
     近期访问聚合记录,
 )
+from app.modules.system.schemas import 页面浏览记录请求
 from app.modules.users.models import 用户
+from app.shared.engagement import 是否自动化客户端
 from app.utils.uuid import generate_uuid7
 
 
@@ -132,6 +137,79 @@ class 统计服务测试(unittest.TestCase):
                 {"date": "2026-04-04", "count": 1},
             ],
         )
+
+    def test_可识别常见自动化客户端(self) -> None:
+        self.assertTrue(是否自动化客户端(None))
+        self.assertTrue(是否自动化客户端("Mozilla/5.0 HeadlessChrome/131.0.0.0 Safari/537.36"))
+        self.assertTrue(是否自动化客户端("python-httpx/0.28.1"))
+        self.assertTrue(是否自动化客户端("curl/8.4.0"))
+        self.assertFalse(
+            是否自动化客户端(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+        )
+
+
+class 页面浏览上报测试(unittest.IsolatedAsyncioTestCase):
+    """页面浏览上报的登录态与自动化过滤测试。"""
+
+    def _构造请求(self, user_agent: str = "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36"):
+        return SimpleNamespace(
+            client=SimpleNamespace(host="127.0.0.1"),
+            headers={"user-agent": user_agent},
+        )
+
+    async def test_匿名浏览器上报会写入记录并发放访客标识(self) -> None:
+        body = 页面浏览记录请求(path="/blog/demo")
+        request = self._构造请求()
+        response = Mock()
+        with (
+            patch("app.modules.stats.api.记录页面浏览", AsyncMock()) as 记录,
+            patch("app.modules.stats.api.确保访客ID", return_value="visitor-1") as 发放,
+        ):
+            await post_pageview(body=body, request=request, response=response, user=None, db=AsyncMock())
+
+        发放.assert_called_once_with(request, response)
+        记录.assert_awaited_once_with(
+            unittest.mock.ANY,
+            body=body,
+            client_ip="127.0.0.1",
+            user_agent="Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36",
+        )
+
+    async def test_登录用户访问不写入记录(self) -> None:
+        user = 用户(id=generate_uuid7(), username="owner", password_hash="x")
+        with (
+            patch("app.modules.stats.api.记录页面浏览", AsyncMock()) as 记录,
+            patch("app.modules.stats.api.确保访客ID") as 发放,
+        ):
+            await post_pageview(
+                body=页面浏览记录请求(path="/blog/demo"),
+                request=self._构造请求(),
+                response=Mock(),
+                user=user,
+                db=AsyncMock(),
+            )
+
+        记录.assert_not_awaited()
+        发放.assert_not_called()
+
+    async def test_自动化客户端访问不写入记录(self) -> None:
+        with (
+            patch("app.modules.stats.api.记录页面浏览", AsyncMock()) as 记录,
+            patch("app.modules.stats.api.确保访客ID") as 发放,
+        ):
+            await post_pageview(
+                body=页面浏览记录请求(path="/blog/demo"),
+                request=self._构造请求(user_agent="python-httpx/0.28.1"),
+                response=Mock(),
+                user=None,
+                db=AsyncMock(),
+            )
+
+        记录.assert_not_awaited()
+        发放.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ from app.modules.articles.permissions import (
 from app.modules.articles.queries import (
     未分类文章分类筛选值,
     按标识获取文章,
+    记录文章浏览,
     获取相关和随机文章,
     访客是否已点赞文章,
     按标识点赞文章,
@@ -90,6 +91,21 @@ def build_blog() -> 博客发布:
         category_snapshot=None, published_at=article.created_at,
         created_at=article.created_at, last_edited_at=article.last_edited_at,
         updated_at=article.updated_at,
+    )
+
+
+def 构造浏览器请求(
+    *,
+    cookies: dict[str, str] | None = None,
+    user_agent: str = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+) -> SimpleNamespace:
+    """构造带匿名访客标识与浏览器 UA 的请求替身。"""
+    return SimpleNamespace(
+        cookies={"visitor_id": "visitor-1"} if cookies is None else cookies,
+        headers={"user-agent": user_agent},
     )
 
 
@@ -468,7 +484,7 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(article.last_edited_at, edit_time)
         replace_tags.assert_awaited_once()
 
-    async def test_浏览文章只增加浏览量不会刷新最后编辑时间(self) -> None:
+    async def test_读取文章详情不会增加浏览量(self) -> None:
         article = build_blog()
         article.view_count = 3
         article.last_edited_at = utc_dt(2026, 3, 28, 12, 30)
@@ -478,9 +494,106 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         result = await 按标识获取文章(db, article.slug, None)
 
         self.assertIs(result, article)
-        self.assertEqual(article.view_count, 4)
+        self.assertEqual(article.view_count, 3)
         self.assertEqual(article.last_edited_at, utc_dt(2026, 3, 28, 12, 30))
+        db.flush.assert_not_awaited()
+
+    async def test_匿名访客首次浏览文章会增加浏览量(self) -> None:
+        article = build_blog()
+        article.view_count = 3
+        db = AsyncMock()
+        request = 构造浏览器请求()
+
+        with (
+            patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
+            patch("app.modules.articles.queries.单次标记键", AsyncMock(return_value=True)) as 标记,
+        ):
+            result = await 记录文章浏览(db, article.slug, request, None)
+
+        self.assertEqual(article.view_count, 4)
+        self.assertEqual(result.view_count, 4)
+        self.assertTrue(result.changed)
         db.flush.assert_awaited_once()
+        标记.assert_awaited_once_with(
+            f"view:article:{article.id}:visitor-1", expire_seconds=86400
+        )
+
+    async def test_匿名访客当日重复浏览文章不会增加浏览量(self) -> None:
+        article = build_blog()
+        article.view_count = 5
+        db = AsyncMock()
+        request = 构造浏览器请求()
+
+        with (
+            patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
+            patch("app.modules.articles.queries.单次标记键", AsyncMock(return_value=False)),
+        ):
+            result = await 记录文章浏览(db, article.slug, request, None)
+
+        self.assertEqual(article.view_count, 5)
+        self.assertEqual(result.view_count, 5)
+        self.assertFalse(result.changed)
+        db.flush.assert_not_awaited()
+
+    async def test_已登录用户浏览文章不增加浏览量(self) -> None:
+        article = build_blog()
+        article.view_count = 7
+        db = AsyncMock()
+        user = 用户(id=generate_uuid7(), username="owner", password_hash="x")
+        request = 构造浏览器请求()
+
+        with (
+            patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
+            patch("app.modules.articles.queries.单次标记键") as 标记,
+        ):
+            result = await 记录文章浏览(db, article.slug, request, user)
+
+        self.assertEqual(article.view_count, 7)
+        self.assertEqual(result.view_count, 7)
+        self.assertFalse(result.changed)
+        标记.assert_not_awaited()
+        db.flush.assert_not_awaited()
+
+    async def test_自动化客户端浏览文章不增加浏览量(self) -> None:
+        article = build_blog()
+        article.view_count = 2
+        db = AsyncMock()
+        request = 构造浏览器请求(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36"
+            )
+        )
+
+        with (
+            patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
+            patch("app.modules.articles.queries.单次标记键") as 标记,
+        ):
+            result = await 记录文章浏览(db, article.slug, request, None)
+
+        self.assertEqual(article.view_count, 2)
+        self.assertEqual(result.view_count, 2)
+        self.assertFalse(result.changed)
+        标记.assert_not_awaited()
+        db.flush.assert_not_awaited()
+
+    async def test_未携带访客标识的浏览上报不增加浏览量(self) -> None:
+        article = build_blog()
+        article.view_count = 2
+        db = AsyncMock()
+        request = 构造浏览器请求(cookies={})
+
+        with (
+            patch("app.modules.articles.queries.获取相关文章", AsyncMock(return_value=article)),
+            patch("app.modules.articles.queries.单次标记键") as 标记,
+        ):
+            result = await 记录文章浏览(db, article.slug, request, None)
+
+        self.assertEqual(article.view_count, 2)
+        self.assertEqual(result.view_count, 2)
+        self.assertFalse(result.changed)
+        标记.assert_not_awaited()
+        db.flush.assert_not_awaited()
 
     async def test_文章点赞首次成功后会增加点赞数(self) -> None:
         article = build_blog()

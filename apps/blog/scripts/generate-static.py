@@ -64,6 +64,17 @@ def 原子写入文本(目标: Path, 内容: str) -> None:
     原子写入字节(目标, 内容.encode("utf-8"))
 
 
+def 是否静态生成统计上报(方法: str, 路径: str) -> bool:
+    """判断静态生成期间应直接丢弃的页面访问或文章、动态浏览上报。"""
+    if 路径 == "/api/v1/stats/pageview":
+        return True
+    return (
+        方法 == "POST"
+        and (路径.startswith("/api/v1/articles/") or 路径.startswith("/api/v1/moments/"))
+        and 路径.endswith("/view")
+    )
+
+
 def 计算文章指纹(文章: dict[str, Any]) -> str:
     """计算公开文章用于增量比对的内容指纹。"""
     分类 = 文章.get("category") or {}
@@ -859,7 +870,8 @@ async def 生成(
                 async def 代理请求(route):
                     请求 = route.request
                     地址 = urlsplit(请求.url)
-                    if 地址.path == "/api/v1/stats/pageview":
+                    if 是否静态生成统计上报(请求.method, 地址.path):
+                        # 浏览上报只属于真实访客，静态生成期间直接丢弃，避免污染浏览量。
                         await route.fulfill(status=204)
                     elif 地址.path.startswith("/api/v1/"):
                         if 请求.method != "GET":

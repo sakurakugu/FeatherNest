@@ -195,6 +195,23 @@ class 增量静态生成测试(unittest.TestCase):
         文章1 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=aaa&expires=1"}
         文章2 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=bbb&expires=2"}
         self.assertEqual(静态生成.计算文章指纹(文章1), 静态生成.计算文章指纹(文章2))
+
+    def test_静态生成会丢弃页面访问与文章浏览上报(self):
+        for 方法, 路径 in (
+            ("POST", "/api/v1/stats/pageview"),
+            ("POST", "/api/v1/articles/demo/view"),
+            ("POST", "/api/v1/moments/m1/view"),
+        ):
+            with self.subTest(路径=路径):
+                self.assertTrue(静态生成.是否静态生成统计上报(方法, 路径))
+        for 方法, 路径 in (
+            ("GET", "/api/v1/articles/demo"),
+            ("POST", "/api/v1/articles/demo/like"),
+            ("GET", "/api/v1/articles/demo/view"),
+            ("GET", "/api/v1/moments/m1/view"),
+        ):
+            with self.subTest(路径=路径):
+                self.assertFalse(静态生成.是否静态生成统计上报(方法, 路径))
     def test_写入与读取清单(self):
         with tempfile.TemporaryDirectory() as 临时目录:
             目录 = Path(临时目录)

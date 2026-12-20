@@ -592,6 +592,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/articles/{slug}/view': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['view_article_api_v1_articles__slug__view_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/articles/{slug}/like': {
     parameters: {
       query?: never
@@ -3482,6 +3498,12 @@ export interface components {
       articles: components['schemas']['_____-Input'][]
     }
     app__modules__articles__schemas__________10: {
+      prev?: components['schemas']['app__modules__articles__schemas__________9'] | null
+      next?: components['schemas']['app__modules__articles__schemas__________9'] | null
+      related: components['schemas']['app__modules__articles__schemas_________-Output'][]
+      random: components['schemas']['app__modules__articles__schemas_________-Output'][]
+    }
+    app__modules__articles__schemas__________11: {
       used_by_publication?: boolean
       id: string
       original_name: string
@@ -3519,19 +3541,17 @@ export interface components {
       created_at: string
     }
     app__modules__articles__schemas__________7: {
+      view_count: number
+      changed: boolean
+    }
+    app__modules__articles__schemas__________8: {
       like_count: number
       changed: boolean
       liked: boolean
     }
-    app__modules__articles__schemas__________8: {
+    app__modules__articles__schemas__________9: {
       title: string
       slug: string
-    }
-    app__modules__articles__schemas__________9: {
-      prev?: components['schemas']['app__modules__articles__schemas__________8'] | null
-      next?: components['schemas']['app__modules__articles__schemas__________8'] | null
-      related: components['schemas']['app__modules__articles__schemas_________-Output'][]
-      random: components['schemas']['app__modules__articles__schemas_________-Output'][]
     }
     app__modules__articles__schemas___________1: {
       title: string
@@ -5620,7 +5640,7 @@ export interface operations {
       }
     }
   }
-  like_article_api_v1_articles__slug__like_post: {
+  view_article_api_v1_articles__slug__view_post: {
     parameters: {
       query?: never
       header?: never
@@ -5637,6 +5657,35 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__articles__schemas__________7']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  like_article_api_v1_articles__slug__like_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        slug: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__articles__schemas__________8']
         }
       }
       422: {
@@ -5665,7 +5714,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________7']
+          'application/json': components['schemas']['app__modules__articles__schemas__________8']
         }
       }
       422: {
@@ -5694,7 +5743,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________9']
+          'application/json': components['schemas']['app__modules__articles__schemas__________10']
         }
       }
       422: {
@@ -5854,7 +5903,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________10']
+          'application/json': components['schemas']['app__modules__articles__schemas__________11']
         }
       }
       422: {
@@ -5883,7 +5932,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__articles__schemas__________10'][]
+          'application/json': components['schemas']['app__modules__articles__schemas__________11'][]
         }
       }
       422: {

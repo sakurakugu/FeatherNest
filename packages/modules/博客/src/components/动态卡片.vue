@@ -92,9 +92,10 @@ async function handleLike() {
 }
 
 async function handleTrackView() {
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return
   try {
     const result = await 记录动态浏览(props.moment.id)
-    localViewCount.value = result.view_count
+    if (typeof result?.view_count === 'number') localViewCount.value = result.view_count
   } catch {
     // 浏览量记录失败时不影响内容展示。
   }

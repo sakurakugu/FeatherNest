@@ -40,6 +40,7 @@ from app.modules.articles.image import (
 from app.modules.articles.queries import (
     全部文章分类筛选值,
     按标识获取文章,
+    记录文章浏览,
     获取我的文章 as 获取我的文章_service,
     获取我删除的文章 as 获取我删除的文章_service,
     获取相关和随机文章,
@@ -58,6 +59,7 @@ from app.modules.articles.schemas import (
     文章草稿创建,
     文章图片信息,
     文章点赞信息,
+    文章浏览信息,
     文章元数据信息,
     文章导航信息,
     文章信息,
@@ -331,6 +333,17 @@ async def get_article(
     from app.modules.users.common import 获取唯一用户
 
     return 构建文章读取响应(article, user or await 获取唯一用户(db), sign_file_urls=True, liked=liked)
+
+
+@router.post("/{slug}/view", response_model=文章浏览信息)
+async def view_article(
+    slug: str,
+    request: Request,
+    user: 用户 | None = Depends(获取当前用户可选),
+    db: AsyncSession = Depends(get_db),
+):
+    """记录匿名访客的文章浏览量；登录状态和自动化请求不计入。"""
+    return await 记录文章浏览(db, slug, request, user)
 
 
 @router.post("/{slug}/like", response_model=文章点赞信息)

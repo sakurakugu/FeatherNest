@@ -138,6 +138,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         request = AsyncMock()
         request.cookies = {}
+        request.headers = {"user-agent": "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36"}
         response = AsyncMock()
 
         with (
@@ -158,6 +159,7 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         request = AsyncMock()
         request.cookies = {"visitor_id": "visitor-1"}
+        request.headers = {"user-agent": "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36"}
         response = AsyncMock()
 
         with (
@@ -170,6 +172,52 @@ class 动态服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(moment.view_count, 5)
         self.assertEqual(result.view_count, 5)
         self.assertFalse(result.changed)
+        db.flush.assert_not_awaited()
+
+    async def test_登录用户浏览动态不会增加浏览量(self) -> None:
+        moment = build_moment()
+        moment.view_count = 6
+        db = AsyncMock()
+        request = AsyncMock()
+        request.cookies = {"visitor_id": "visitor-1"}
+        request.headers = {"user-agent": "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36"}
+        response = AsyncMock()
+
+        with (
+            patch("app.modules.moments.service.获取公开动态或404", AsyncMock(return_value=moment)),
+            patch("app.modules.moments.service.单次标记键") as 标记,
+        ):
+            result = await 记录动态浏览(
+                db, str(moment.id), request, response, build_user()
+            )
+
+        self.assertEqual(moment.view_count, 6)
+        self.assertEqual(result.view_count, 6)
+        self.assertFalse(result.changed)
+        标记.assert_not_awaited()
+        db.flush.assert_not_awaited()
+
+    async def test_自动化客户端浏览动态不会增加浏览量(self) -> None:
+        moment = build_moment()
+        moment.view_count = 6
+        db = AsyncMock()
+        request = AsyncMock()
+        request.cookies = {}
+        request.headers = {
+            "user-agent": "Mozilla/5.0 HeadlessChrome/131.0.0.0 Safari/537.36"
+        }
+        response = AsyncMock()
+
+        with (
+            patch("app.modules.moments.service.获取公开动态或404", AsyncMock(return_value=moment)),
+            patch("app.modules.moments.service.单次标记键") as 标记,
+        ):
+            result = await 记录动态浏览(db, str(moment.id), request, response)
+
+        self.assertEqual(moment.view_count, 6)
+        self.assertEqual(result.view_count, 6)
+        self.assertFalse(result.changed)
+        标记.assert_not_awaited()
         db.flush.assert_not_awaited()
 
     async def test_刷新最后编辑时间会写入指定时间(self) -> None:

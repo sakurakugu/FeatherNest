@@ -51,14 +51,18 @@ async function loadMoment(id: string) {
     const data = await 根据ID获取公开动态(id)
     moment.value = data
 
-    try {
-      const viewResult = await 记录动态浏览(id)
-      moment.value = {
-        ...data,
-        view_count: viewResult.view_count,
+    if (typeof navigator === 'undefined' || !navigator.webdriver) {
+      try {
+        const viewResult = await 记录动态浏览(id)
+        if (typeof viewResult?.view_count === 'number') {
+          moment.value = {
+            ...data,
+            view_count: viewResult.view_count,
+          }
+        }
+      } catch {
+        // 浏览量记录失败时仍展示动态。
       }
-    } catch {
-      // 浏览量记录失败时仍展示动态。
     }
   } catch (error) {
     if (axios.isAxiosError(error)) {

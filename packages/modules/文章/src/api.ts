@@ -19,6 +19,7 @@ import type {
   ArticleRecord,
   ArticleRelatedResponse,
   ArticleUpdatePayload,
+  ArticleViewResult,
   CategoryRecord,
   TagRecord,
 } from './types'
@@ -54,6 +55,11 @@ export async function 根据路径获取文章(slug: string): Promise<ArticleRec
 
 export async function 获取相关文章(slug: string): Promise<ArticleRelatedResponse> {
   const { data } = await api.get<ArticleRelatedResponse>(`/articles/${slug}/related`)
+  return data
+}
+
+export async function 记录文章浏览(slug: string): Promise<ArticleViewResult> {
+  const { data } = await api.post<ArticleViewResult>(`/articles/${slug}/view`)
   return data
 }
 
