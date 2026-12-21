@@ -2,6 +2,7 @@
 import {
   Connection,
   Delete,
+  Download,
   Filter,
   Hide,
   Link,
@@ -61,7 +62,9 @@ import {
 import { 获取文娱状态标签, 获取文娱状态选项 } from '../display'
 import { 获取评分展示 } from '../rating'
 import MediaRating from '../components/评分展示.vue'
+import MediaImportDialog from '../components/外部导入弹窗.vue'
 import type {
+  ExternalImportCommitResult,
   ExternalMediaCandidate,
   MediaCreatorSuggestion,
   MediaFilterStat,
@@ -220,6 +223,7 @@ function 切换列(列: 作品列值) {
 
 // 编辑弹窗
 const 弹窗打开 = ref(false)
+const 导入弹窗打开 = ref(false)
 const 保存中 = ref(false)
 const 当前ID = ref('')
 const 当前封面名称 = ref('')
@@ -895,6 +899,14 @@ async function 提交表单() {
   }
 }
 
+async function 处理外部导入完成(结果: ExternalImportCommitResult) {
+  console.info('[文娱管理] 外部导入完成', {
+    新增: 结果.created_count,
+    合并: 结果.merged_count,
+  })
+  await Promise.all([拉取列表(), 加载筛选选项(), 刷新角标()])
+}
+
 /* ==========================================================================
    封面
    ========================================================================== */
@@ -1127,6 +1139,10 @@ onBeforeUnmount(() => {
         <ElButton v-if="!回收站模式" class="manager-create" @click="打开数据源配置">
           <ElIcon><Connection /></ElIcon>
           <span>数据源配置</span>
+        </ElButton>
+        <ElButton v-if="!回收站模式" class="manager-create" @click="导入弹窗打开 = true">
+          <ElIcon><Download /></ElIcon>
+          <span>导入</span>
         </ElButton>
         <ElButton v-if="!回收站模式" type="primary" class="manager-create" @click="打开新增">
           <ElIcon><Plus /></ElIcon>
@@ -1439,7 +1455,13 @@ onBeforeUnmount(() => {
                   :aria-label="`放大${作品.title}的封面`"
                   @click="打开封面预览(作品)"
                 >
-                  <img :src="获取封面(作品)" :alt="作品.title" class="media-cover" loading="lazy" />
+                  <img
+                    :src="获取封面(作品)"
+                    :alt="作品.title"
+                    class="media-cover"
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                  />
                 </button>
                 <span v-else class="media-cover media-cover--empty">📖</span>
                 <div class="media-title-meta">
@@ -1625,6 +1647,7 @@ onBeforeUnmount(() => {
                 :alt="作品.title"
                 class="media-card__image"
                 loading="lazy"
+                referrerpolicy="no-referrer"
               />
               <span v-else class="media-card__image media-card__image--empty">📖</span>
               <span
@@ -2059,6 +2082,7 @@ onBeforeUnmount(() => {
                   :src="当前封面预览"
                   :alt="表单.title || '封面预览'"
                   class="cover-picker__selected-thumb"
+                  referrerpolicy="no-referrer"
                 />
                 <div class="cover-picker__selected-meta">
                   <span class="cover-picker__selected-label">
@@ -2092,6 +2116,7 @@ onBeforeUnmount(() => {
                     :src="候选.thumbnail_url || 候选.cover_url || ''"
                     :alt="候选.title"
                     class="cover-picker__thumb"
+                    referrerpolicy="no-referrer"
                   />
                   <span class="cover-picker__title">{{ 候选.title }}</span>
                   <span class="cover-picker__meta">
@@ -2115,6 +2140,8 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </BaseDialog>
+
+    <MediaImportDialog v-model="导入弹窗打开" @imported="处理外部导入完成" />
 
     <ElImageViewer
       v-if="预览封面地址"
@@ -2757,6 +2784,19 @@ onBeforeUnmount(() => {
 .cover-picker__cover-only-button:focus-visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  /* 新增导入按钮后，小屏页头按钮放不下时换到标题下一行。 */
+  .media-page .manager-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .media-page .manager-head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
 }
 
 @media (max-width: 768px) {

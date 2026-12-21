@@ -217,3 +217,63 @@ export interface MediaSourceTestResult {
   message: string
   latency_ms: number
 }
+
+/** 外部来源导入的同名候选，确认时会合并到本地已有作品。 */
+export interface ExternalImportExistingMatch {
+  media_id: string
+  title: string
+  media_type: MediaType
+  status: MediaStatus
+}
+
+/** 从外部来源标准化出来的导入草稿，不包含外部评分。 */
+export interface ExternalImportDraft {
+  provider: string
+  external_id: string
+  title: string
+  original_title: string | null
+  media_type: MediaType
+  suggested_status: MediaStatus
+  creator: string | null
+  summary: string | null
+  genres: string[]
+  tags: string[]
+  release_date: string | null
+  cover_url: string | null
+  external_url: string | null
+}
+
+export interface ExternalImportCandidate extends ExternalImportDraft {
+  existing_matches: ExternalImportExistingMatch[]
+}
+
+export interface ExternalImportMergedItem {
+  media_id: string
+  title: string
+  updated_fields: string[]
+}
+
+export interface ExternalImportSyncResult {
+  provider: string
+  total: number
+  merged: ExternalImportMergedItem[]
+  review_items: ExternalImportCandidate[]
+  skipped_deleted_count: number
+}
+
+export interface BilibiliFollowSyncPayload {
+  uid: string
+  include_anime: boolean
+  include_drama: boolean
+}
+
+export interface ExternalImportCommitItem extends ExternalImportDraft {
+  target_media_id: string | null
+}
+
+export interface ExternalImportCommitResult {
+  created_count: number
+  merged_count: number
+  skipped_deleted_count: number
+  merged: ExternalImportMergedItem[]
+}

@@ -5,6 +5,16 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.media.import_schemas import (
+    B站追番同步请求,
+    B站追番同步响应,
+    外部导入提交请求,
+    外部导入提交响应,
+)
+from app.modules.media.import_service import (
+    同步B站追番 as 同步B站追番_service,
+    提交外部导入 as 提交外部导入_service,
+)
 from app.modules.media.external import (
     从外部URL导入封面 as 从外部URL导入封面_service,
     从外部候选导入文娱 as 从外部候选导入文娱_service,
@@ -228,6 +238,28 @@ async def 从外部候选导入文娱(
     """从外部候选导入文娱条目。"""
     运行时配置 = await 读取文娱数据源运行时配置(db)
     return await 从外部候选导入文娱_service(db, user, body, 配置=运行时配置)
+
+
+@router.post("/import/bilibili/sync", response_model=B站追番同步响应)
+async def 同步B站追番(
+    body: B站追番同步请求,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """同步 B站追番：已有绑定自动合并，其余条目返回预览。"""
+    _ = user
+    return await 同步B站追番_service(db, body)
+
+
+@router.post("/import/commit", response_model=外部导入提交响应)
+async def 提交外部导入(
+    body: 外部导入提交请求,
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """提交用户审阅后确认导入的外部作品。"""
+    _ = user
+    return await 提交外部导入_service(db, body.items)
 
 
 @router.get("/public", response_model=文娱列表响应)

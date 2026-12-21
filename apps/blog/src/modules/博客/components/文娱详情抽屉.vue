@@ -277,6 +277,7 @@ onBeforeUnmount(() => {
                     :src="条目.primary_cover_asset?.url || 条目.primary_cover_asset?.thumbnail_url || ''"
                     :alt="条目.title"
                     class="media-detail__cover"
+                    referrerpolicy="no-referrer"
                   >
                   <div v-else class="media-detail__cover media-detail__cover--empty">📖</div>
                 </div>

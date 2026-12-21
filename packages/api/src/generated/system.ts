@@ -1728,6 +1728,38 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/media/import/bilibili/sync': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u540C\u6B65B\u7AD9\u8FFD\u756A_api_v1_media_import_bilibili_sync_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/media/import/commit': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u63D0\u4EA4\u5916\u90E8\u5BFC\u5165_api_v1_media_import_commit_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/media/public': {
     parameters: {
       query?: never
@@ -2848,6 +2880,18 @@ export interface components {
       content?: string | null
       is_active?: boolean | null
     }
+    'B_______-Input': {
+      uid: string
+      include_anime?: boolean
+      include_drama?: boolean
+    }
+    'B_______-Output': {
+      provider?: string
+      total: number
+      merged?: components['schemas']['app__modules__media__import_schemas___________'][]
+      review_items?: components['schemas']['app__modules__media__import_schemas_________-Output'][]
+      skipped_deleted_count?: number
+    }
     BillAccountCreate: {
       name: string
       type: string
@@ -3848,6 +3892,58 @@ export interface components {
       sort_order: number
       created_at: string
       file: components['schemas']['FileRead']
+    }
+    'app__modules__media__import_schemas_________-Input': {
+      provider: string
+      external_id: string
+      title: string
+      original_title?: string | null
+      media_type: 'game' | 'novel' | 'book' | 'anime' | 'comic' | 'movie' | 'tv' | 'music' | 'other'
+      suggested_status?: 'planned' | 'doing' | 'done' | 'paused' | 'dropped'
+      creator?: string | null
+      summary?: string | null
+      genres?: string[]
+      tags?: string[]
+      release_date?: string | null
+      cover_url?: string | null
+      external_url?: string | null
+      target_media_id?: string | null
+    }
+    'app__modules__media__import_schemas_________-Output': {
+      provider: string
+      external_id: string
+      title: string
+      original_title?: string | null
+      media_type: 'game' | 'novel' | 'book' | 'anime' | 'comic' | 'movie' | 'tv' | 'music' | 'other'
+      suggested_status?: 'planned' | 'doing' | 'done' | 'paused' | 'dropped'
+      creator?: string | null
+      summary?: string | null
+      genres?: string[]
+      tags?: string[]
+      release_date?: string | null
+      cover_url?: string | null
+      external_url?: string | null
+      existing_matches?: components['schemas']['app__modules__media__import_schemas____________2'][]
+    }
+    'app__modules__media__import_schemas__________-Input': {
+      items: components['schemas']['app__modules__media__import_schemas_________-Input'][]
+    }
+    app__modules__media__import_schemas___________: {
+      media_id: string
+      title: string
+      updated_fields?: string[]
+    }
+    app__modules__media__import_schemas____________2: {
+      media_id: string
+      title: string
+      media_type: 'game' | 'novel' | 'book' | 'anime' | 'comic' | 'movie' | 'tv' | 'music' | 'other'
+      status: 'planned' | 'doing' | 'done' | 'paused' | 'dropped'
+    }
+    app__modules__media__import_schemas____________3: {
+      created_count?: number
+      merged_count?: number
+      skipped_deleted_count?: number
+      merged?: components['schemas']['app__modules__media__import_schemas___________'][]
     }
     app__modules__media__schemas_______: {
       name: string
@@ -8382,6 +8478,68 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__media__schemas__________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u540C\u6B65B\u7AD9\u8FFD\u756A_api_v1_media_import_bilibili_sync_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['B_______-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['B_______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u63D0\u4EA4\u5916\u90E8\u5BFC\u5165_api_v1_media_import_commit_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__media__import_schemas__________-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__media__import_schemas____________3']
         }
       }
       422: {

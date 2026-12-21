@@ -1,9 +1,13 @@
 import api from '@feathernest/api'
 import type {
+  BilibiliFollowSyncPayload,
   ExternalCoverImportPayload,
+  ExternalImportCommitItem,
+  ExternalImportCommitResult,
   ExternalMediaCandidate,
   ExternalMediaImportPayload,
   ExternalMediaSearchResponse,
+  ExternalImportSyncResult,
   MediaAsset,
   MediaCreatorSuggestion,
   MediaFilterStat,
@@ -197,5 +201,19 @@ export async function 测试文娱数据源(
     `/media/sources/${provider}/test`,
     payload,
   )
+  return data
+}
+
+export async function 同步B站追番(
+  payload: BilibiliFollowSyncPayload,
+): Promise<ExternalImportSyncResult> {
+  const { data } = await api.post<ExternalImportSyncResult>('/media/import/bilibili/sync', payload)
+  return data
+}
+
+export async function 提交外部导入(
+  items: ExternalImportCommitItem[],
+): Promise<ExternalImportCommitResult> {
+  const { data } = await api.post<ExternalImportCommitResult>('/media/import/commit', { items })
   return data
 }

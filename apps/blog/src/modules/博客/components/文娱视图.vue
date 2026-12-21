@@ -216,6 +216,7 @@ onMounted(() => {
               :src="item.primary_cover_asset?.thumbnail_url || item.primary_cover_asset?.url || ''"
               :alt="item.title"
               class="media-card__image"
+              referrerpolicy="no-referrer"
             >
             <div v-else class="media-card__image media-card__image--empty">📖</div>
 
