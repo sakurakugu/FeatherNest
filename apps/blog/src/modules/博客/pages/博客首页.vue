@@ -19,6 +19,7 @@ const SubscriptionView = defineAsyncComponent(() => import('../components/订阅
 const SponsorView = defineAsyncComponent(() => import('../components/赞助页面.vue'))
 const CategoriesView = defineAsyncComponent(() => import('../components/分类页面.vue'))
 const TagsView = defineAsyncComponent(() => import('../components/标签页面.vue'))
+const SeriesView = defineAsyncComponent(() => import('../components/系列页面.vue'))
 const BooknavView = defineAsyncComponent(() => import('../components/书签导航页面.vue'))
 const ProjectsView = defineAsyncComponent(() => import('../components/项目展示页面.vue'))
 const DynamicView = defineAsyncComponent(() => import('../components/动态视图.vue'))
@@ -40,6 +41,7 @@ const extraViews = {
   dynamic: DynamicView,
   categories: CategoriesView,
   tags: TagsView,
+  series: SeriesView,
   booknav: BooknavView,
   projects: ProjectsView,
 }

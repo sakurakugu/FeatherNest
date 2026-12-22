@@ -78,6 +78,8 @@ def _构建文章元信息更新(before_json: dict[str, Any]) -> 文章更新:
         cover_url=before_json.get("cover_url"),
         category_id=before_json.get("category_id"),
         tag_ids=before_json.get("tag_ids"),
+        series=before_json.get("series"),
+        series_order=before_json.get("series_order"),
     )
 
 

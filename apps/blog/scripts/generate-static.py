@@ -27,10 +27,10 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-# v5：新增公开文章 Markdown 与 llms.txt，旧清单回退全量生成以补齐产物和内容指纹。
-清单版本 = 5
-静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/booknav", "/projects"]
-文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags"]
+# v6：文章指纹新增所属系列与系列序号，旧清单回退全量生成以补齐系列页。
+清单版本 = 6
+静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"]
+文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series"]
 动态列表受影响栏目 = ["/", "/dynamic"]
 站点标题 = "Sakurakuguの小窝"
 站点描述 = "Sakurakugu 的文章、生活记录与作品分享"
@@ -90,6 +90,8 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
         "cover_url": 剥离签名参数(文章.get("cover_url") or ""),
         "word_count": 文章.get("word_count"),
         "pinned": bool(文章.get("pinned")),
+        "series": 文章.get("series"),
+        "series_order": 文章.get("series_order"),
         "published_at": 文章.get("published_at"),
         "last_edited_at": 文章.get("last_edited_at"),
         "updated_at": 文章.get("updated_at"),

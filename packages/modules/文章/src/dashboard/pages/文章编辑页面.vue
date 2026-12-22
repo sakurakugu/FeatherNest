@@ -9,6 +9,7 @@ import {
   ElForm,
   ElFormItem,
   ElInput,
+  ElInputNumber,
   ElMessage,
   ElMessageBox,
   ElOption,
@@ -708,6 +709,8 @@ function applyArticleToForm(article: ArticleRecord) {
     cover_url: article.cover_url || '',
     category_id: article.category?.id || null,
     tag_ids: article.tags.map((tag) => tag.id),
+    series: article.series || '',
+    series_order: article.series_order ?? null,
   }
 }
 
@@ -733,6 +736,8 @@ function buildEmptyForm(): ArticleEditorPayload {
     cover_url: '',
     category_id: null,
     tag_ids: [],
+    series: '',
+    series_order: null,
   }
 }
 
@@ -1395,6 +1400,12 @@ function buildUpdatePayload(
   if (!isSameTagIds(currentPayload.tag_ids, previousPayload.tag_ids)) {
     payload.tag_ids = [...currentPayload.tag_ids]
   }
+  if (currentPayload.series !== previousPayload.series) {
+    payload.series = currentPayload.series
+  }
+  if (currentPayload.series_order !== previousPayload.series_order) {
+    payload.series_order = currentPayload.series_order
+  }
 
   return payload
 }
@@ -1421,6 +1432,8 @@ function buildDraftPayload(): ArticleDraftPayload {
     cover_url: form.value.cover_url,
     category_id: form.value.category_id,
     tag_ids: [...form.value.tag_ids],
+    series: form.value.series,
+    series_order: form.value.series_order,
   }
 }
 
@@ -2490,6 +2503,25 @@ async function 删除选中未使用文章图片() {
                   </div>
                 </ElFormItem>
               </div>
+
+              <ElFormItem label="所属系列">
+                <ElInput
+                  v-model="form.series"
+                  placeholder="留空表示不属于系列"
+                  maxlength="100"
+                  clearable
+                />
+              </ElFormItem>
+              <ElFormItem label="系列序号">
+                <ElInputNumber
+                  v-model="form.series_order"
+                  :min="0"
+                  :step="1"
+                  placeholder="越小越靠前，可留空"
+                  controls-position="right"
+                  style="width: 100%"
+                />
+              </ElFormItem>
 
               <ElFormItem label="摘要">
                 <ElInput

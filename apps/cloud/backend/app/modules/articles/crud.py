@@ -63,6 +63,8 @@ async def 创建文章(db: AsyncSession, body: 文章创建, user: 用户) -> �
         word_count=计算字数(body.content),
         category_id=body.category_id,
         pinned=body.pinned,
+        series=body.series,
+        series_order=body.series_order,
         last_edited_at=current_time,
     )
     db.add(article)
@@ -99,6 +101,8 @@ async def 创建文章草稿(db: AsyncSession, body: 文章草稿创建 | None, 
         category_id=payload.category_id,
         organization_state=payload.organization_state,
         pinned=payload.pinned,
+        series=payload.series,
+        series_order=payload.series_order,
         archived_at=current_time if payload.organization_state == "archived" else None,
         last_edited_at=current_time,
     )

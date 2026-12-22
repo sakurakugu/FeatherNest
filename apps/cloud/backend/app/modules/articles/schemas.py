@@ -59,6 +59,17 @@ class 文章创建(BaseModel):
     category_id: UUID | None = None
     tag_ids: list[UUID] = []
     pinned: bool = False
+    series: str | None = Field(default=None, max_length=100)
+    series_order: int | None = Field(default=None, ge=0)
+
+    @field_validator("series", mode="before")
+    @classmethod
+    def 规范化系列名称(cls, value: object) -> str | None:
+        """去除系列名称首尾空白，空字符串视为未设置系列。"""
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
 
 class 文章草稿创建(BaseModel):
@@ -74,6 +85,17 @@ class 文章草稿创建(BaseModel):
     tag_ids: list[UUID] | None = None
     organization_state: Literal["inbox", "organized", "archived"] = "organized"
     pinned: bool = False
+    series: str | None = Field(default=None, max_length=100)
+    series_order: int | None = Field(default=None, ge=0)
+
+    @field_validator("series", mode="before")
+    @classmethod
+    def 规范化系列名称(cls, value: object) -> str | None:
+        """去除系列名称首尾空白，空字符串视为未设置系列。"""
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
 
 class 文章更新(BaseModel):
@@ -88,6 +110,17 @@ class 文章更新(BaseModel):
     tag_ids: list[UUID] | None = None
     organization_state: Literal["inbox", "organized", "archived"] | None = None
     pinned: bool | None = None
+    series: str | None = Field(default=None, max_length=100)
+    series_order: int | None = Field(default=None, ge=0)
+
+    @field_validator("series", mode="before")
+    @classmethod
+    def 规范化系列名称(cls, value: object) -> str | None:
+        """去除系列名称首尾空白，空字符串视为未设置系列。"""
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
     @field_validator("organization_state")
     @classmethod
@@ -122,6 +155,8 @@ class 文章迁移项(BaseModel):
     organization_state: Literal["inbox", "organized", "archived"] = "organized"
     category: 迁移分类 | None = None
     tags: list[迁移标签] = []
+    series: str | None = Field(default=None, max_length=100)
+    series_order: int | None = Field(default=None, ge=0)
     created_at: datetime | None = None
     last_edited_at: datetime | None = None
     updated_at: datetime | None = None
@@ -217,6 +252,8 @@ class 文章信息(BaseModel):
     revision: int = 1
     has_unpublished_changes: bool = False
     pinned: bool = False
+    series: str | None = None
+    series_order: int | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod
@@ -253,6 +290,8 @@ class 文章列表项(BaseModel):
     revision: int = 1
     has_unpublished_changes: bool = False
     pinned: bool = False
+    series: str | None = None
+    series_order: int | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod
@@ -302,6 +341,8 @@ class 文章元数据信息(BaseModel):
     tags: list[标签信息] = []
     category: 分类信息 | None = None
     pinned: bool = False
+    series: str | None = None
+    series_order: int | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod

@@ -131,6 +131,8 @@ class 文章元信息更新参数(文章ID参数):
     cover_url: str | None = None
     category_id: str | None = None
     tag_ids: list[str] | None = None
+    series: str | None = Field(default=None, max_length=100)
+    series_order: int | None = Field(default=None, ge=0)
 
 
 class 文章全文替换参数(文章ID参数):
@@ -213,6 +215,8 @@ def _文章元信息(article: Any) -> dict[str, Any]:
         "word_count": article.word_count,
         "revision": article.revision,
         "has_unpublished_changes": article.has_unpublished_changes,
+        "series": article.series,
+        "series_order": article.series_order,
         "category": {
             "id": str(article.category.id),
             "name": article.category.name,
@@ -249,7 +253,7 @@ def _文章撤销快照(article: Any, *, include_content: bool = False) -> dict[
 
 def _元信息更新载荷(args: dict[str, Any]) -> 文章更新:
     """从 MCP 参数构建文章元信息更新载荷。"""
-    allowed = {"title", "excerpt", "cover_url", "category_id", "tag_ids"}
+    allowed = {"title", "excerpt", "cover_url", "category_id", "tag_ids", "series", "series_order"}
     payload = {key: value for key, value in args.items() if key in allowed}
     return 文章更新.model_validate(payload)
 
@@ -511,7 +515,7 @@ async def articles_content_patch(args: dict[str, Any], context: MCP调用上下�
 注册工具(
     MCP工具定义(
         name="articles.metadata.update",
-        description="更新当前用户文章的标题、摘要、封面、分类和标签，不修改正文。",
+        description="更新当前用户文章的标题、摘要、封面、分类、标签和所属系列，不修改正文。",
         input_schema=文章元信息更新参数.model_json_schema(),
         permission="full",
         handler=articles_metadata_update,

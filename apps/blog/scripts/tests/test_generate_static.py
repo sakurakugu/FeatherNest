@@ -129,7 +129,7 @@ class 增量静态生成测试(unittest.TestCase):
             # 合并后的订阅页需要重渲染，旧清单必须回退全量才能刷新页面和 sitemap。
             self.assertIn("/rss", 静态生成.静态栏目)
             self.assertNotIn("/atom", 静态生成.静态栏目)
-            for 栏目 in ("/dynamic", "/categories", "/tags", "/booknav", "/projects"):
+            for 栏目 in ("/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"):
                 self.assertIn(栏目, 静态生成.静态栏目)
 
     def test_计算增量计划_无变更时返回空列表(self):
@@ -157,7 +157,7 @@ class 增量静态生成测试(unittest.TestCase):
         self.assertFalse(计划["fallback_full"])
         self.assertEqual(
            计划["render_routes"],
-            ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/blog/updated", "/blog/added"],
+            ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series", "/blog/updated", "/blog/added"],
         )
         self.assertEqual(计划["remove_routes"], ["/blog/removed"])
 
@@ -170,7 +170,7 @@ class 增量静态生成测试(unittest.TestCase):
         计划 = 静态生成.计算增量计划(旧清单, {"a": "fp1"}, {}, 指定文章slug列表=["a"])
         self.assertEqual(
             计划["render_routes"],
-            ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/blog/a"],
+            ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series", "/blog/a"],
         )
 
     def test_删除静态路由文件与确保SPA模板(self):

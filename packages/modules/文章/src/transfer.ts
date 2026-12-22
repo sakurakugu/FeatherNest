@@ -34,6 +34,8 @@ export interface ArticleTransferItem {
   author: ArticleAuthor
   category: ArticleTransferCategory | null
   tags: ArticleTransferTag[]
+  series?: string | null
+  series_order?: number | null
   published_at?: string
   created_at: string
   last_edited_at: string
@@ -134,6 +136,8 @@ export function 转换为文章传输项(article: ArticleRecord): ArticleTransfe
     author: article.author,
     category: 转换为传输分类(article.category),
     tags: 转换为传输标签(article.tags),
+    series: article.series ?? null,
+    series_order: article.series_order ?? null,
     published_at: article.published_at ?? undefined,
     created_at: article.created_at,
     last_edited_at: article.last_edited_at,

@@ -55,6 +55,8 @@ def 构建博客管理项(article: 文章) -> dict:
             "view_count": blog.view_count,
             "like_count": blog.like_count,
             "pinned": blog.pinned,
+            "series": blog.series,
+            "series_order": blog.series_order,
         }
         if blog
         else None,
@@ -166,7 +168,7 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
             like_count=0,
         )
         article.blog = blog
-    for field in ("title", "content", "excerpt", "cover_url", "word_count"):
+    for field in ("title", "content", "excerpt", "cover_url", "word_count", "series", "series_order"):
         setattr(blog, field, getattr(article, field))
     blog.pinned = article.pinned
     blog.category_snapshot = (

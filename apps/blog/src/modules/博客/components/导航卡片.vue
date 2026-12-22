@@ -6,6 +6,7 @@ import {
   FolderOpened,
   House,
   Link,
+  Notebook,
   Picture,
   PriceTag,
   Suitcase,
@@ -53,6 +54,14 @@ const settings = 使用设置存储()
             <ElIcon><FolderOpened /></ElIcon>
           </span>
           <span class="nav-item__label">分类</span>
+        </div>
+      </router-link>
+      <router-link to="/series" class="nav-item">
+        <div class="nav-item__left">
+          <span class="nav-item__icon">
+            <ElIcon><Notebook /></ElIcon>
+          </span>
+          <span class="nav-item__label">系列</span>
         </div>
       </router-link>
       <router-link to="/tags" class="nav-item">

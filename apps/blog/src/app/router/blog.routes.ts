@@ -81,6 +81,12 @@ export const blogRoutes: RouteRecordRaw[] = [
     meta: { blogView: 'tags', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
   },
   {
+    path: '/series',
+    name: 'BlogSeries',
+    component: () => import('../../modules/博客/pages/博客首页.vue'),
+    meta: { blogView: 'series', searchPlaceholder: '搜索文章...', searchTarget: 'blog' },
+  },
+  {
     path: '/booknav',
     name: 'BlogBooknav',
     component: () => import('../../modules/博客/pages/博客首页.vue'),

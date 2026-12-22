@@ -41,6 +41,8 @@ export interface ArticleMetaRecord {
   tags: TagRecord[]
   category: CategoryRecord | null
   pinned?: boolean
+  series?: string | null
+  series_order?: number | null
 }
 
 export interface ArticleNavigationRecord {
@@ -82,6 +84,8 @@ export interface ArticleRecord {
   revision: number
   has_unpublished_changes: boolean
   pinned?: boolean
+  series?: string | null
+  series_order?: number | null
 }
 
 export interface ArticleLikeResult {
@@ -126,6 +130,8 @@ export interface ArticleEditorPayload {
   cover_url: string
   category_id: string | null
   tag_ids: string[]
+  series: string
+  series_order: number | null
 }
 
 export type ArticleUpdatePayload = Partial<ArticleEditorPayload> & {
@@ -141,6 +147,8 @@ export interface ArticleDraftPayload {
   cover_url: string
   category_id: string | null
   tag_ids: string[]
+  series: string
+  series_order: number | null
 }
 
 export interface ArticleConvertTodoPayload {

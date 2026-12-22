@@ -10,7 +10,8 @@
     "./store": "./src/store.ts",
     "./view": "./src/view.ts",
     "./widgets": "./src/widgets.ts",
-    "./friend-links/*": "./src/friend-links/*.ts"
+    "./friend-links/*": "./src/friend-links/*.ts",
+    "./utils/*": "./src/utils/*.ts"
   },
   "dependencies": {
     "@feathernest/api": "*",

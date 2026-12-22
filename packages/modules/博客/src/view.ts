@@ -14,6 +14,7 @@ export const BLOG_VIEW_MODES = [
   'dynamic',
   'categories',
   'tags',
+  'series',
   'booknav',
   'projects',
 ] as const
@@ -36,6 +37,7 @@ const BLOG_ROUTE_NAME_BY_VIEW: Record<BlogViewMode, string> = {
   dynamic: 'BlogDynamic',
   categories: 'BlogCategories',
   tags: 'BlogTags',
+  series: 'BlogSeries',
   booknav: 'BlogBooknav',
   projects: 'BlogProjects',
 }

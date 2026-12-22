@@ -5,6 +5,7 @@ import ArticleReaderContentSection from './阅读器内容区.vue'
 import ArticleReaderFooterSection from './阅读器页脚.vue'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleReaderHeaderSection from './阅读器标题区.vue'
+import SeriesNav from './系列导航.vue'
 import CommentsPanel from './评论面板.vue'
 import { 使用文章阅读器 } from '../composables/使用文章阅读器'
 
@@ -35,6 +36,7 @@ const {
   relatedArticles,
   randomArticles,
   wikiLinkArticles,
+  seriesNav,
   articleLiking,
   readingTimeInfo,
   articleViewModeOptions,
@@ -72,6 +74,14 @@ const {
             @like="handleLikeArticle"
             @sponsor="goSponsor"
             @update:article-view-mode="articleViewMode = $event"
+          />
+
+          <SeriesNav
+            v-if="seriesNav"
+            :series-name="seriesNav.seriesName"
+            :posts="seriesNav.posts"
+            :current-slug="articleStore.current.slug"
+            @article-click="handleArticleNav"
           />
 
           <ArticleReaderContentSection

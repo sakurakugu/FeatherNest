@@ -4,6 +4,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { 追踪页面访问 } from '@feathernest/domain/system'
 import {
+  获取所有文章元数据,
   获取相关文章,
   获取WikiLink文章索引,
   记录文章浏览,
@@ -15,6 +16,7 @@ import {
 } from '@feathernest/module-articles'
 import type { RenderedArticleMarkdown } from '@feathernest/module-articles/markdown'
 import { 计算阅读时间 } from '../utils/阅读时间'
+import { 获取系列文章列表 } from '../utils/系列'
 
 export interface TocItem {
   id: string
@@ -40,6 +42,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
   const relatedArticles = ref<ArticleMetaRecord[]>([])
   const randomArticles = ref<ArticleMetaRecord[]>([])
   const wikiLinkArticles = ref<ArticleMetaRecord[]>([])
+  const seriesNav = ref<{ seriesName: string; posts: ArticleMetaRecord[] } | null>(null)
   const articleLiking = ref(false)
 
   const articleViewModeOptions = [
@@ -144,6 +147,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     relatedArticles.value = []
     randomArticles.value = []
     wikiLinkArticles.value = []
+    seriesNav.value = null
 
     const relatedTask = 获取相关文章(slug).then((data) => {
       prevArticle.value = data.prev
@@ -175,6 +179,18 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
 
     await relatedTask
     await wikiLinkTask
+    const currentSeries = articleStore.current?.series?.trim()
+    if (articleStore.current && currentSeries) {
+      try {
+        const allArticles = await 获取所有文章元数据()
+        const posts = 获取系列文章列表(allArticles, currentSeries)
+        if (posts && posts.length > 0) {
+          seriesNav.value = { seriesName: currentSeries, posts }
+        }
+      } catch (error) {
+        console.warn('[文章] 加载系列文章失败', error)
+      }
+    }
     if (articleStore.current) {
       try {
         await 追踪页面访问({
@@ -224,6 +240,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     relatedArticles,
     randomArticles,
     wikiLinkArticles,
+    seriesNav,
     articleLiking,
     readingTimeInfo,
     articleViewModeOptions,
