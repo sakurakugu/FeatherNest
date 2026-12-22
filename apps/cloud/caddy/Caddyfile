@@ -5,4 +5,4 @@
 import sites/*.caddy
 
 # 服务器可挂载独立维护的站点片段，空目录允许直接启动。
-import server-sites/*.caddy
+import /etc/caddy-server-sites/*.caddy
