@@ -195,6 +195,9 @@ class 文娱列表响应(BaseModel):
     page_size: int
     pages: int
     all_data_updated_at: datetime | None = None
+    # 公开列表的分类与状态计数；管理端列表当前不使用，保留为空列表。
+    media_type_counts: list[文娱筛选项] = Field(default_factory=list)
+    status_counts: list[文娱筛选项] = Field(default_factory=list)
 
 
 class 外部文娱候选(BaseModel):

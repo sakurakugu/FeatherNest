@@ -443,9 +443,14 @@ async def 列出公开文娱(
     tag: str | None,
     personal_tag: str | None,
 ) -> 文娱列表响应:
-    """获取公开文娱条目列表。"""
+    """获取公开文娱条目列表，并返回筛选所用的分类、状态计数。"""
     全部文娱最后更新时间 = await 获取全部文娱最后更新时间(db)
-    query = select(文娱条目).where(文娱条目.is_visible.is_(True), 文娱条目.is_deleted.is_(False))
+    base_conditions = [文娱条目.is_visible.is_(True), 文娱条目.is_deleted.is_(False)]
+    keyword_clause = _构建关键词条件(keyword) if keyword else None
+    if keyword_clause is not None:
+        base_conditions.append(keyword_clause)
+
+    query = select(文娱条目).where(*base_conditions)
     if media_type:
         query = query.where(文娱条目.media_type == 解析文娱主分类(media_type))
     if status:
@@ -458,10 +463,6 @@ async def 列出公开文娱(
         query = query.where(文娱条目.tags.contains([tag]))
     if personal_tag:
         query = query.where(文娱条目.personal_tags.contains([personal_tag]))
-    if keyword:
-        keyword_clause = _构建关键词条件(keyword)
-        if keyword_clause is not None:
-            query = query.where(keyword_clause)
 
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     result = await db.execute(
@@ -479,6 +480,38 @@ async def 列出公开文娱(
         .limit(page_size)
     )
     items = result.scalars().all()
+
+    # 分类计数受关键词影响但不限制当前分类和状态；状态计数再按当前分类收窄。
+    type_count_result = await db.execute(
+        select(
+            文娱条目.media_type.label("name"),
+            func.count(文娱条目.id).label("count"),
+        )
+        .where(*base_conditions)
+        .group_by(文娱条目.media_type)
+        .order_by(func.count(文娱条目.id).desc(), 文娱条目.media_type.asc())
+    )
+    media_type_counts = [
+        文娱筛选项(name=str(row.name), count=int(row._mapping["count"]))
+        for row in type_count_result
+    ]
+    status_conditions = list(base_conditions)
+    if media_type:
+        status_conditions.append(文娱条目.media_type == 解析文娱主分类(media_type))
+    status_count_result = await db.execute(
+        select(
+            文娱条目.status.label("name"),
+            func.count(文娱条目.id).label("count"),
+        )
+        .where(*status_conditions)
+        .group_by(文娱条目.status)
+        .order_by(func.count(文娱条目.id).desc(), 文娱条目.status.asc())
+    )
+    status_counts = [
+        文娱筛选项(name=str(row.name), count=int(row._mapping["count"]))
+        for row in status_count_result
+    ]
+
     return 文娱列表响应(
         items=[构建文娱读取(item, 使用公开文件URL=True) for item in items],
         total=total,
@@ -486,6 +519,8 @@ async def 列出公开文娱(
         page_size=page_size,
         pages=math.ceil(total / page_size) if total else 0,
         all_data_updated_at=全部文娱最后更新时间,
+        media_type_counts=media_type_counts,
+        status_counts=status_counts,
     )
 
 

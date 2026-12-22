@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Header, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.http_cache import UTC时间戳起点, 构建条件JSON响应
+from app.core.config import settings
 
 from app.modules.media.import_schemas import (
     B站追番同步请求,
@@ -273,10 +278,12 @@ async def 列出公开文娱(
     genre: str | None = Query(default=None),
     tag: str | None = Query(default=None),
     personal_tag: str | None = Query(default=None),
+    if_none_match: Annotated[str | None, Header()] = None,
+    if_modified_since: Annotated[str | None, Header()] = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """获取公开文娱列表。"""
-    return await 列出公开文娱_service(
+    """获取公开文娱列表；生产环境支持 ETag / Last-Modified 条件缓存。"""
+    payload = await 列出公开文娱_service(
         db,
         page=page,
         page_size=page_size,
@@ -287,6 +294,16 @@ async def 列出公开文娱(
         genre=genre,
         tag=tag,
         personal_tag=personal_tag,
+    )
+    if settings.APP_ENV != "production":
+        return payload
+    return 构建条件JSON响应(
+        payload,
+        last_modified=payload.all_data_updated_at or UTC时间戳起点,
+        if_none_match=if_none_match,
+        if_modified_since=if_modified_since,
+        cache_scope="public",
+        max_age=60,
     )
 
 

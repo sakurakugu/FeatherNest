@@ -80,6 +80,10 @@ export interface MediaListResponse {
   page_size: number
   pages: number
   all_data_updated_at: string | null
+  /** 公开列表下的分类计数，不受当前分类、状态筛选影响 */
+  media_type_counts?: MediaFilterStat[]
+  /** 公开列表下当前分类的状态计数，不受状态筛选影响 */
+  status_counts?: MediaFilterStat[]
 }
 
 export interface MediaPayload {

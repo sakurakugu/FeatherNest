@@ -4,12 +4,18 @@ import {
   获取文娱状态标签,
   获取文娱状态筛选选项,
   获取公开文娱列表,
+  构建公开文娱缓存键,
+  读取公开文娱列表缓存,
+  写入公开文娱列表缓存,
+  公开文娱缓存新鲜时长,
+  type MediaListQuery,
+  type MediaListResponse,
   type MediaRecord,
   type MediaStatus,
   type MediaType,
 } from '@feathernest/module-media'
 import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
-import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
+import { ContentPagination, ContentTabs, type ContentTabItem } from '@feathernest/ui'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -20,8 +26,16 @@ const loading = ref(false)
 const activeType = ref<MediaType | ''>('anime')
 const activeStatus = ref<MediaStatus | ''>('')
 const items = ref<MediaRecord[]>([])
-const 全量条目 = ref<MediaRecord[]>([])
+const 每页数量 = 48
+const 当前页 = ref(1)
+const 总页数 = ref(0)
+const 当前结果总数 = ref(0)
+const 分类数量映射 = ref<Record<string, number>>({})
+const 状态数量映射 = ref<Record<string, number>>({})
 const 全部数据最后更新时间 = ref('')
+const 当前分类总数 = computed(() => 分类数量映射.value[activeType.value] || 0)
+const 媒体容器引用 = ref<globalThis.HTMLElement | null>(null)
+let 加载请求序号 = 0
 const selectedItem = ref<MediaRecord | null>(null)
 const drawerVisible = ref(false)
 const route = useRoute()
@@ -46,26 +60,11 @@ const 状态选项 = computed(() => 获取文娱状态筛选选项(activeType.va
 const 主分类标签映射 = computed<Record<string, string>>(() => Object.fromEntries(主分类选项.map((item) => [item.value, item.label])))
 
 const 当前分类列表 = computed(() => items.value)
-const 分类数量映射 = computed<Record<string, number>>(() => {
-  const counts: Record<string, number> = {}
-  for (const item of 全量条目.value) {
-    counts[item.media_type] = (counts[item.media_type] || 0) + 1
-  }
-  return counts
-})
-const 当前分类全量条目 = computed(() => 全量条目.value.filter((item) => item.media_type === activeType.value))
 const 主分类标签页 = computed<ContentTabItem[]>(() => 主分类选项.map((item) => ({
   label: item.label,
   value: item.value,
   count: 分类数量映射.value[item.value] || 0,
 })))
-const 状态数量映射 = computed<Record<string, number>>(() => {
-  const counts: Record<string, number> = {}
-  for (const item of 当前分类全量条目.value) {
-    counts[item.status] = (counts[item.status] || 0) + 1
-  }
-  return counts
-})
 const 状态筛选项 = computed(() => 状态选项.value.filter((item) => item.value === '' || (状态数量映射.value[item.value] || 0) > 0))
 
 function 格式化日期时间(value: string) {
@@ -82,30 +81,54 @@ function 格式化日期时间(value: string) {
   return `${year}年${month}月${day}日 ${hours}:${minutes}:${seconds}`
 }
 
+function 应用列表响应(listResponse: MediaListResponse) {
+  items.value = listResponse.items
+  总页数.value = listResponse.pages
+  当前结果总数.value = listResponse.total
+  分类数量映射.value = Object.fromEntries((listResponse.media_type_counts ?? []).map((item) => [item.name, item.count]))
+  状态数量映射.value = Object.fromEntries((listResponse.status_counts ?? []).map((item) => [item.name, item.count]))
+  全部数据最后更新时间.value = listResponse.all_data_updated_at ? 格式化日期时间(listResponse.all_data_updated_at) : ''
+}
+
 async function 加载列表() {
-  loading.value = true
-  try {
-    const [summaryResponse, listResponse] = await Promise.all([
-      获取公开文娱列表({
-        page: 1,
-        page_size: 100,
-        keyword: 搜索关键词.value,
-      }),
-      获取公开文娱列表({
-        page: 1,
-        page_size: 48,
-        media_type: activeType.value,
-        status: activeStatus.value,
-        keyword: 搜索关键词.value,
-      }),
-    ])
-    全量条目.value = summaryResponse.items
-    items.value = listResponse.items
-    全部数据最后更新时间.value = summaryResponse.all_data_updated_at ? 格式化日期时间(summaryResponse.all_data_updated_at) : ''
-  } catch (error) {
-    console.error('[media-view] 加载公开文娱失败', error)
-  } finally {
+  const 查询: MediaListQuery = {
+    page: 当前页.value,
+    page_size: 每页数量,
+    media_type: activeType.value,
+    status: activeStatus.value,
+    keyword: 搜索关键词.value,
+  }
+  // 缓存工具在开发模式直接返回空值/不做写入，只有生产构建生效。
+  const 缓存键 = 构建公开文娱缓存键(查询)
+  const 缓存 = 读取公开文娱列表缓存(缓存键)
+  const 请求序号 = ++加载请求序号
+
+  if (缓存) {
+    应用列表响应(缓存.数据)
     loading.value = false
+    if (Date.now() - 缓存.保存时间 < 公开文娱缓存新鲜时长) {
+      return
+    }
+  } else {
+    loading.value = true
+  }
+
+  try {
+    const listResponse = await 获取公开文娱列表(查询)
+    if (请求序号 !== 加载请求序号) return
+    应用列表响应(listResponse)
+    写入公开文娱列表缓存(缓存键, listResponse)
+  } catch (error) {
+    if (请求序号 === 加载请求序号) {
+      console.error('[media-view] 加载公开文娱失败', error)
+      if (!缓存) {
+        items.value = []
+        总页数.value = 0
+        当前结果总数.value = 0
+      }
+    }
+  } finally {
+    if (请求序号 === 加载请求序号) loading.value = false
   }
 }
 
@@ -145,17 +168,22 @@ function 获取状态徽标颜色(status: MediaStatus) {
 function 选择分类(type: MediaType, event?: globalThis.MouseEvent) {
   void event
   activeType.value = type
+  activeStatus.value = ''
 }
 
 function 选择状态(status: MediaStatus | '') {
   activeStatus.value = status
 }
 
-watch([activeType, activeStatus], () => {
+function 切换页(page: number) {
+  if (page === 当前页.value) return
+  当前页.value = page
+  媒体容器引用.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   void 加载列表()
-})
+}
 
-watch(搜索关键词, () => {
+watch([activeType, activeStatus, 搜索关键词], () => {
+  当前页.value = 1
   void 加载列表()
 })
 
@@ -166,7 +194,7 @@ onMounted(() => {
 
 <template>
   <div class="media-view">
-    <div class="media-shell">
+    <div ref="媒体容器引用" class="media-shell">
       <div class="header-wrap">
         <div class="header-title-row">
           <span class="header-title-bar" aria-hidden="true" />
@@ -194,15 +222,17 @@ onMounted(() => {
         >
           {{ item.label }}
           <span v-if="item.value" class="media-filter__count">({{ 状态数量映射[item.value] || 0 }})</span>
-          <span v-else class="media-filter__count">({{ 当前分类全量条目.length }})</span>
+          <span v-else class="media-filter__count">({{ 当前分类总数 }})</span>
         </button>
+        <span class="media-result-count">共 {{ 当前结果总数 }} 部</span>
       </div>
 
       <div v-if="loading" class="media-empty">
         <div class="media-empty__text">正在加载公开文娱记录…</div>
       </div>
 
-      <div v-else-if="当前分类列表.length > 0" class="media-grid">
+      <template v-else-if="当前分类列表.length > 0">
+        <div class="media-grid">
         <button
           v-for="item in 当前分类列表"
           :key="item.id"
@@ -216,6 +246,8 @@ onMounted(() => {
               :src="item.primary_cover_asset?.thumbnail_url || item.primary_cover_asset?.url || ''"
               :alt="item.title"
               class="media-card__image"
+              loading="lazy"
+              decoding="async"
               referrerpolicy="no-referrer"
             >
             <div v-else class="media-card__image media-card__image--empty">📖</div>
@@ -245,7 +277,16 @@ onMounted(() => {
             </div>
           </div>
         </button>
-      </div>
+        </div>
+        <div v-if="总页数 > 1" class="media-pagination">
+          <ContentPagination
+            :current-page="当前页"
+            :total-pages="总页数"
+            aria-label="作品分页"
+            @update:current-page="切换页"
+          />
+        </div>
+      </template>
 
       <div v-else class="media-empty">
         <ElEmpty description="暂无公开文娱记录" />
@@ -375,6 +416,14 @@ onMounted(() => {
   margin-left: 2px;
 }
 
+.media-result-count {
+  align-self: center;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .media-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -385,6 +434,12 @@ onMounted(() => {
   .media-grid {
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   }
+}
+
+.media-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0 4px;
 }
 
 .media-card {

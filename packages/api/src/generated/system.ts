@@ -4040,6 +4040,8 @@ export interface components {
       page_size: number
       pages: number
       all_data_updated_at?: string | null
+      media_type_counts?: components['schemas']['app__modules__media__schemas_______'][]
+      status_counts?: components['schemas']['app__modules__media__schemas_______'][]
     }
     app__modules__media__schemas__________6: {
       provider: string
@@ -8565,7 +8567,10 @@ export interface operations {
         tag?: string | null
         personal_tag?: string | null
       }
-      header?: never
+      header?: {
+        'if-none-match'?: string | null
+        'if-modified-since'?: string | null
+      }
       path?: never
       cookie?: never
     }

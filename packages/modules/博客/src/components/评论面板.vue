@@ -4,9 +4,9 @@ import { Icon } from '@iconify/vue'
 import { 获取API错误消息 } from '@feathernest/api'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import type { CommentVisibilityMode } from '@feathernest/domain/system'
-import { UniversalAvatar, 格式化完整时间, 格式化相对时间 } from '@feathernest/ui'
+import { ContentPagination, UniversalAvatar, 格式化完整时间, 格式化相对时间 } from '@feathernest/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { ElButton, ElIcon, ElMessage, ElPagination, ElSkeleton } from 'element-plus'
+import { ElButton, ElIcon, ElMessage, ElSkeleton } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { 取消点赞评论, 获取评论列表, 点赞评论 } from '../comments/api'
 import type {
@@ -551,14 +551,11 @@ watch(站长已登录, () => {
           </div>
 
           <div v-if="总页数 > 1 && !错误信息" class="comment-pagination">
-            <ElPagination
-              background
-              layout="prev, pager, next"
-              :total="总条数"
-              :page-size="每页条数"
+            <ContentPagination
               :current-page="当前页"
-              :pager-count="5"
-              @current-change="切换页码"
+              :total-pages="总页数"
+              aria-label="评论分页"
+              @update:current-page="切换页码"
             />
           </div>
         </div>
@@ -1078,9 +1075,6 @@ watch(站长已登录, () => {
   padding: 0.75rem 0 0.15rem;
 }
 
-.comment-pagination :deep(.el-pagination) {
-  --el-pagination-button-bg-color: transparent;
-}
 
 @media (max-width: 576px) {
   .comment-card {

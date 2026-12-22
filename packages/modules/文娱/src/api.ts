@@ -1,4 +1,5 @@
 import api from '@feathernest/api'
+import { 标记公开文娱缓存失效 } from './publicMediaCache'
 import type {
   BilibiliFollowSyncPayload,
   ExternalCoverImportPayload,
@@ -71,20 +72,24 @@ export async function 获取公开文娱详情(id: string): Promise<MediaRecord>
 
 export async function 创建文娱(payload: MediaPayload): Promise<MediaRecord> {
   const { data } = await api.post<MediaRecord>('/media', payload)
+  标记公开文娱缓存失效()
   return data
 }
 
 export async function 更新文娱(id: string, payload: Partial<MediaPayload>): Promise<MediaRecord> {
   const { data } = await api.patch<MediaRecord>(`/media/${id}`, payload)
+  标记公开文娱缓存失效()
   return data
 }
 
 export async function 删除文娱(id: string, permanent = false): Promise<void> {
   await api.delete(`/media/${id}`, { params: { permanent } })
+  标记公开文娱缓存失效()
 }
 
 export async function 恢复文娱(id: string): Promise<MediaRecord> {
   const { data } = await api.post<MediaRecord>(`/media/${id}/restore`)
+  标记公开文娱缓存失效()
   return data
 }
 
@@ -156,6 +161,7 @@ export async function 获取外部文娱详情(
 
 export async function 从外部导入文娱(payload: ExternalMediaImportPayload): Promise<MediaRecord> {
   const { data } = await api.post<MediaRecord>('/media/import', payload)
+  标记公开文娱缓存失效()
   return data
 }
 
@@ -167,6 +173,7 @@ export async function 从外部URL导入封面(
   const { data } = await api.post<MediaAsset>(`/media/${mediaId}/assets/import-cover`, payload, {
     params: { localize },
   })
+  标记公开文娱缓存失效()
   return data
 }
 
@@ -178,6 +185,7 @@ export async function 上传文娱封面(mediaId: string, file: File): Promise<M
       'Content-Type': 'multipart/form-data',
     },
   })
+  标记公开文娱缓存失效()
   return data
 }
 
@@ -208,6 +216,9 @@ export async function 同步B站追番(
   payload: BilibiliFollowSyncPayload,
 ): Promise<ExternalImportSyncResult> {
   const { data } = await api.post<ExternalImportSyncResult>('/media/import/bilibili/sync', payload)
+  if (data.merged.length > 0) {
+    标记公开文娱缓存失效()
+  }
   return data
 }
 
@@ -215,5 +226,8 @@ export async function 提交外部导入(
   items: ExternalImportCommitItem[],
 ): Promise<ExternalImportCommitResult> {
   const { data } = await api.post<ExternalImportCommitResult>('/media/import/commit', { items })
+  if (data.created_count > 0 || data.merged_count > 0) {
+    标记公开文娱缓存失效()
+  }
   return data
 }

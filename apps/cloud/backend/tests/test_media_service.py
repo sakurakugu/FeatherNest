@@ -77,6 +77,11 @@ class 文娱服务测试(unittest.IsolatedAsyncioTestCase):
             SimpleNamespace(scalar_one_or_none=lambda: utc_dt(2026, 5, 26, 10, 59, 48)),
             SimpleNamespace(scalar=lambda: 1),
             SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [公开条目])),
+            [SimpleNamespace(name="anime", _mapping={"count": 689})],
+            [
+                SimpleNamespace(name="doing", _mapping={"count": 645}),
+                SimpleNamespace(name="done", _mapping={"count": 44}),
+            ],
         ]
 
         with patch(
@@ -120,6 +125,15 @@ class 文娱服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.all_data_updated_at, utc_dt(2026, 5, 26, 10, 59, 48))
         self.assertEqual(response.total, 1)
         self.assertEqual(len(response.items), 1)
+        self.assertEqual(
+            [(item.name, item.count) for item in response.media_type_counts],
+            [("anime", 689)],
+        )
+        self.assertEqual(
+            [(item.name, item.count) for item in response.status_counts],
+            [("doing", 645), ("done", 44)],
+        )
+        self.assertEqual(db.execute.await_count, 5)
         mock_build.assert_called_once_with(公开条目, 使用公开文件URL=True)
 
     async def test_公开文娱资源使用稳定公开缩略图地址(self) -> None:
