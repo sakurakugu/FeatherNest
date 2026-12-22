@@ -1952,6 +1952,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/stats/visitors': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['visitor_access_list_api_v1_stats_visitors_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/system/status': {
     parameters: {
       query?: never
@@ -4539,6 +4555,24 @@ export interface components {
       days: components['schemas']['app__modules__system__schemas_____________2'][]
     }
     app__modules__system__schemas____________3: {
+      id: string
+      ip: string
+      user_agent: string
+      path: string
+      visit_count: number
+      first_visited_at: string
+      last_visited_at: string
+    }
+    app__modules__system__schemas____________4: {
+      items?: components['schemas']['app__modules__system__schemas____________3'][]
+      total: number
+      page: number
+      page_size: number
+      pages: number
+      total_visits: number
+      unique_visitors: number
+    }
+    app__modules__system__schemas____________5: {
       method: string
       path: string
       count: number
@@ -4548,7 +4582,7 @@ export interface components {
       avg_duration_ms: number
       detail?: string | null
     }
-    app__modules__system__schemas____________4: {
+    app__modules__system__schemas____________6: {
       method: string
       path: string
       status_code: number
@@ -4556,7 +4590,7 @@ export interface components {
       happened_at: string
       detail?: string | null
     }
-    app__modules__system__schemas____________5: {
+    app__modules__system__schemas____________7: {
       comments_enabled?: boolean
       comments_hidden?: boolean
       tools_enabled?: boolean
@@ -4579,10 +4613,10 @@ export interface components {
       slow_request_threshold_ms: number
       error_count?: number
       slow_request_count?: number
-      top_error_routes?: components['schemas']['app__modules__system__schemas____________3'][]
-      top_slow_routes?: components['schemas']['app__modules__system__schemas____________3'][]
-      recent_errors?: components['schemas']['app__modules__system__schemas____________4'][]
-      recent_slow_requests?: components['schemas']['app__modules__system__schemas____________4'][]
+      top_error_routes?: components['schemas']['app__modules__system__schemas____________5'][]
+      top_slow_routes?: components['schemas']['app__modules__system__schemas____________5'][]
+      recent_errors?: components['schemas']['app__modules__system__schemas____________6'][]
+      recent_slow_requests?: components['schemas']['app__modules__system__schemas____________6'][]
     }
     'app__modules__users__schemas______-Input': {
       username?: string | null
@@ -9048,6 +9082,39 @@ export interface operations {
       }
     }
   }
+  visitor_access_list_api_v1_stats_visitors_get: {
+    parameters: {
+      query?: {
+        page?: number
+        page_size?: number
+        keyword?: string | null
+        sort_by?: 'last_visited_at' | 'first_visited_at' | 'visit_count'
+        sort_order?: 'asc' | 'desc'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__system__schemas____________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   system_status_api_v1_system_status_get: {
     parameters: {
       query?: never
@@ -9084,7 +9151,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__system__schemas____________5']
+          'application/json': components['schemas']['app__modules__system__schemas____________7']
         }
       }
       422: {

@@ -1,8 +1,8 @@
 """新增 WebDAV 应用密码会话类型并扩展文件大小字段。
 
-Revision ID: 20261224_00
+Revision ID: 20261222_01
 Revises: 20261222_00
-Create Date: 2026-12-24 00:00:00
+Create Date: 2026-12-22 00:00:00
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "20261224_00"
+revision = "20261222_01"
 down_revision = "20261222_00"
 branch_labels = None
 depends_on = None

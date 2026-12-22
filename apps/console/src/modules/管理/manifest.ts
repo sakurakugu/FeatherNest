@@ -1,5 +1,5 @@
 import type { AppModule } from '@feathernest/app-core'
-import { Bell, ChatDotRound, Clock, Link, Message, Setting } from '@element-plus/icons-vue'
+import { Bell, ChatDotRound, Clock, Link, Message, Setting, View } from '@element-plus/icons-vue'
 
 export default {
   id: '管理',
@@ -15,6 +15,12 @@ export default {
       name: 'DashboardBlogStats',
       redirect: '/admin/stats/other',
       meta: { title: '数据统计' },
+    },
+    {
+      path: 'stats/visitors',
+      name: 'VisitorAccessManage',
+      component: () => import('./dashboard/pages/访问记录页面.vue'),
+      meta: { title: '访问记录' },
     },
     {
       path: 'settings',
@@ -55,6 +61,7 @@ export default {
   ],
   navigation: [
     { routeName: 'ScheduledTasksManage', label: '定时任务', icon: Clock, order: 18 },
+    { routeName: 'VisitorAccessManage', label: '访问记录', icon: View, order: 7.5 },
     { routeName: 'DashboardSettings', label: '系统设置', icon: Setting, order: 6 },
     { routeName: 'AnnouncementsManage', label: '公告管理', icon: Bell, order: 5 },
     { routeName: 'FriendLinksManage', label: '友链管理', icon: Link, order: 3 },

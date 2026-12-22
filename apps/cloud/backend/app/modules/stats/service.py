@@ -9,17 +9,20 @@ from typing import Iterable
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Date, Float, cast, func, select
+from sqlalchemy import Date, Float, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import get_redis
 from app.modules.articles.permissions import 构建博客可见文章条件
 from app.modules.articles.models import 文章, 博客发布
 from app.modules.users.models import 用户
-from app.modules.stats.models import PageView
+from app.modules.stats.models import PageView, VisitorAccess, utcnow
 from app.modules.stats.schemas import (
     博客统计,
     仪表盘统计,
+    访客访问记录信息,
+    访客访问列表信息,
     页面浏览记录请求,
     待办完成历史日信息,
     待办完成历史项信息,
@@ -48,6 +51,17 @@ def 迭代日期(start_date: date, end_date: date) -> list[date]:
 def 哈希客户端IP(ip: str) -> str:
     """对 IP 进行稳定哈希。"""
     return hashlib.sha256(ip.encode()).hexdigest()[:16]
+
+
+def 构建访客键(ip: str, user_agent: str, path: str) -> str:
+    """根据 IP、User-Agent 与访问路径生成去重键；三者完全相同视为同一条记录。"""
+    原文 = f"{ip}\n{user_agent}\n{path}"
+    return hashlib.sha256(原文.encode()).hexdigest()
+
+
+def _转义模糊查询关键词(keyword: str) -> str:
+    """转义 LIKE 通配符，避免关键字被当成模式匹配。"""
+    return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,14 +338,122 @@ async def 记录页面浏览(
     client_ip: str,
     user_agent: str,
 ) -> None:
-    """记录页面访问。"""
+    """记录页面访问，并按 IP、User-Agent、路径去重累计访客访问次数。"""
+    ip = client_ip[:64]
+    规范化UA = user_agent[:500]
+    路径 = body.path[:500]
     page_view = PageView(
-        path=body.path,
+        path=路径,
         article_id=body.article_id,
-        ip_hash=哈希客户端IP(client_ip),
-        user_agent=user_agent[:500],
+        ip_hash=哈希客户端IP(ip),
+        user_agent=规范化UA,
     )
     db.add(page_view)
+
+    访问时间 = utcnow()
+    访客键 = 构建访客键(ip, 规范化UA, 路径)
+    语句 = (
+        pg_insert(VisitorAccess)
+        .values(
+            visitor_key=访客键,
+            ip=ip,
+            user_agent=规范化UA,
+            path=路径,
+            visit_count=1,
+            first_visited_at=访问时间,
+            last_visited_at=访问时间,
+        )
+        .on_conflict_do_update(
+            index_elements=[VisitorAccess.visitor_key],
+            set_={
+                "visit_count": VisitorAccess.visit_count + 1,
+                "last_visited_at": 访问时间,
+            },
+        )
+    )
+    await db.execute(语句)
+
+
+_访客排序字段 = {
+    "last_visited_at": VisitorAccess.last_visited_at,
+    "first_visited_at": VisitorAccess.first_visited_at,
+    "visit_count": VisitorAccess.visit_count,
+}
+
+_访客排序方向 = {
+    "asc": "asc",
+    "desc": "desc",
+}
+
+
+async def 获取访客访问列表(
+    db: AsyncSession,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    keyword: str | None = None,
+    sort_by: str = "last_visited_at",
+    sort_order: str = "desc",
+) -> 访客访问列表信息:
+    """分页获取访客访问记录，相同 IP、UA 与路径合并为一条并展示累计次数。"""
+    每页条数 = max(1, min(page_size, 100))
+    页码 = max(1, page)
+    排序字段 = _访客排序字段.get(sort_by, VisitorAccess.last_visited_at)
+    排序方向 = _访客排序方向.get(sort_order, "desc")
+
+    条件 = []
+    搜索词 = (keyword or "").strip()
+    if 搜索词:
+        模式 = f"%{_转义模糊查询关键词(搜索词)}%"
+        条件.append(
+            or_(
+                VisitorAccess.ip.ilike(模式, escape="\\"),
+                VisitorAccess.user_agent.ilike(模式, escape="\\"),
+                VisitorAccess.path.ilike(模式, escape="\\"),
+            )
+        )
+
+    汇总语句 = select(
+        func.count(VisitorAccess.id),
+        func.coalesce(func.sum(VisitorAccess.visit_count), 0),
+        func.count(func.distinct(func.concat(VisitorAccess.ip, '|', VisitorAccess.user_agent))),
+    )
+    if 条件:
+        汇总语句 = 汇总语句.where(*条件)
+    总记录数, 总访问次数, 独立访客数 = (await db.execute(汇总语句)).one()
+    总记录数 = int(总记录数 or 0)
+
+    列表语句 = select(VisitorAccess)
+    if 条件:
+        列表语句 = 列表语句.where(*条件)
+    排序表达式 = 排序字段.asc() if 排序方向 == "asc" else 排序字段.desc()
+    列表语句 = (
+        列表语句.order_by(排序表达式, VisitorAccess.last_visited_at.desc(), VisitorAccess.id.desc())
+        .offset((页码 - 1) * 每页条数)
+        .limit(每页条数)
+    )
+    记录列表 = (await db.execute(列表语句)).scalars().all()
+
+    return 访客访问列表信息(
+        items=[
+            访客访问记录信息(
+                id=记录.id,
+                ip=记录.ip,
+                user_agent=记录.user_agent,
+                path=记录.path,
+                visit_count=记录.visit_count,
+                first_visited_at=记录.first_visited_at,
+                last_visited_at=记录.last_visited_at,
+            )
+            for 记录 in 记录列表
+        ],
+        total=总记录数,
+        page=页码,
+        page_size=每页条数,
+        pages=(总记录数 + 每页条数 - 1) // 每页条数 if 总记录数 else 0,
+        total_visits=int(总访问次数 or 0),
+        unique_visitors=int(独立访客数 or 0),
+    )
 
 
 __all__ = [
@@ -348,7 +470,9 @@ __all__ = [
     "获取博客统计",
     "获取仪表盘统计",
     "获取待办完成历史",
+    "获取访客访问列表",
     "哈希客户端IP",
+    "构建访客键",
     "清除博客统计缓存",
     "迭代日期",
     "记录页面浏览",

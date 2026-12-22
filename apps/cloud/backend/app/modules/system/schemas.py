@@ -206,3 +206,27 @@ class 页面浏览记录请求(BaseModel):
 
     path: str = Field(default="/", max_length=500)
     article_id: UUID | None = None
+
+
+class 访客访问记录信息(BaseModel):
+    """访客访问记录。"""
+
+    id: UUID
+    ip: str
+    user_agent: str
+    path: str
+    visit_count: int
+    first_visited_at: datetime
+    last_visited_at: datetime
+
+
+class 访客访问列表信息(BaseModel):
+    """访客访问记录分页列表。"""
+
+    items: list[访客访问记录信息] = []
+    total: int
+    page: int
+    page_size: int
+    pages: int
+    total_visits: int
+    unique_visitors: int

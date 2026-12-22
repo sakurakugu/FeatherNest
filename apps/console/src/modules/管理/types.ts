@@ -288,3 +288,34 @@ export type PushContentType = 'text' | 'markdown' | 'html'
 export interface PushTokenCreated extends PushToken {
   token: string
 }
+
+/** 访客访问记录：相同 IP、设备标识与路径合并为一条并累计次数 */
+export interface 访客访问记录 {
+  id: string
+  ip: string
+  user_agent: string
+  path: string
+  visit_count: number
+  first_visited_at: string
+  last_visited_at: string
+}
+
+/** 访客访问记录查询参数 */
+export interface 访客访问列表查询 {
+  page: number
+  pageSize: number
+  keyword?: string
+  sortBy?: 'last_visited_at' | 'first_visited_at' | 'visit_count'
+  sortOrder?: 'asc' | 'desc'
+}
+
+/** 访客访问记录分页响应 */
+export interface 访客访问列表响应 {
+  items: 访客访问记录[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+  total_visits: number
+  unique_visitors: number
+}

@@ -16,6 +16,7 @@ const menuItems = computed(() => settings.toolsEnabled
 <template>
   <AppConsoleLayout
     title="所有工具"
+    storage-key="tools_sider_mode"
     :menu-items="menuItems"
   >
     <RouterView v-slot="{ Component }">

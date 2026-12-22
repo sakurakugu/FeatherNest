@@ -173,7 +173,7 @@ const 标签缓存键 = computed(() => {
 </script>
 
 <template>
-  <AppConsoleLayout title="控制台" :menu-items="menuOptions">
+  <AppConsoleLayout title="控制台" storage-key="dashboard_sider_mode" :menu-items="menuOptions">
     <div class="dashboard-workspace">
       <ConsoleTabBar />
       <div class="dashboard-workspace__body">

@@ -17,6 +17,8 @@ from app.modules.stats.service import (
     _博客统计缓存键,
     _限制单个待办单日得分,
     哈希客户端IP,
+    构建访客键,
+    记录页面浏览,
     迭代日期,
     待办完成聚合记录,
     近期访问聚合记录,
@@ -42,6 +44,14 @@ class 统计服务测试(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(first), 16)
         self.assertNotEqual(first, third)
+
+    def test_访客键在信息完全相同时稳定且任一字段变化即区分(self) -> None:
+        基准 = 构建访客键("127.0.0.1", "Mozilla/5.0", "/blog/demo")
+        self.assertEqual(基准, 构建访客键("127.0.0.1", "Mozilla/5.0", "/blog/demo"))
+        self.assertEqual(len(基准), 64)
+        self.assertNotEqual(基准, 构建访客键("127.0.0.2", "Mozilla/5.0", "/blog/demo"))
+        self.assertNotEqual(基准, 构建访客键("127.0.0.1", "Mozilla/5.0 Safari", "/blog/demo"))
+        self.assertNotEqual(基准, 构建访客键("127.0.0.1", "Mozilla/5.0", "/blog/other"))
 
     def test_单个待办单日得分会被限制在零到一之间(self) -> None:
         self.assertEqual(_限制单个待办单日得分(-0.5), 0.0)
@@ -210,6 +220,26 @@ class 页面浏览上报测试(unittest.IsolatedAsyncioTestCase):
 
         记录.assert_not_awaited()
         发放.assert_not_called()
+
+
+class 访客记录写入测试(unittest.IsolatedAsyncioTestCase):
+    """访客记录写入行为测试。"""
+
+    async def test_记录页面浏览会同时写入页面访问与访客访问记录(self) -> None:
+        db = AsyncMock()
+        body = 页面浏览记录请求(path="/blog/demo")
+        await 记录页面浏览(
+            db,
+            body=body,
+            client_ip="127.0.0.1",
+            user_agent="Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36",
+        )
+
+        db.add.assert_called_once()
+        db.execute.assert_awaited_once()
+        语句 = db.execute.await_args.args[0]
+        self.assertIn("ON CONFLICT", str(语句))
+        self.assertIn("visit_count", str(语句))
 
 
 if __name__ == "__main__":

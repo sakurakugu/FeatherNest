@@ -25,6 +25,8 @@ import type {
   评论批量操作,
   评论批量操作结果,
   评论状态,
+  访客访问列表响应,
+  访客访问列表查询,
 } from './types'
 
 export async function 获取公告列表(query: AnnouncementListQuery): Promise<AnnouncementListResponse> {
@@ -256,4 +258,19 @@ export async function 获取友链推送渠道(): Promise<友链推送渠道配�
 
 export async function 保存友链推送渠道(config: 友链推送渠道配置): Promise<void> {
   await api.put('/notifications/friend-link-channels', config)
+}
+
+export async function 获取访客访问列表(
+  query: 访客访问列表查询,
+): Promise<访客访问列表响应> {
+  const { data } = await api.get<访客访问列表响应>('/stats/visitors', {
+    params: {
+      page: query.page,
+      page_size: query.pageSize,
+      keyword: query.keyword?.trim() || undefined,
+      sort_by: query.sortBy ?? 'last_visited_at',
+      sort_order: query.sortOrder ?? 'desc',
+    },
+  })
+  return data
 }
