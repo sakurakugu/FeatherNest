@@ -94,7 +94,6 @@ async def _读取文件夹子树普通文件(db: AsyncSession, user: 用户, fol
         return []
     result = await db.execute(
         select(File).where(
-            File.purpose == FilePurpose.file,
             File.folder_id.in_(folder_ids),
         )
     )
@@ -111,7 +110,6 @@ async def 移入回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
     )
@@ -144,6 +142,8 @@ async def 移入回收站文件夹子树(db: AsyncSession, user: 用户, folder_
     target = folder_map.get(folder_id)
     if target is None or target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在")
+    if target.system_key is not None:
+        raise HTTPException(status_code=409, detail="系统分类文件夹不能移入回收站")
     if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
         raise HTTPException(status_code=409, detail="S3 存储桶入口目录不能移入回收站，请先移除存储桶映射")
 
@@ -199,7 +199,6 @@ async def 列出回收站资源(db: AsyncSession, user: 用户) -> FileTrashRead
 
     file_result = await db.execute(
         select(File).where(
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
     )
@@ -292,7 +291,6 @@ async def 恢复回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
     )
@@ -360,7 +358,6 @@ async def 彻底删除回收站文件(db: AsyncSession, user: 用户, file_id: U
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
         )
     )
@@ -416,7 +413,6 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
     file_result = await db.execute(
         select(File)
         .where(
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(True),
             File.purge_after <= resolved_now,
         )
@@ -449,7 +445,6 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
     if expired_folder_ids:
         folder_file_result = await db.execute(
             select(File).where(
-                File.purpose == FilePurpose.file,
                 File.is_deleted.is_(True),
                 File.folder_id.in_(expired_folder_ids),
             )

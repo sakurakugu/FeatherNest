@@ -11,9 +11,9 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.modules.articles.models import 分类, 文章, 文章图片
+from app.modules.articles.models import 分类, 文章
 from app.modules.files.explorer import 读取资源分页, 搜索资源, 获取资源管理器数据
-from app.modules.files.models import File, FileFolder, StorageCleanup
+from app.modules.files.models import File, FileFolder, FilePurpose, FileSpace, S3ObjectVersion, StorageCleanup
 from app.modules.media.models import 文娱条目, 文娱资源
 from app.modules.moments.models import 动态, 动态图片
 from app.modules.files import filesystem as service
@@ -31,7 +31,10 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         )
         self.addAsyncCleanup(engine.dispose)
         self.engine = engine.execution_options(schema_translate_map={None: schema})
-        models = [FileFolder, File, StorageCleanup, 分类, 文章, 文章图片, 动态, 动态图片, 文娱条目, 文娱资源]
+        models = [
+            FileFolder, File, StorageCleanup, FileSpace, S3ObjectVersion,
+            分类, 文章, 动态, 动态图片, 文娱条目, 文娱资源,
+        ]
         async with self.engine.begin() as conn:
             await conn.execute(CreateSchema(schema))
             await conn.exec_driver_sql(
@@ -129,7 +132,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             db.add_all([
                 self.文件("100%.txt"), self.文件("file_1.txt"),
-                文章图片(article=文章(title="进度100%", slug="percent"), storage_key="article", **image),
+                File(purpose=FilePurpose.article_image, article=文章(title="进度100%", slug="percent"), storage_key="article", **image),
                 动态图片(moment=动态(content="日常_记录"), storage_key="moment", **image),
                 文娱资源(media_item=文娱条目(title="影片", media_type="movie", status="done"),
                      asset_type="cover", original_name="cover.png", storage_key="cover"),
@@ -140,7 +143,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             listing = await 获取资源管理器数据(db, self.user, folder_id=None)
             self.assertEqual(len(listing.files), 5)
-            self.assertEqual(len(queries), 5)
+            self.assertEqual(len(queries), 6)
             for view in ["article-images", "moment-images", "media-assets"]:
                 page = await 读取资源分页(db, self.user, folder_id=None, view=view, sort="size-desc", keyword="", offset=0, limit=1)
                 self.assertEqual((page.file_count, len(page.files)), (1, 1))

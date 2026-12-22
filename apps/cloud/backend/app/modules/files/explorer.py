@@ -20,8 +20,6 @@ from app.modules.files.folders import (
 )
 from app.modules.files.models import File, FileFolder, FilePurpose
 from app.modules.files.presentation import (
-    构建文章图片文件读取,
-    构建文章图片搜索读取,
     构建文件读取,
     构建动态图片文件读取,
     构建动态图片搜索读取,
@@ -31,7 +29,8 @@ from app.modules.files.presentation import (
     排序资源管理器文件,
 )
 from app.modules.files.schemas import 文件视图, 文件排序, FilePageRead, FileExplorerRead, FileFolderRead, FileFolderSearchRead, FileSearchRead
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.files.system_folders import 获取公开缓存目录ID集合
+from app.modules.articles.models import 文章
 from app.modules.media.models import 文娱条目, 文娱资源
 from app.modules.moments.models import 动态, 动态图片
 
@@ -62,15 +61,22 @@ async def 获取资源管理器数据(
 
 
 async def _读取全部目录文件(db: AsyncSession, folder_id: UUID | None):
-    """供需要整个目录的调用方读取普通文件及根目录内容图片。"""
+    """供需要整个目录的调用方读取当前目录文件与根部的虚拟汇总视图。"""
     views: list[文件视图] = ["files"]
     if folder_id is None:
-        views.extend(["article-images", "moment-images", "media-assets"])
+        views.extend(["moment-images", "media-assets"])
     files = []
+    public_folder_ids = await 获取公开缓存目录ID集合(db)
     for view in views:
         query, model, _, _, build = _视图文件查询(view, folder_id)
         records = await db.scalars(query.order_by(model.created_at.desc()))
-        files.extend(build(record) for record in records)
+        if view in {"files", "article-images"}:
+            files.extend(
+                build(record, 公开可缓存=record.folder_id in public_folder_ids)
+                for record in records
+            )
+        else:
+            files.extend(build(record) for record in records)
     return files
 
 
@@ -78,13 +84,17 @@ def _视图文件查询(view: 文件视图, folder_id: UUID | None):
     """返回各视图的查询、模型、展示名称、大小及响应构造函数。"""
     if view == "files":
         query = select(File).where(
-            File.purpose == FilePurpose.file, File.is_deleted.is_(False), File.folder_id == folder_id,
+            File.is_deleted.is_(False), File.folder_id == folder_id,
         )
         return query, File, File.original_name, File.size, 构建文件读取
     if view == "article-images":
-        query = select(文章图片).join(文章图片.article).where(文章.is_deleted.is_(False))
-        query = query.options(contains_eager(文章图片.article).load_only(文章.title))
-        return query, 文章图片, 文章图片.original_name, 文章图片.size, 构建文章图片文件读取
+        not_deleted_articles = select(文章.id).where(文章.is_deleted.is_(False))
+        query = select(File).where(
+            File.purpose == FilePurpose.article_image,
+            File.is_deleted.is_(False),
+            File.article_id.in_(not_deleted_articles),
+        )
+        return query, File, File.original_name, File.size, 构建文件读取
     if view == "moment-images":
         query = select(动态图片).join(动态图片.moment).where(动态.is_deleted.is_(False))
         query = query.options(contains_eager(动态图片.moment).load_only(动态.content))
@@ -143,7 +153,14 @@ async def 读取资源分页(
         folder_map = {item.id: FileFolderRead.model_validate(item) for item in records}
     if file_ids:
         records = await db.scalars(query.where(model.id.in_(file_ids)))
-        file_map = {item.id: build(item) for item in records}
+        if view in {"files", "article-images"}:
+            public_folder_ids = await 获取公开缓存目录ID集合(db)
+            file_map = {
+                item.id: build(item, 公开可缓存=item.folder_id in public_folder_ids)
+                for item in records
+            }
+        else:
+            file_map = {item.id: build(item) for item in records}
     return FilePageRead(
         folders=[folder_map[key] for key in folder_ids if key in folder_map],
         files=[file_map[key] for key in file_ids if key in file_map],
@@ -170,6 +187,7 @@ async def 搜索资源(
             id=folder.id,
             parent_id=folder.parent_id,
             name=folder.name,
+            system_key=folder.system_key,
             path=构建文件夹完整路径(folder_map, folder),
             updated_at=folder.updated_at,
         )
@@ -179,38 +197,26 @@ async def 搜索资源(
 
     file_result = await db.execute(
         select(File)
+        .outerjoin(文章, File.article_id == 文章.id)
         .where(
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
-            func.lower(File.original_name).contains(normalized_keyword, autoescape=True),
+            or_(
+                func.lower(File.original_name).contains(normalized_keyword, autoescape=True),
+                func.lower(func.coalesce(文章.title, "")).contains(normalized_keyword, autoescape=True),
+            ),
         )
         .order_by(File.created_at.desc())
     )
     file_records = list(file_result.scalars().all())
+    public_folder_ids = await 获取公开缓存目录ID集合(db)
     matched_files = [
         构建搜索文件读取(
             record,
             path=构建文件夹完整路径(folder_map, folder_map.get(record.folder_id) if record.folder_id else None),
+            公开可缓存=record.folder_id in public_folder_ids,
         )
         for record in file_records
     ]
-    article_image_result = await db.execute(
-        select(文章图片)
-        .join(文章, 文章图片.article_id == 文章.id)
-        .where(
-            文章.is_deleted.is_(False),
-            or_(
-                func.lower(文章图片.original_name).contains(normalized_keyword, autoescape=True),
-                func.lower(文章.title).contains(normalized_keyword, autoescape=True),
-            ),
-        )
-        .options(contains_eager(文章图片.article).load_only(文章.title))
-        .order_by(文章图片.created_at.desc())
-    )
-    matched_files.extend(
-        构建文章图片搜索读取(record)
-        for record in article_image_result.scalars().all()
-    )
     moment_image_result = await db.execute(
         select(动态图片)
         .join(动态, 动态图片.moment_id == 动态.id)

@@ -21,11 +21,12 @@ from starlette.responses import Response, StreamingResponse
 from app.shared.auth.deps import (
     获取当前用户可选,
 )
-from app.modules.articles.models import 文章图片, 文章状态, 文章
+from app.modules.articles.models import 文章状态, 文章
 from app.modules.articles.permissions import 用户可否阅读文章
 from app.modules.moments.models import 动态图片
 from app.modules.moments.permissions import 用户可否阅读动态
 from app.modules.files.models import File, FilePurpose
+from app.modules.files.system_folders import 文件夹是否公开缓存
 from app.modules.media.models import 文娱资源, 文娱条目
 from app.modules.users.models import 用户
 from app.shared.db.session import get_db
@@ -35,9 +36,11 @@ from app.shared.storage.file_url import 验证已签署文件请求, 收集托�
 router = APIRouter(prefix="/files", tags=["public-files"])
 缩略图最大尺寸 = 512
 文件缓存秒数 = 300
+# 博客页面的其他图片（赞赏码等）内容不可变，允许长期公开缓存。
+其他图片缓存秒数 = 30 * 24 * 60 * 60
 
 
-def 用户可否管理已删除文章图片(user: 用户 | None, article_image: 文章图片) -> bool:
+def 用户可否管理已删除文章图片(user: 用户 | None, article_image: File) -> bool:
     """判断用户是否可读取已删除文章的图片。"""
     if user is None or article_image.article is None:
         return False
@@ -121,19 +124,19 @@ def 构建原文件ETag(
     )
 
 
-def 构建资源缓存头(etag: str, last_modified: datetime) -> dict[str, str]:
+def 构建资源缓存头(etag: str, last_modified: datetime, *, max_age: int = 文件缓存秒数) -> dict[str, str]:
     """构造资源缓存相关响应头。"""
     return {
-        "Cache-Control": f"private, max-age={文件缓存秒数}",
+        "Cache-Control": f"private, max-age={max_age}",
         "ETag": etag,
         "Last-Modified": format_datetime(规范化HTTP日期时间(last_modified), usegmt=True),
     }
 
 
-def 构建公开资源缓存头(etag: str, last_modified: datetime) -> dict[str, str]:
+def 构建公开资源缓存头(etag: str, last_modified: datetime, *, max_age: int = 文件缓存秒数) -> dict[str, str]:
     """构造可公开读取资源的缓存响应头。"""
-    headers = 构建资源缓存头(etag, last_modified)
-    headers["Cache-Control"] = f"public, max-age={文件缓存秒数}"
+    headers = 构建资源缓存头(etag, last_modified, max_age=max_age)
+    headers["Cache-Control"] = f"public, max-age={max_age}"
     return headers
 
 
@@ -227,6 +230,7 @@ async def 获取公开文件(
     """按对象存储路径返回文件内容，并对文章图片执行权限校验。"""
     resolved_user = user
     允许公开缓存 = False
+    公开缓存秒数 = 文件缓存秒数
     has_valid_signature = 验证已签署文件请求(
         storage_key,
         expires_at=expires,
@@ -242,13 +246,18 @@ async def 获取公开文件(
     source_created_at: datetime | None = None
 
     article_image_result = await db.execute(
-        select(文章图片)
-        .options(selectinload(文章图片.article).selectinload(文章.blog))
-        .where(文章图片.storage_key == storage_key)
+        select(File)
+        .options(selectinload(File.article).selectinload(文章.blog))
+        .where(
+            File.storage_key == storage_key,
+            File.purpose == FilePurpose.article_image,
+        )
     )
     article_image = article_image_result.scalar_one_or_none()
     if article_image is not None:
         article = article_image.article
+        if article is None or article_image.is_deleted:
+            raise HTTPException(status_code=404, detail="文件不存在")
         if article.is_deleted:
             if not 用户可否管理已删除文章图片(resolved_user, article_image):
                 raise HTTPException(status_code=404, detail="文件不存在")
@@ -316,19 +325,21 @@ async def 获取公开文件(
                 source_created_at = media_asset.created_at
             else:
                 file_result = await db.execute(
-                    select(File).where(
-                        File.storage_key == storage_key,
-                        File.purpose == FilePurpose.file,
-                    )
+                    select(File).where(File.storage_key == storage_key)
                 )
                 file_record = file_result.scalar_one_or_none()
                 if file_record is None:
                     raise HTTPException(status_code=404, detail="文件不存在")
-                if file_record.is_deleted:
+                if file_record.is_deleted or file_record.purpose == FilePurpose.article_image:
                     raise HTTPException(status_code=404, detail="文件不存在")
-                if not has_valid_signature:
-                    if resolved_user is None:
-                        raise HTTPException(status_code=401, detail="未登录")
+                允许公开缓存 = (
+                    file_record.purpose == FilePurpose.file
+                    and await 文件夹是否公开缓存(db, file_record.folder_id)
+                )
+                if 允许公开缓存:
+                    公开缓存秒数 = 其他图片缓存秒数
+                if not has_valid_signature and resolved_user is None and not 允许公开缓存:
+                    raise HTTPException(status_code=401, detail="未登录")
                 original_name = file_record.original_name
                 content_type = file_record.mime_type
                 source_size = file_record.size
@@ -348,7 +359,7 @@ async def 获取公开文件(
             height=resolved_thumbnail_height,
         )
         cache_headers = (
-            构建公开资源缓存头(etag, source_created_at)
+            构建公开资源缓存头(etag, source_created_at, max_age=公开缓存秒数)
             if 允许公开缓存
             else 构建资源缓存头(etag, source_created_at)
         )
@@ -393,7 +404,7 @@ async def 获取公开文件(
         source_created_at=source_created_at,
     )
     original_cache_headers = (
-        构建公开资源缓存头(original_etag, source_created_at)
+        构建公开资源缓存头(original_etag, source_created_at, max_age=公开缓存秒数)
         if 允许公开缓存
         else 构建资源缓存头(original_etag, source_created_at)
     )

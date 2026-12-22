@@ -6,6 +6,7 @@ import type {
 } from '../../core/shared'
 import {
   是否文章图片,
+  是否只读内容图片,
   是否内容图片,
   是否图片,
   是否可移动文件,
@@ -105,8 +106,9 @@ const emit = defineEmits<{
     <template v-else-if="右键菜单.scope === 'folder' && 右键菜单文件夹">
       <button type="button" class="context-menu__item" @click="emit('open-folder', 右键菜单文件夹.id)">打开文件夹</button>
       <button type="button" class="context-menu__item" @click="emit('download-folder', 右键菜单文件夹.id)">打包下载</button>
-      <button type="button" class="context-menu__item" @click="emit('rename-folder', 右键菜单文件夹)">重命名</button>
+      <button v-if="!右键菜单文件夹.system_key" type="button" class="context-menu__item" @click="emit('rename-folder', 右键菜单文件夹)">重命名</button>
       <button
+        v-if="!右键菜单文件夹.system_key"
         type="button"
         class="context-menu__item"
         @click="emit('move-folder', 右键菜单文件夹.id)"
@@ -120,7 +122,7 @@ const emit = defineEmits<{
       >
         {{ 当前右键菜单文件夹已选中 ? '取消选择' : '选择此文件夹' }}
       </button>
-      <button type="button" class="context-menu__item is-danger" @click="emit('delete-folder', 右键菜单文件夹)">
+      <button v-if="!右键菜单文件夹.system_key" type="button" class="context-menu__item is-danger" @click="emit('delete-folder', 右键菜单文件夹)">
         删除
       </button>
     </template>
@@ -152,7 +154,7 @@ const emit = defineEmits<{
         打开作品推荐
       </button>
       <button
-        v-else-if="是否全局搜索模式 && !是否内容图片(右键菜单文件)"
+        v-else-if="是否全局搜索模式 && !是否只读内容图片(右键菜单文件)"
         type="button"
         class="context-menu__item"
         @click="emit('open-file-folder', 右键菜单文件.folder_id)"
@@ -160,7 +162,7 @@ const emit = defineEmits<{
         打开所在目录
       </button>
       <button
-        v-if="!是否内容图片(右键菜单文件)"
+        v-if="!是否只读内容图片(右键菜单文件)"
         type="button"
         class="context-menu__item"
         @click="emit('download-file', 右键菜单文件.id)"
@@ -168,7 +170,7 @@ const emit = defineEmits<{
         直接下载
       </button>
       <button
-        v-if="!是否内容图片(右键菜单文件)"
+        v-if="!是否只读内容图片(右键菜单文件)"
         type="button"
         class="context-menu__item"
         @click="emit('rename-file', 右键菜单文件)"
@@ -199,7 +201,7 @@ const emit = defineEmits<{
         {{ 当前右键菜单文件已选中 ? '取消选择' : '选择此文件' }}
       </button>
       <button
-        v-if="!是否内容图片(右键菜单文件)"
+        v-if="!是否只读内容图片(右键菜单文件)"
         type="button"
         class="context-menu__item is-danger"
         @click="emit('delete-file', 右键菜单文件.id)"

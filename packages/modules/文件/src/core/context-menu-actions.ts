@@ -43,6 +43,7 @@ export function 处理目录树文件夹右键菜单触发(
     || data.isMediaAssets
     || data.isTrash
     || data.isDraft
+    || data.targetFolderId
     || 重命名目录ID === data.id
   ) {
     return null

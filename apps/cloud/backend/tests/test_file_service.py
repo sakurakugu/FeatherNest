@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from PIL import Image
 
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.articles.models import 文章
 from app.modules.files.archive import 构建归档文件路径
 from app.modules.files.explorer import 搜索资源
 from app.modules.files.folders import (
@@ -301,11 +301,13 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_awaited_once()
         db.delete.assert_not_called()
 
-    async def test_内容图片删除会提示回到内容模块管理(self) -> None:
+    async def test_文章图片删除会移入回收站(self) -> None:
         user = build_user()
         article = build_article(user, title="封面设计记录")
-        article_image = 文章图片(
+        article_image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面.png",
             storage_key="user/articles/cover.png",
@@ -315,16 +317,14 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             article=article,
         )
         db = AsyncMock()
-        db.execute.side_effect = [
-            SimpleNamespace(scalar_one_or_none=lambda: None),
-            SimpleNamespace(scalar_one_or_none=lambda: article_image),
-        ]
+        db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: article_image)
 
-        with self.assertRaisesRegex(Exception, "文章图片请在文章编辑器中管理"):
+        with patch("app.modules.files.trash.当前UTC时间", return_value=utc_dt(2026, 6, 6, 10, 0)):
             await 删除文件(db, user, article_image.id)
 
-        db.delete.assert_not_called()
-        db.commit.assert_not_called()
+        self.assertTrue(article_image.is_deleted)
+        self.assertEqual(article_image.purge_after, utc_dt(2026, 6, 6, 10, 0) + timedelta(days=回收站保留天数))
+        db.commit.assert_awaited_once()
 
     async def test_回收站只展示顶层已删除资源(self) -> None:
         user = build_user()
@@ -443,11 +443,13 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         db.commit.assert_awaited_once()
         清理任务.assert_awaited_once_with(db, ["user/files/doc.txt"])
 
-    async def test_重命名文章_avif_图片会自动纠正后缀(self) -> None:
+    async def test_重命名文章图片沿用统一文件重命名逻辑(self) -> None:
         user = build_user()
         article = build_article(user, title="封面设计记录")
-        article_image = 文章图片(
+        article_image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面插图.avif",
             storage_key="user/articles/cover.avif",
@@ -457,17 +459,17 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             article=article,
         )
         db = AsyncMock()
-        db.execute.side_effect = [
-            SimpleNamespace(scalar_one_or_none=lambda: None),
-            SimpleNamespace(scalar_one_or_none=lambda: article_image),
-        ]
+        db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: article_image)
 
-        result = await 重命名文件(db, user, file_id=article_image.id, original_name="封面插图.jpg")
+        async def move(db, node, *, parent_id, name, commit):
+            node.name = name
 
-        self.assertEqual(article_image.original_name, "封面插图.avif")
-        self.assertEqual(result.original_name, "封面插图.avif")
-        db.commit.assert_awaited_once()
-        db.refresh.assert_awaited_once_with(article_image)
+        with patch("app.modules.files.operations.移动节点", side_effect=move) as moved:
+            result = await 重命名文件(db, user, file_id=article_image.id, original_name="封面插图.jpg")
+
+        self.assertEqual(result.original_name, "封面插图.jpg")
+        self.assertEqual(result.purpose, FilePurpose.article_image)
+        moved.assert_awaited_once_with(db, article_image, parent_id=None, name="封面插图.jpg", commit=True)
 
     async def test_重命名动态_avif_图片会自动纠正后缀(self) -> None:
         user = build_user()
@@ -485,7 +487,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         db = AsyncMock()
         db.execute.side_effect = [
-            SimpleNamespace(scalar_one_or_none=lambda: None),
             SimpleNamespace(scalar_one_or_none=lambda: None),
             SimpleNamespace(scalar_one_or_none=lambda: moment_image),
         ]
@@ -552,11 +553,21 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.files[0].purpose, FilePurpose.file)
 
     @patch("app.shared.storage.file_url.time.time", return_value=1_700_000_000)
-    async def test_跨目录搜索会包含文章图片(self, _mock_time) -> None:
+    async def test_跨目录搜索会包含统一后的文章图片(self, _mock_time) -> None:
         user = build_user()
         article = build_article(user, title="封面设计记录")
-        article_image = 文章图片(
+        article_root = FileFolder(
+            id=uuid4(), parent_id=None, name="文章图片", system_key="article_images",
+            created_at=utc_dt(2026, 4, 7, 10, 0), updated_at=utc_dt(2026, 4, 7, 10, 0),
+        )
+        article_folder = FileFolder(
+            id=uuid4(), parent_id=article_root.id, name="封面设计记录",
+            created_at=utc_dt(2026, 4, 7, 10, 5), updated_at=utc_dt(2026, 4, 7, 10, 5),
+        )
+        article_image = File(
             id=uuid4(),
+            folder_id=article_folder.id,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面插图.png",
             storage_key="user/articles/cover.png",
@@ -567,13 +578,13 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         db = AsyncMock()
         db.execute.side_effect = [
-            build_scalars_result([]),
             build_scalars_result([article_image]),
+            build_scalars_result([article_root, article_folder]),
             build_scalars_result([]),
             build_scalars_result([]),
         ]
 
-        with patch("app.modules.files.explorer.列出用户文件夹", AsyncMock(return_value=[])):
+        with patch("app.modules.files.explorer.列出用户文件夹", AsyncMock(return_value=[article_root, article_folder])):
             result = await 搜索资源(db, user, keyword="封面")
 
         self.assertEqual([file.original_name for file in result.files], ["封面插图.png"])
@@ -759,7 +770,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         db.execute.side_effect = [
             build_scalars_result([selected_root_file, selected_root_file_same_name]),
             build_scalars_result([]),
-            build_scalars_result([]),
             build_scalars_result([nested_file, second_root_file]),
         ]
 
@@ -802,8 +812,18 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
     async def test_打包下载会包含文章图片目录(self) -> None:
         user = build_user()
         article = build_article(user, title="旅行手记")
-        article_image = 文章图片(
+        article_root = FileFolder(
+            id=uuid4(), parent_id=None, name="文章图片", system_key="article_images",
+            created_at=utc_dt(2026, 4, 7, 12, 0), updated_at=utc_dt(2026, 4, 7, 12, 0),
+        )
+        article_folder = FileFolder(
+            id=uuid4(), parent_id=article_root.id, name="旅行手记",
+            created_at=utc_dt(2026, 4, 7, 12, 5), updated_at=utc_dt(2026, 4, 7, 12, 5),
+        )
+        article_image = File(
             id=uuid4(),
+            folder_id=article_folder.id,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="photo.png",
             storage_key="storage/article-photo",
@@ -814,13 +834,12 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         db = AsyncMock()
         db.execute.side_effect = [
-            build_scalars_result([]),
             build_scalars_result([article_image]),
             build_scalars_result([]),
         ]
 
         with (
-            patch("app.modules.files.operations.列出用户文件夹", AsyncMock(return_value=[])),
+            patch("app.modules.files.operations.列出用户文件夹", AsyncMock(return_value=[article_root, article_folder])),
             patch(
                 "app.modules.files.archive.获取对象字节",
                 side_effect=lambda storage_key: (f"payload:{storage_key}".encode(), "application/octet-stream"),
@@ -854,7 +873,6 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         )
         db = AsyncMock()
         db.execute.side_effect = [
-            build_scalars_result([]),
             build_scalars_result([]),
             build_scalars_result([moment_image]),
         ]

@@ -99,7 +99,7 @@ class 存储服务测试(unittest.TestCase):
     def test_读取对象内容时会返回字节与媒体类型(self, minio_cls) -> None:
         client = minio_cls.return_value
         response = client.get_object.return_value
-        response.read.return_value = b"hello"
+        response.read.side_effect = [b"hello", b""]
         response.headers = {"Content-Type": "image/avif"}
 
         content, content_type = 获取对象字节("user-id/object-id.avif")

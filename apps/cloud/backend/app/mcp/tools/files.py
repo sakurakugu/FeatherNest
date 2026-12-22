@@ -13,14 +13,11 @@ from sqlalchemy.orm import selectinload
 
 from app.mcp.context import MCP调用上下文
 from app.mcp.registry import MCP工具定义, 注册工具
-from app.modules.articles.models import 文章, 文章图片
 from app.modules.files.explorer import 获取资源管理器数据, 搜索资源
 from app.modules.files.folders import 构建文件夹完整路径, 列出用户文件夹
-from app.modules.files.models import File, FileFolder, FilePurpose
+from app.modules.files.models import File, FileFolder
 from app.modules.files.operations import 创建文件夹, 删除文件, 删除文件夹, 移动文件, 移动文件夹, 重命名文件, 重命名文件夹
 from app.modules.files.presentation import (
-    构建文章图片路径,
-    构建文章图片文件读取,
     构建文件读取,
     构建动态图片路径,
     构建动态图片文件读取,
@@ -185,7 +182,6 @@ async def _读取普通文件(context: MCP调用上下文, file_id: UUID, *, is_
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(is_deleted),
         )
     )
@@ -208,18 +204,6 @@ async def _读取文件夹(context: MCP调用上下文, folder_id: UUID, *, is_d
     if folder is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文件夹不存在")
     return folder
-
-
-async def _读取文章图片(context: MCP调用上下文, file_id: UUID) -> 文章图片 | None:
-    """读取当前用户文章图片。"""
-    db = _获取MCP会话(context)
-    result = await db.execute(
-        select(文章图片)
-        .join(文章, 文章图片.article_id == 文章.id)
-        .where(文章图片.id == file_id, 文章.is_deleted.is_(False))
-        .options(selectinload(文章图片.article))
-    )
-    return result.scalar_one_or_none()
 
 
 async def _读取动态图片(context: MCP调用上下文, file_id: UUID) -> 动态图片 | None:
@@ -273,11 +257,11 @@ async def files_metadata_get(args: dict[str, Any], context: MCP调用上下文) 
             "path": 构建文件夹完整路径(folder_map, folder),
         }
 
-    if body.purpose in (None, "file"):
+    if body.purpose in (None, "file", "article_image"):
         try:
             record = await _读取普通文件(context, body.resource_id, is_deleted=body.is_deleted)
         except HTTPException:
-            if body.purpose == "file":
+            if body.purpose in ("file", "article_image"):
                 raise
         else:
             folders = await 列出用户文件夹(db, context.user, include_deleted=True)
@@ -290,15 +274,7 @@ async def files_metadata_get(args: dict[str, Any], context: MCP调用上下文) 
             }
 
     if body.is_deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="回收站只支持普通文件和普通文件夹")
-    if body.purpose in (None, "article_image") and (article_image := await _读取文章图片(context, body.resource_id)):
-        data = 构建文章图片文件读取(article_image)
-        return {
-            **_模型JSON(data),
-            "type": "file",
-            "path": 构建文章图片路径(data.article_title or "未命名文章"),
-            "write_policy": "readonly",
-        }
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="回收站只支持文件节点与文件夹")
     if body.purpose in (None, "moment_image") and (moment_image := await _读取动态图片(context, body.resource_id)):
         data = 构建动态图片文件读取(moment_image)
         return {
@@ -510,7 +486,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.list",
-        description="读取资源管理器目录树、当前目录普通文件夹和文件；根目录包含文章图片、动态图片和文娱资源。",
+        description="读取资源管理器目录树、当前目录文件夹与文件；文章图片已并入统一目录树，根目录另有动态图片和文娱资源汇总视图。",
         input_schema=文件资源管理器参数.model_json_schema(),
         permission="readonly",
         handler=files_explorer,
@@ -519,7 +495,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.search",
-        description="跨普通文件、文件夹、文章图片、动态图片和文娱资源搜索。",
+        description="跨文件节点（含文章图片）、文件夹、动态图片和文娱资源搜索。",
         input_schema=文件搜索参数.model_json_schema(),
         permission="readonly",
         handler=files_search,
@@ -537,7 +513,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.trash.list",
-        description="查看普通文件和普通文件夹回收站。",
+        description="查看文件节点和文件夹回收站。",
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         permission="readonly",
         handler=files_trash_list_handler,
@@ -546,7 +522,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.folder.create",
-        description="创建普通文件夹。",
+        description="创建文件夹。",
         input_schema=MCP文件夹创建参数.model_json_schema(),
         permission="full",
         handler=files_folder_create_handler,
@@ -555,7 +531,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.folder.rename",
-        description="重命名普通文件夹，必须提供 expected_updated_at。",
+        description="重命名文件夹，必须提供 expected_updated_at。",
         input_schema=MCP文件夹重命名参数.model_json_schema(),
         permission="full",
         handler=files_folder_rename_handler,
@@ -564,7 +540,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.folder.move",
-        description="移动普通文件夹，必须提供 expected_updated_at。",
+        description="移动文件夹，必须提供 expected_updated_at。",
         input_schema=MCP文件夹移动参数.model_json_schema(),
         permission="full",
         handler=files_folder_move_handler,
@@ -573,7 +549,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.folder.delete",
-        description="将普通文件夹移入回收站，不执行永久删除。",
+        description="将文件夹移入回收站，不执行永久删除。",
         input_schema=文件夹ID参数.model_json_schema(),
         permission="full",
         handler=files_folder_delete_handler,
@@ -582,7 +558,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.folder.restore",
-        description="从回收站恢复普通文件夹。",
+        description="从回收站恢复文件夹。",
         input_schema=文件夹ID参数.model_json_schema(),
         permission="full",
         handler=files_folder_restore_handler,
@@ -591,7 +567,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.file.rename",
-        description="重命名普通文件，必须提供 expected_updated_at；文章图片、动态图片和文娱资源保持只读。",
+        description="重命名文件节点，必须提供 expected_updated_at；动态图片和文娱资源保持只读。",
         input_schema=MCP文件重命名参数.model_json_schema(),
         permission="full",
         handler=files_rename,
@@ -600,7 +576,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.file.move",
-        description="移动普通文件到目标普通文件夹，必须提供 expected_updated_at。",
+        description="移动文件节点到目标文件夹，必须提供 expected_updated_at。",
         input_schema=MCP文件移动参数.model_json_schema(),
         permission="full",
         handler=files_move,
@@ -609,7 +585,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.file.delete",
-        description="将普通文件移入回收站，不执行永久删除。",
+        description="将文件节点移入回收站，不执行永久删除。",
         input_schema=文件ID参数.model_json_schema(),
         permission="full",
         handler=files_delete,
@@ -618,7 +594,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.file.restore",
-        description="从回收站恢复普通文件。",
+        description="从回收站恢复文件节点。",
         input_schema=文件ID参数.model_json_schema(),
         permission="full",
         handler=files_restore,

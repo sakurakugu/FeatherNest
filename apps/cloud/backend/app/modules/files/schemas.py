@@ -73,6 +73,7 @@ class FileFolderRead(文件响应):
     id: UUID
     parent_id: UUID | None
     name: str
+    system_key: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -83,6 +84,7 @@ class FileFolderTreeNodeRead(文件响应):
     id: UUID
     parent_id: UUID | None
     name: str
+    system_key: str | None = None
     children: list["FileFolderTreeNodeRead"] = Field(default_factory=list)
 
 
@@ -122,6 +124,7 @@ class FileFolderSearchRead(文件响应):
     id: UUID
     parent_id: UUID | None
     name: str
+    system_key: str | None = None
     path: str
     updated_at: datetime
 

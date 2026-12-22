@@ -106,6 +106,9 @@ const articleDate = computed(() => {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString()
 })
+
+/** 是否转载：来源字段有内容即视为转载。 */
+const 是转载 = computed(() => Boolean(props.article.source_url?.trim()))
 </script>
 
 <template>
@@ -126,13 +129,15 @@ const articleDate = computed(() => {
         </template>
       </a>
       <div class="article-meta">
-        <div v-if="article.pinned" class="pinned-row">
-          <span v-if="article.pinned" class="pinned-badge">
+        <div class="meta-row">
+          <span v-if="article.pinned" class="article-badge">
             <Icon icon="material-symbols:pinboard" />
             <span>置顶</span>
           </span>
-        </div>
-        <div class="meta-row">
+          <span v-if="是转载" class="article-badge">
+            <Icon icon="material-symbols:sync-rounded" />
+            <span>转载</span>
+          </span>
           <span class="meta-item">
             <span class="meta-icon"><Icon icon="material-symbols:calendar-today-outline-rounded" /></span>
             <span class="meta-text">{{ articleDate }}</span>
@@ -273,18 +278,11 @@ const articleDate = computed(() => {
   margin-bottom: 0.5rem;
 }
 
-.pinned-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.pinned-badge {
+.article-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+   flex-shrink: 0;
   font-size: 13px;
   font-weight: 700;
   padding: 6px 10px;
@@ -293,7 +291,7 @@ const articleDate = computed(() => {
   color: var(--btn-content);
 }
 
-.pinned-badge svg {
+.article-badge svg {
   width: 1.25rem;
   height: 1.25rem;
 }

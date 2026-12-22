@@ -2976,6 +2976,70 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/sponsor': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u8D5E\u8D4F\u516C\u5F00\u6570\u636E_api_v1_sponsor_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/sponsor/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put: operations['\u66F4\u65B0\u8D5E\u8D4F\u8BBE\u7F6E_api_v1_sponsor_settings_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/sponsor/records': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records_get']
+    put?: never
+    post: operations['\u521B\u5EFA\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/sponsor/records/{record_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records__record_id__delete']
+    options?: never
+    head?: never
+    patch: operations['\u66F4\u65B0\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records__record_id__patch']
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -3253,6 +3317,7 @@ export interface components {
       id: string
       parent_id: string | null
       name: string
+      system_key: string | null
       created_at: string
       updated_at: string
     }
@@ -3263,6 +3328,7 @@ export interface components {
       id: string
       parent_id: string | null
       name: string
+      system_key: string | null
       path: string
       updated_at: string
     }
@@ -3270,6 +3336,7 @@ export interface components {
       id: string
       parent_id: string | null
       name: string
+      system_key: string | null
       children: components['schemas']['FileFolderTreeNodeRead'][]
     }
     FileMove: {
@@ -3545,6 +3612,8 @@ export interface components {
       tags?: components['schemas']['app__modules__articles__schemas________2'][]
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
       created_at?: string | null
       last_edited_at?: string | null
       updated_at?: string | null
@@ -3670,6 +3739,8 @@ export interface components {
       pinned?: boolean
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
     }
     app__modules__articles__schemas________4: {
       title?: string | null
@@ -3682,6 +3753,8 @@ export interface components {
       pinned?: boolean | null
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
     }
     app__modules__articles__schemas________5: {
       name: string
@@ -3736,6 +3809,8 @@ export interface components {
       pinned?: boolean
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
     }
     'app__modules__articles__schemas_________-Output': {
       id: string
@@ -3752,6 +3827,8 @@ export interface components {
       pinned?: boolean
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
     }
     app__modules__articles__schemas__________1: {
       version?: 2
@@ -3789,6 +3866,8 @@ export interface components {
       pinned?: boolean
       series?: string | null
       series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
     }
     app__modules__articles__schemas__________4: {
       pinned: boolean
@@ -4608,6 +4687,69 @@ export interface components {
       started_at: string | null
       finished_at: string | null
       output: string
+    }
+    'app__modules__sponsor__schemas______-Input': {
+      name?: string
+      icon?: string
+      qr_code?: string
+      link?: string
+      description?: string
+      enabled?: boolean
+    }
+    'app__modules__sponsor__schemas______-Output': {
+      name: string
+      icon: string
+      qr_code: string
+      link: string
+      description: string
+      enabled: boolean
+    }
+    app__modules__sponsor__schemas__________1: {
+      title?: string
+      description?: string
+      usage?: string
+      show_sponsors_list?: boolean
+      show_button_in_post?: boolean
+      methods?: components['schemas']['app__modules__sponsor__schemas______-Input'][]
+    }
+    app__modules__sponsor__schemas__________2: {
+      name: string
+      amount?: string | null
+      sponsored_at?: string | null
+      sort_order?: number
+    }
+    app__modules__sponsor__schemas__________3: {
+      name?: string | null
+      amount?: string | null
+      sponsored_at?: string | null
+      sort_order?: number | null
+    }
+    app__modules__sponsor__schemas__________4: {
+      id: string
+      name: string
+      amount?: string | null
+      sponsored_at?: string | null
+      sort_order?: number
+      created_at: string
+      updated_at: string
+    }
+    app__modules__sponsor__schemas__________5: {
+      title?: string
+      description?: string
+      usage?: string
+      show_sponsors_list?: boolean
+      show_button_in_post?: boolean
+      methods?: components['schemas']['app__modules__sponsor__schemas______-Output'][]
+      sponsors?: components['schemas']['app__modules__sponsor__schemas__________4'][]
+    }
+    app__modules__sponsor__schemas__________6: {
+      title?: string
+      description?: string
+      usage?: string
+      show_sponsors_list?: boolean
+      show_button_in_post?: boolean
+      methods?: components['schemas']['app__modules__sponsor__schemas______-Output'][]
+      updated_at?: string | null
     }
     app__modules__system__schemas__SSG______2: {
       configured: boolean
@@ -10791,6 +10933,7 @@ export interface operations {
               | 'content'
               | 'word_count'
               | 'image_count'
+              | 'visibility'
             )
           | null
         sort_order?: string
@@ -11721,6 +11864,166 @@ export interface operations {
           'application/json': {
             [key: string]: string[]
           }
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u8D5E\u8D4F\u516C\u5F00\u6570\u636E_api_v1_sponsor_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__sponsor__schemas__________5']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u8D5E\u8D4F\u8BBE\u7F6E_api_v1_sponsor_settings_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__sponsor__schemas__________1']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__sponsor__schemas__________6']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__sponsor__schemas__________4'][]
+        }
+      }
+    }
+  }
+  '\u521B\u5EFA\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__sponsor__schemas__________2']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__sponsor__schemas__________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records__record_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        record_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u6253\u8D4F\u8BB0\u5F55_api_v1_sponsor_records__record_id__patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        record_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__sponsor__schemas__________3']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__sponsor__schemas__________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

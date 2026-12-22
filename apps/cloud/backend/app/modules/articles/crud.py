@@ -11,6 +11,8 @@ from app.modules.articles.content import 计算字数, 从Markdown首行提取�
 from app.modules.feed.models import FeedItemType
 from app.modules.feed.service import 删除Feed条目, 清除Feed首页缓存, 同步文章Feed条目
 from app.modules.articles.models import 文章, 文章标签, 分类
+from app.modules.files.models import File, FileFolder, FileNode
+from app.modules.files.system_folders import 同步文章图片文件夹名称
 from app.modules.articles.permissions import 确保文章写入权限
 from app.modules.articles.queries import (
     获取已删除文章或404,
@@ -139,6 +141,9 @@ async def 更新文章(db: AsyncSession, article_id: str, body: 文章更新, us
     for key, value in data.items():
         setattr(article, key, value)
 
+    if title_was_provided:
+        await 同步文章图片文件夹名称(db, article)
+
     if "organization_state" in data:
         article.archived_at = current_time if article.organization_state == "archived" else None
 
@@ -194,6 +199,17 @@ async def 删除文章(db: AsyncSession, article_id: str, user: 用户, *, perma
         article = await 获取已删除文章或404(db, article_id)
         确保文章写入权限(article, user)
         image_storage_keys = await 列出文章图片存储键(db, article.id)
+        article_files = list((await db.execute(select(File).where(File.article_id == article.id))).scalars().all())
+        article_folder = await db.scalar(select(FileFolder).where(FileFolder.article_id == article.id))
+        for file_record in article_files:
+            await db.delete(file_record)
+        await db.flush()
+        if article_folder is not None:
+            remaining_child = await db.scalar(
+                select(FileNode.id).where(FileNode.parent_id == article_folder.id).limit(1)
+            )
+            if remaining_child is None:
+                await db.delete(article_folder)
         await 删除Feed条目(db, FeedItemType.article, article.id)
         await db.delete(article)
 

@@ -223,7 +223,6 @@ async def 查找同级文件(
     """按大小写敏感名称查找同级普通文件。"""
     query = (
         select(File)
-        .where(File.purpose == FilePurpose.file)
         .where(File.is_deleted.is_(False))
         .where(File.original_name == name)
         .where(File.folder_id.is_(None) if folder_id is None else File.folder_id == folder_id)
@@ -345,7 +344,7 @@ async def 解析资源(
 def _目录查询(folder_id: UUID | None, *, recursive: bool):
     """生成同级或可见子树内的目录和普通文件查询。"""
     folder_query = select(FileFolder).where(FileFolder.is_deleted.is_(False))
-    file_query = select(File).where(File.purpose == FilePurpose.file, File.is_deleted.is_(False))
+    file_query = select(File).where(File.is_deleted.is_(False))
     if not recursive:
         folder_query = folder_query.where(_目录条件(FileFolder, folder_id))
         file_query = file_query.where(File.folder_id == folder_id)
@@ -616,6 +615,8 @@ async def _准备写入目标(
     校验资源名称(destination[-1])
     if source.is_root or source.is_entry_root or not source.exists:
         raise 父路径不存在("源资源不存在")
+    if is_move and source.folder is not None and source.folder.system_key is not None:
+        raise 非法移动("系统分类文件夹不能移动")
     if 根.是根路径(destination):
         raise 非法移动("不能覆盖 文件 根目录")
     if not 路径在入口范围内(根, destination):
@@ -730,7 +731,8 @@ async def _复制单个文件(
     now = utcnow()
     record = File(
         folder_id=parent_id,
-        purpose=FilePurpose.file,
+        purpose=source.purpose,
+        article_id=source.article_id,
         original_name=name,
         storage_key=new_storage_key,
         size=source.size,
@@ -839,6 +841,8 @@ async def 移动节点(
     """按节点执行页面重命名与移动，共用名称、循环引用和写锁检查。"""
     await 锁定文件事务(db)
     await db.refresh(node)
+    if isinstance(node, FileFolder) and node.system_key is not None:
+        raise 非法移动("系统分类文件夹不能重命名或移动")
     校验资源名称(name)
     await 校验父目录有效(db, parent_id)
     await 校验节点写权限(db, node.parent_id, node.name, recursive=True)

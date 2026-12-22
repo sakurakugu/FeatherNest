@@ -127,6 +127,7 @@ export function 使用文件页面编辑(options: {
         id: draft.id,
         parent_id: draft.parentId,
         name: draft.name,
+        system_key: null,
         created_at: '',
         updated_at: '',
       },

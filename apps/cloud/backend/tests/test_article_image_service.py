@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from app.modules.articles.image import 列出文章图片
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.articles.models import 文章
+from app.modules.files.models import File, FilePurpose
 from app.modules.users.models import 用户
 
 
@@ -54,8 +55,10 @@ class 文章图片服务异步测试(unittest.IsolatedAsyncioTestCase):
     async def test_列出文章图片会返回可预览地址与缩略图(self, _mock_time) -> None:
         user = build_user()
         article = build_article(user)
-        image = 文章图片(
+        image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面图.avif",
             storage_key="user/articles/cover.avif",

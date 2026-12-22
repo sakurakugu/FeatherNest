@@ -31,6 +31,7 @@ from app.modules.moments.api import router as moments_router
 from app.modules.notifications.api import router as notifications_router
 from app.modules.scheduled_tasks.api import router as scheduled_tasks_router
 from app.modules.stats.api import router as stats_router
+from app.modules.sponsor.api import router as sponsor_router
 from app.modules.system.banner_api import router as banner_router
 from app.modules.system.api import router as admin_router
 from app.modules.todos.api import router as todos_router
@@ -75,6 +76,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         notifications_router,
         scheduled_tasks_router,
         banner_router,
+        sponsor_router,
     )
     for router in routers:
         app.include_router(router, prefix=API_V1_PREFIX)

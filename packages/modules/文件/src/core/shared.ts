@@ -35,8 +35,23 @@ export interface 目录树节点 extends FileTreeNode {
   isArticleImages?: boolean
   isMomentImages?: boolean
   isMediaAssets?: boolean
+  isOtherImages?: boolean
   isTrash?: boolean
   isDraft?: boolean
+  /** 根部的快捷入口所指向的真实文件夹 ID。 */
+  targetFolderId?: string
+}
+
+/** 判断目录树节点是否属于「图片」分类（显示图片图标）。 */
+export function 是否为图片分类节点(node: 目录树节点) {
+  return Boolean(
+    node.isArticleImages
+      || node.isMomentImages
+      || node.isMediaAssets
+      || node.isOtherImages
+      || node.system_key === 文章图片系统键
+      || node.system_key === 其他图片系统键,
+  )
 }
 
 export interface 右键菜单状态 {
@@ -77,6 +92,11 @@ export const 根目录节点键 = '__root__'
 export const 文章图片节点键 = '__article_images__'
 export const 动态图片节点键 = '__moment_images__'
 export const 文娱图片节点键 = '__media_assets__'
+export const 其他图片节点键 = '__other_images__'
+export const 嵌套动态图片节点键 = '__nested_moment_images__'
+export const 嵌套文娱图片节点键 = '__nested_media_assets__'
+export const 文章图片系统键 = 'article_images'
+export const 其他图片系统键 = 'other_images'
 export const 回收站节点键 = '__trash__'
 export const 拖拽数据类型 = 'application/x-feathernest-resource'
 export const 根目录名称 = '全部文件'
@@ -87,6 +107,7 @@ export const 分隔线宽度 = 20
 export const 文章图片标签 = '文章图片'
 export const 动态图片标签 = '动态图片'
 export const 文娱图片标签 = '文娱图片'
+export const 其他图片标签 = '其他图片'
 export const 回收站标签 = '回收站'
 export const 新建目录临时节点键 = '__creating_folder__'
 export const 右侧新建文件夹临时资源键 = '__creating_folder_in_list__'
@@ -235,6 +256,7 @@ export function 从目录树节点构建文件夹(node: FileTreeNode): FileFolde
     id: node.id,
     parent_id: node.parent_id,
     name: node.name,
+    system_key: node.system_key,
     created_at: '',
     updated_at: '',
   }
@@ -256,6 +278,7 @@ export function 插入新建目录节点(
     id: draft.id,
     parent_id: draft.parentId,
     name: draft.name,
+    system_key: null,
     isDraft: true,
     children: [],
   }

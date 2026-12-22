@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from app.modules.articles.models import 文章图片
+from sqlalchemy import inspect as sa_inspect
+
 from app.modules.files.models import File, FilePurpose
 from app.modules.files.schemas import FileRead, FileSearchItemRead
 from app.modules.media.models import 文娱资源
 from app.modules.moments.models import 动态图片
 from app.modules.moments.presentation import 构建动态摘要标题
+from app.shared.storage.client import 构建公开URL
 from app.shared.storage.file_url import 构建公开文件URL, 构建签名文件URL
 
 根目录名称 = "全部文件"
@@ -47,39 +49,35 @@ def 构建稳定缩略图URL(storage_key: str, mime_type: str) -> str | None:
     )
 
 
-def 构建文件读取(record: File) -> FileRead:
-    """将普通文件模型转换为统一的文件响应。"""
+def _读取文章标题(record: File) -> str | None:
+    """在文章关系已经加载时返回文章标题，避免异步上下文中的隐式懒加载。"""
+    if "article" in sa_inspect(record).unloaded:
+        return None
+    return record.article.title if record.article is not None else None
+
+
+def 构建文件读取(record: File, *, 公开可缓存: bool = False) -> FileRead:
+    """将文件模型转换为统一的文件响应。"""
+    article_title = _读取文章标题(record)
     return FileRead(
         id=record.id,
         folder_id=record.folder_id,
         purpose=record.purpose.value,
         original_name=record.original_name,
-        url=构建签名文件URL(record.storage_key),
+        url=构建公开URL(record.storage_key) if 公开可缓存 else 构建签名文件URL(record.storage_key),
         thumbnail_url=构建稳定缩略图URL(record.storage_key, record.mime_type),
         size=record.size,
         mime_type=record.mime_type,
         created_at=record.created_at,
         updated_at=record.updated_at,
-    )
-
-
-def 构建文章图片文件读取(record: 文章图片) -> FileRead:
-    """将文章图片模型转换为统一的文件响应。"""
-    article_title = record.article.title if record.article is not None else "未命名文章"
-    return FileRead(
-        id=record.id,
-        folder_id=None,
-        purpose=FilePurpose.article_image.value,
-        original_name=record.original_name,
-        url=构建签名文件URL(record.storage_key),
-        thumbnail_url=构建稳定缩略图URL(record.storage_key, record.mime_type),
-        size=record.size,
-        mime_type=record.mime_type,
-        created_at=record.created_at,
-        updated_at=record.created_at,
         article_id=record.article_id,
         article_title=article_title,
     )
+
+
+def 构建文章图片文件读取(record: File) -> FileRead:
+    """将文章图片文件转换为统一的文件响应。"""
+    return 构建文件读取(record)
 
 
 def 构建动态图片文件读取(record: 动态图片) -> FileRead:
@@ -123,41 +121,30 @@ def 构建文娱资源文件读取(record: 文娱资源) -> FileRead:
     )
 
 
-def 构建搜索文件读取(record: File, *, path: str) -> FileSearchItemRead:
-    """将普通文件模型转换为搜索结果项。"""
+def 构建搜索文件读取(record: File, *, path: str, 公开可缓存: bool = False) -> FileSearchItemRead:
+    """将文件模型转换为搜索结果项。"""
+    article_title = _读取文章标题(record)
     return FileSearchItemRead(
         id=record.id,
         folder_id=record.folder_id,
         purpose=record.purpose.value,
         original_name=record.original_name,
-        url=构建签名文件URL(record.storage_key),
+        url=构建公开URL(record.storage_key) if 公开可缓存 else 构建签名文件URL(record.storage_key),
         thumbnail_url=构建稳定缩略图URL(record.storage_key, record.mime_type),
         size=record.size,
         mime_type=record.mime_type,
         created_at=record.created_at,
         updated_at=record.updated_at,
         path=path,
-    )
-
-
-def 构建文章图片搜索读取(record: 文章图片) -> FileSearchItemRead:
-    """将文章图片模型转换为搜索结果项。"""
-    article_title = record.article.title if record.article is not None else "未命名文章"
-    return FileSearchItemRead(
-        id=record.id,
-        folder_id=None,
-        purpose=FilePurpose.article_image.value,
-        original_name=record.original_name,
-        url=构建签名文件URL(record.storage_key),
-        thumbnail_url=构建稳定缩略图URL(record.storage_key, record.mime_type),
-        size=record.size,
-        mime_type=record.mime_type,
-        created_at=record.created_at,
-        updated_at=record.created_at,
-        path=构建文章图片路径(article_title),
         article_id=record.article_id,
         article_title=article_title,
     )
+
+
+def 构建文章图片搜索读取(record: File) -> FileSearchItemRead:
+    """将文章图片文件转换为搜索结果项。"""
+    article_title = _读取文章标题(record) or "未命名文章"
+    return 构建搜索文件读取(record, path=构建文章图片路径(article_title))
 
 
 def 构建动态图片搜索读取(record: 动态图片) -> FileSearchItemRead:

@@ -32,10 +32,16 @@ import {
   搜索范围选项,
   插入新建目录节点,
   是否匹配搜索关键词,
+  其他图片标签,
+  其他图片节点键,
+  其他图片系统键,
   文章图片标签,
   文章图片节点键,
+  文章图片系统键,
   动态图片标签,
   动态图片节点键,
+  嵌套动态图片节点键,
+  嵌套文娱图片节点键,
   文娱图片标签,
   文娱图片节点键,
   回收站标签,
@@ -253,43 +259,109 @@ const {
 const 普通目录树数据 = computed<目录树节点[]>(() =>
   插入新建目录节点(资源数据.value?.tree ?? [], 新建目录草稿状态.value),
 )
-const 目录树数据 = computed<目录树节点[]>(() => [
-  {
+const 系统分类文件夹 = computed(() => {
+  const 根级节点 = 普通目录树数据.value
+  return {
+    文章图片: 根级节点.find((node) => node.system_key === 文章图片系统键) ?? null,
+    其他图片: 根级节点.find((node) => node.system_key === 其他图片系统键) ?? null,
+  }
+})
+const 目录树数据 = computed<目录树节点[]>(() => {
+  const 全部文件子节点: 目录树节点[] = [
+    ...普通目录树数据.value,
+    {
+      id: 嵌套动态图片节点键,
+      parent_id: null,
+      name: 动态图片标签,
+      system_key: null,
+      isMomentImages: true,
+      children: [],
+    },
+    {
+      id: 嵌套文娱图片节点键,
+      parent_id: null,
+      name: 文娱图片标签,
+      system_key: null,
+      isMediaAssets: true,
+      children: [],
+    },
+  ]
+  const 根节点: 目录树节点 = {
     id: 根目录节点键,
     parent_id: null,
     name: 根目录名称,
+    system_key: null,
     isRoot: true,
-    children: 普通目录树数据.value,
-  },
-  {
-    id: 文章图片节点键,
-    parent_id: null,
-    name: 文章图片标签,
-    isArticleImages: true,
-    children: [],
-  },
-  {
-    id: 动态图片节点键,
-    parent_id: null,
-    name: 动态图片标签,
-    isMomentImages: true,
-    children: [],
-  },
-  {
-    id: 文娱图片节点键,
-    parent_id: null,
-    name: 文娱图片标签,
-    isMediaAssets: true,
-    children: [],
-  },
-  {
-    id: 回收站节点键,
-    parent_id: null,
-    name: 回收站标签,
-    isTrash: true,
-    children: [],
-  },
-])
+    children: 全部文件子节点,
+  }
+  const 快捷入口: 目录树节点[] = [
+    {
+      id: 文章图片节点键,
+      parent_id: null,
+      name: 文章图片标签,
+      system_key: null,
+      isArticleImages: true,
+      children: [],
+    },
+    {
+      id: 动态图片节点键,
+      parent_id: null,
+      name: 动态图片标签,
+      system_key: null,
+      isMomentImages: true,
+      children: [],
+    },
+    {
+      id: 文娱图片节点键,
+      parent_id: null,
+      name: 文娱图片标签,
+      system_key: null,
+      isMediaAssets: true,
+      children: [],
+    },
+    ...(系统分类文件夹.value.其他图片
+      ? [{
+          id: 其他图片节点键,
+          parent_id: null,
+          name: 其他图片标签,
+          system_key: null,
+          isOtherImages: true,
+          targetFolderId: 系统分类文件夹.value.其他图片.id,
+          children: [],
+        }]
+      : []),
+    {
+      id: 回收站节点键,
+      parent_id: null,
+      name: 回收站标签,
+      system_key: null,
+      isTrash: true,
+      children: [],
+    },
+  ]
+  return [根节点, ...快捷入口]
+})
+
+const 可移动目标目录树 = computed<目录树节点[]>(() =>
+  过滤可移动目标目录(目录树数据.value),
+)
+
+function 过滤可移动目标目录(source: 目录树节点[]): 目录树节点[] {
+  return source
+    .filter(
+      (node) =>
+        node.isRoot
+        || !(
+          node.isArticleImages
+          || node.isMomentImages
+          || node.isMediaAssets
+          || node.isTrash
+          || node.isDraft
+          || node.targetFolderId
+        ),
+    )
+    .map((node) => ({ ...node, children: 过滤可移动目标目录(node.children) }))
+}
 
 const 回收站列表 = computed<FileTrashItem[]>(() =>
   回收站数据.value.items.filter((item) => 是否匹配搜索关键词(item.name, 搜索关键词.value)),
@@ -886,7 +958,7 @@ const {
     <FilesMoveDialog
       :visible="移动对话框可见"
       :待移动资源数量="待移动资源列表.length"
-      :目录树数据="目录树数据"
+      :目录树数据="可移动目标目录树"
       :移动目标目录-id="移动目标目录ID"
       :根目录名称="根目录名称"
       :根目录节点键="根目录节点键"

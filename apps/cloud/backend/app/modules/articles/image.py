@@ -9,11 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import 用户
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.articles.models import 文章
 from app.modules.articles.permissions import 确保文章写入权限
 from app.modules.articles.queries import 获取文章或404
 from app.modules.articles.schemas import 文章图片信息
+from app.modules.files.models import File, FilePurpose
 from app.modules.files.operations import 最大上传字节数
+from app.modules.files.system_folders import 获取或创建文章图片文件夹, 生成唯一文件名
+from app.modules.files.trash import 移入回收站文件记录
 from app.modules.files.upload_preparation import 是否为图片上传, 准备上传载荷
 from app.shared.storage.client import (
     构建公开URL,
@@ -31,7 +34,7 @@ def 构建文章图片目录(article_id: str) -> str:
     return f"articles/{article_id}"
 
 
-def 构建文章图片读取(record: 文章图片, *, used_by_publication: bool = False) -> 文章图片信息:
+def 构建文章图片读取(record: File, *, used_by_publication: bool = False) -> 文章图片信息:
     """构造文章图片响应。"""
     thumbnail_url = None
     if record.mime_type.startswith("image/") and record.mime_type != "image/svg+xml":
@@ -56,6 +59,15 @@ def 构建文章图片读取(record: 文章图片, *, used_by_publication: bool 
     )
 
 
+def _文章图片查询(article_id):
+    """返回当前文章未删除的图片文件查询。"""
+    return select(File).where(
+        File.purpose == FilePurpose.article_image,
+        File.article_id == article_id,
+        File.is_deleted.is_(False),
+    )
+
+
 async def 列出文章图片(
     db: AsyncSession,
     user: 用户,
@@ -66,9 +78,7 @@ async def 列出文章图片(
     确保文章写入权限(article, user)
 
     result = await db.execute(
-        select(文章图片)
-        .where(文章图片.article_id == article.id)
-        .order_by(文章图片.created_at.desc())
+        _文章图片查询(article.id).order_by(File.created_at.desc())
     )
     blog = article.blog
     publication_keys = 收集托管文件存储键(blog.content, blog.cover_url) if blog else set()
@@ -77,11 +87,13 @@ async def 列出文章图片(
 
 
 async def 删除文章图片(db: AsyncSession, user: 用户, article_id: str, image_id: str) -> None:
-    """仅删除文章与发布快照都未引用的图片。"""
+    """仅删除文章与发布快照都未引用的图片，复用文件回收站能力。"""
     await db.execute(select(文章.id).where(文章.id == article_id).with_for_update())
     article = await 获取文章或404(db, article_id)
     确保文章写入权限(article, user)
-    result = await db.execute(select(文章图片).where(文章图片.id == image_id, 文章图片.article_id == article.id))
+    result = await db.execute(
+        _文章图片查询(article.id).where(File.id == image_id)
+    )
     record = result.scalar_one_or_none()
     if record is None:
         raise HTTPException(status_code=404, detail="图片不存在")
@@ -90,10 +102,7 @@ async def 删除文章图片(db: AsyncSession, user: 用户, article_id: str, im
         referenced |= 收集托管文件存储键(article.blog.content, article.blog.cover_url)
     if record.storage_key in referenced:
         raise HTTPException(status_code=409, detail="图片仍被文章或发布版本引用，不能删除")
-    key = record.storage_key
-    await db.delete(record)
-    await db.commit()
-    尽力删除对象(key)
+    await 移入回收站文件记录(db, user, record.id, commit=True)
     logger.info("已删除未使用文章图片，文章=%s，图片=%s", article_id, image_id)
 
 
@@ -103,7 +112,7 @@ async def 上传文章图片(
     article_id: str,
     file: UploadFile,
 ) -> 文章图片信息:
-    """上传文章图片并返回访问地址。"""
+    """上传文章图片到「文章图片」下对应文章文件夹并返回访问地址。"""
     article = await 获取文章或404(db, article_id)
     确保文章写入权限(article, user)
 
@@ -122,6 +131,8 @@ async def 上传文章图片(
         content=content,
         compress_static_images=True,
     )
+    folder = await 获取或创建文章图片文件夹(db, article)
+    original_name = await 生成唯一文件名(db, folder.id, prepared_upload.original_name)
     storage_key = 构建内容存储键(
         prepared_upload.storage_name,
         directory=构建文章图片目录(article_id),
@@ -132,9 +143,11 @@ async def 上传文章图片(
         content_type=prepared_upload.content_type,
     )
 
-    record = 文章图片(
+    record = File(
+        folder_id=folder.id,
+        purpose=FilePurpose.article_image,
         article_id=article.id,
-        original_name=prepared_upload.original_name,
+        original_name=original_name,
         storage_key=storage_key,
         size=len(prepared_upload.content),
         mime_type=prepared_upload.content_type,

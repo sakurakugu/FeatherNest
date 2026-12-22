@@ -907,6 +907,8 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
             password_hash="x",
         )
         db = AsyncMock()
+        db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+        db.scalar.return_value = None
 
         with (
             patch("app.modules.articles.crud.获取已删除文章或404", AsyncMock(return_value=article)),

@@ -28,6 +28,7 @@ def 构建文件夹树节点(folders: list[FileFolder]) -> list[FileFolderTreeNo
                 id=folder.id,
                 parent_id=folder.parent_id,
                 name=folder.name,
+                system_key=folder.system_key,
                 children=build_nodes(folder.id),
             )
             for folder in children_map.get(parent_id, [])

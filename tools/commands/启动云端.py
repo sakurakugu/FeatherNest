@@ -132,7 +132,9 @@ def 确保后端环境(use_venv: bool) -> None:
 
     _安装应用依赖(
         source_file=requirements_txt,
-        hash_key="backend_requirements",
+        # 同一份 requirements.txt 在不同解释器下的安装结果不同，
+        # 哈希按解释器区分，避免切换 --venv 后因哈希相同而跳过安装。
+        hash_key=f"backend_requirements:{py.resolve()}",
         label="后端",
         install=lambda: subprocess.run(
             [str(py), "-m", "pip", "install", "-q", "-r", "requirements.txt"],

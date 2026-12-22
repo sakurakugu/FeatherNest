@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { sponsorConfig } from '@feathernest/module-blog/widgets'
+import { 使用赞赏存储 } from '@feathernest/module-blog'
 import { UniversalAvatar } from '@feathernest/ui'
 import { ElCard, ElEmpty } from 'element-plus'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 
-const title = computed(() => sponsorConfig.title || '赞助支持')
-const description = computed(() => sponsorConfig.description || '如果我的文章对你有帮助，欢迎赞助支持！')
-const enabledMethods = computed(() => sponsorConfig.methods.filter((m) => m.enabled))
-const showSponsorsList = computed(() => sponsorConfig.showSponsorsList)
-const sponsors = computed(() => sponsorConfig.sponsors || [])
+const 赞赏 = 使用赞赏存储()
+onMounted(() => {
+  void 赞赏.ensureSponsorLoaded()
+})
+
+const sponsorConfig = computed(() => 赞赏.data)
+const title = computed(() => sponsorConfig.value.title || '赞助支持')
+const description = computed(
+  () => sponsorConfig.value.description || '如果我的文章对你有帮助，欢迎赞助支持！',
+)
+const enabledMethods = computed(() => 赞赏.enabledMethods)
+const showSponsorsList = computed(() => sponsorConfig.value.show_sponsors_list)
+const sponsors = computed(() => sponsorConfig.value.sponsors || [])
 </script>
 
 <template>
@@ -41,8 +49,8 @@ const sponsors = computed(() => sponsorConfig.sponsors || [])
 
           <p v-if="method.description" class="method-desc">{{ method.description }}</p>
 
-          <div v-if="method.qrCode" class="method-qr-wrapper">
-            <img :src="method.qrCode" :alt="`${method.name} 扫码赞助`" class="method-qr" loading="lazy">
+          <div v-if="method.qr_code" class="method-qr-wrapper">
+            <img :src="method.qr_code" :alt="`${method.name} 扫码赞助`" class="method-qr" loading="lazy">
           </div>
 
           <a
@@ -72,7 +80,7 @@ const sponsors = computed(() => sponsorConfig.sponsors || [])
       </div>
 
       <div v-if="sponsors.length > 0" class="sponsor-grid">
-        <div v-for="sponsor in sponsors" :key="sponsor.name + (sponsor.date || '')" class="sponsor-item">
+        <div v-for="sponsor in sponsors" :key="sponsor.name + (sponsor.sponsored_at || '')" class="sponsor-item">
           <UniversalAvatar
             :text="sponsor.name.charAt(0)"
             :size="36"
@@ -87,7 +95,7 @@ const sponsors = computed(() => sponsorConfig.sponsors || [])
               <span class="sponsor-name">{{ sponsor.name }}</span>
               <span v-if="sponsor.amount" class="sponsor-amount">{{ sponsor.amount }}</span>
             </div>
-            <span v-if="sponsor.date" class="sponsor-date">{{ new Date(sponsor.date).toLocaleDateString() }}</span>
+            <span v-if="sponsor.sponsored_at" class="sponsor-date">{{ new Date(sponsor.sponsored_at).toLocaleDateString() }}</span>
           </div>
         </div>
       </div>

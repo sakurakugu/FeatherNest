@@ -41,6 +41,10 @@ export function 使用文件页面导航上传(options: {
     if (data.isDraft || options.重命名目录ID.value === data.id) {
       return
     }
+    if (data.targetFolderId) {
+      void 进入文件夹(data.targetFolderId)
+      return
+    }
     if (data.isArticleImages) {
       void 打开文章图片视图()
       return

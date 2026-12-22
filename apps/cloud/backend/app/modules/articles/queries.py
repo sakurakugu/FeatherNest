@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.shared.db.sorting import 中文自然排序
 from app.shared.kernel.logger import get_logger
-from app.modules.articles.models import 文章, 文章图片, 文章标签, 文章状态, 分类, 标签, 博客发布
+from app.modules.articles.models import 文章, 文章标签, 文章状态, 分类, 标签, 博客发布
 from app.modules.articles.permissions import (
     构建博客可见文章条件,
     用户可否阅读文章,
@@ -84,8 +84,13 @@ async def 获取已删除文章或404(db: AsyncSession, article_id: str) -> 文�
 
 async def 列出文章图片存储键(db: AsyncSession, article_id: UUID) -> list[str]:
     """获取文章关联的全部图片对象键。"""
+    from app.modules.files.models import File, FilePurpose
+
     result = await db.execute(
-        select(文章图片.storage_key).where(文章图片.article_id == article_id)
+        select(File.storage_key).where(
+            File.article_id == article_id,
+            File.purpose == FilePurpose.article_image,
+        )
     )
     return list(result.scalars().all())
 

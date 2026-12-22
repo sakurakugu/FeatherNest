@@ -17,7 +17,6 @@ from app.modules.files.archive import (
     ArchiveEntry,
     构建归档字节,
     构建归档根名称映射,
-    构建文章图片归档路径,
     构建动态图片归档路径,
     构建常规文件归档路径,
     收集子孙文件夹ID,
@@ -26,44 +25,16 @@ from app.modules.files.folders import (
     get_folder_or_404,
     列出用户文件夹,
 )
-from app.modules.files.models import File, FileFolder, FilePurpose, FileSpace
-from app.modules.files.presentation import 构建文章图片文件读取, 构建文件读取, 构建动态图片文件读取
+from app.modules.files.models import File, FileFolder, FileSpace
+from app.modules.files.presentation import 构建文件读取, 构建动态图片文件读取
 from app.modules.files.schemas import FileRead
+from app.modules.files.system_folders import 文件夹是否公开缓存
 from app.modules.files.trash import 移入回收站文件记录, 移入回收站文件夹子树
-from app.modules.files.upload_preparation import (
-    是否为图片上传,
-    按内容类型规范化文件名,
-    准备上传载荷,
-)
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.files.upload_preparation import 按内容类型规范化文件名
 from app.modules.moments.models import 动态, 动态图片
-from app.shared.storage.client import (
-    构建存储键,
-    尽力删除对象,
-    upload_bytes,
-)
 
 最大上传字节数 = 10 * 1024 * 1024
 普通文件存储目录 = "files"
-文章图片存储目录 = "articles"
-
-
-def 解析存储目录(purpose: FilePurpose) -> str:
-    """根据文件用途返回对象存储目录。"""
-    if purpose is FilePurpose.article_image:
-        return 文章图片存储目录
-    return 普通文件存储目录
-
-
-def 是否应压缩静态图片(purpose: FilePurpose) -> bool:
-    """根据文件用途判断是否压缩静态位图。"""
-    return purpose is FilePurpose.article_image
-
-
-def 校验上传用途(filename: str, content_type: str, purpose: FilePurpose) -> None:
-    """校验上传内容是否符合用途约束。"""
-    if purpose is FilePurpose.article_image and not 是否为图片上传(filename, content_type):
-        raise HTTPException(status_code=400, detail="文章图片只允许上传图片文件")
 
 
 async def 构建归档载荷(
@@ -86,24 +57,11 @@ async def 构建归档载荷(
     if file_ids:
         file_result = await db.execute(
             select(File).where(
-                File.purpose == FilePurpose.file,
                 File.is_deleted.is_(False),
                 File.id.in_(file_ids),
             )
         )
         selected_files = list(file_result.scalars().all())
-    selected_article_images: list[文章图片] = []
-    if file_ids:
-        article_image_result = await db.execute(
-            select(文章图片)
-            .join(文章, 文章图片.article_id == 文章.id)
-            .where(
-                文章.is_deleted.is_(False),
-                文章图片.id.in_(file_ids),
-            )
-            .options(selectinload(文章图片.article))
-        )
-        selected_article_images = list(article_image_result.scalars().all())
     selected_moment_images: list[动态图片] = []
     if file_ids:
         moment_image_result = await db.execute(
@@ -116,7 +74,7 @@ async def 构建归档载荷(
             .options(selectinload(动态图片.moment))
         )
         selected_moment_images = list(moment_image_result.scalars().all())
-    if len(selected_files) + len(selected_article_images) + len(selected_moment_images) != len(set(file_ids)):
+    if len(selected_files) + len(selected_moment_images) != len(set(file_ids)):
         raise HTTPException(status_code=404, detail="存在无效的文件选择")
 
     descendant_folder_ids = 收集子孙文件夹ID(folder_map, selected_folder_ids)
@@ -124,7 +82,6 @@ async def 构建归档载荷(
     if descendant_folder_ids:
         folder_file_result = await db.execute(
             select(File).where(
-                File.purpose == FilePurpose.file,
                 File.is_deleted.is_(False),
                 File.folder_id.in_(descendant_folder_ids),
             )
@@ -150,15 +107,6 @@ async def 构建归档载荷(
         )
         for record in [*selected_files, *folder_file_records]
     ]
-    archive_entries.extend(
-        ArchiveEntry(
-            id=record.id,
-            original_name=record.original_name,
-            storage_key=record.storage_key,
-            archive_parts=构建文章图片归档路径(record),
-        )
-        for record in selected_article_images
-    )
     archive_entries.extend(
         ArchiveEntry(
             id=record.id,
@@ -200,6 +148,8 @@ async def 重命名文件夹(
 ) -> FileFolder:
     """重命名文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
+    if folder.system_key is not None:
+        raise HTTPException(409, "系统分类文件夹不能重命名")
     if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
         raise HTTPException(409, "S3 存储桶入口目录不能重命名")
     await 移动节点(db, folder, parent_id=folder.parent_id, name=name, commit=commit)
@@ -216,6 +166,8 @@ async def 移动文件夹(
 ) -> FileFolder:
     """移动文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
+    if folder.system_key is not None:
+        raise HTTPException(409, "系统分类文件夹不能移动")
     if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
         raise HTTPException(409, "S3 存储桶入口目录不能移动")
     await 移动节点(db, folder, parent_id=parent_id, name=folder.name, commit=commit)
@@ -230,67 +182,10 @@ async def 删除文件夹(
     commit: bool = True,
 ) -> None:
     """将文件夹移入回收站。"""
+    folder = await get_folder_or_404(db, user, folder_id)
+    if folder.system_key is not None:
+        raise HTTPException(409, "系统分类文件夹不能移入回收站")
     await 移入回收站文件夹子树(db, user, folder_id, commit=commit)
-
-
-async def 按用途上传文件(
-    db: AsyncSession,
-    user: 用户,
-    file: UploadFile,
-    *,
-    purpose: FilePurpose,
-    folder_id: UUID | None = None,
-) -> FileRead:
-    """按指定用途上传文件并持久化元数据。"""
-    content = await file.read()
-    if len(content) > 最大上传字节数:
-        raise HTTPException(status_code=413, detail="文件过大（最大 10MB）")
-
-    if purpose is not FilePurpose.file and folder_id is not None:
-        raise HTTPException(status_code=400, detail="当前文件类型不支持自定义目录")
-    if folder_id is not None:
-        await get_folder_or_404(db, user, folder_id)
-
-    original_filename = file.filename or ""
-    original_content_type = file.content_type or ""
-    校验上传用途(original_filename, original_content_type, purpose)
-
-    prepared_upload = 准备上传载荷(
-        filename=original_filename,
-        content_type=original_content_type,
-        content=content,
-        compress_static_images=是否应压缩静态图片(purpose),
-    )
-    storage_key = 构建存储键(
-        user.id,
-        prepared_upload.storage_name,
-        directory=解析存储目录(purpose),
-    )
-    upload_bytes(
-        storage_key=storage_key,
-        content=prepared_upload.content,
-        content_type=prepared_upload.content_type,
-    )
-
-    record = File(
-        folder_id=folder_id,
-        purpose=purpose,
-        original_name=prepared_upload.original_name,
-        storage_key=storage_key,
-        size=len(prepared_upload.content),
-        mime_type=prepared_upload.content_type,
-    )
-    db.add(record)
-
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        尽力删除对象(storage_key)
-        raise
-
-    await db.refresh(record)
-    return 构建文件读取(record)
 
 
 async def 上传文件(
@@ -307,14 +202,9 @@ async def 上传文件(
             db, user, parent_id=folder_id, name=file.filename or "file",
             mime_type=file.content_type, temp_path=temp_path, size=size, overwrite=False,
         )
-        return 构建文件读取(record)
+        return 构建文件读取(record, 公开可缓存=await 文件夹是否公开缓存(db, record.folder_id))
     finally:
         删除临时文件(temp_path)
-
-
-async def 上传文章图片(db: AsyncSession, user: 用户, file: UploadFile) -> FileRead:
-    """上传文章图片并在需要时压缩静态位图。"""
-    return await 按用途上传文件(db, user, file, purpose=FilePurpose.article_image)
 
 
 async def 移动文件(
@@ -325,11 +215,10 @@ async def 移动文件(
     folder_id: UUID | None,
     commit: bool = True,
 ) -> FileRead:
-    """移动普通文件。"""
+    """移动统一文件节点中的文件。"""
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
     )
@@ -338,7 +227,7 @@ async def 移动文件(
         raise HTTPException(status_code=404, detail="文件不存在")
 
     await 移动节点(db, record, parent_id=folder_id, name=record.name, commit=commit)
-    return 构建文件读取(record)
+    return 构建文件读取(record, 公开可缓存=await 文件夹是否公开缓存(db, record.folder_id))
 
 
 async def 重命名文件(
@@ -349,37 +238,17 @@ async def 重命名文件(
     original_name: str,
     commit: bool = True,
 ) -> FileRead:
-    """重命名普通文件、文章图片或动态图片。"""
+    """重命名统一文件节点，动态图片沿用旧模型逻辑。"""
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
     )
     record = result.scalar_one_or_none()
     if record is not None:
         await 移动节点(db, record, parent_id=record.parent_id, name=original_name, commit=commit)
-        return 构建文件读取(record)
-
-    article_image_result = await db.execute(
-        select(文章图片)
-        .join(文章, 文章图片.article_id == 文章.id)
-        .where(
-            文章图片.id == file_id,
-            文章.is_deleted.is_(False),
-        )
-        .options(selectinload(文章图片.article))
-    )
-    article_image = article_image_result.scalar_one_or_none()
-    if article_image is not None:
-        article_image.original_name = 按内容类型规范化文件名(original_name, article_image.mime_type)
-        if commit:
-            await db.commit()
-            await db.refresh(article_image)
-        else:
-            await db.flush()
-        return 构建文章图片文件读取(article_image)
+        return 构建文件读取(record, 公开可缓存=await 文件夹是否公开缓存(db, record.folder_id))
 
     moment_image_result = await db.execute(
         select(动态图片)
@@ -404,11 +273,10 @@ async def 重命名文件(
 
 
 async def 删除文件(db: AsyncSession, user: 用户, file_id: UUID, *, commit: bool = True) -> None:
-    """将普通文件移入回收站。"""
+    """将统一文件节点移入回收站，动态图片沿用旧限制。"""
     result = await db.execute(
         select(File).where(
             File.id == file_id,
-            File.purpose == FilePurpose.file,
             File.is_deleted.is_(False),
         )
     )
@@ -416,18 +284,6 @@ async def 删除文件(db: AsyncSession, user: 用户, file_id: UUID, *, commit:
     if record is not None:
         await 移入回收站文件记录(db, user, file_id, commit=commit)
         return
-
-    article_image_result = await db.execute(
-        select(文章图片)
-        .join(文章, 文章图片.article_id == 文章.id)
-        .where(
-            文章图片.id == file_id,
-            文章.is_deleted.is_(False),
-        )
-    )
-    article_image = article_image_result.scalar_one_or_none()
-    if article_image is not None:
-        raise HTTPException(status_code=400, detail="文章图片请在文章编辑器中管理")
 
     moment_image_result = await db.execute(
         select(动态图片)

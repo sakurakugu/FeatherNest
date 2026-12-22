@@ -49,8 +49,14 @@ export function 是否内容图片(file: 文件展示项) {
   return 是否文章图片(file) || 是否动态图片(file) || 是否文娱图片(file)
 }
 
+/** 仍由各自编辑器管理的只读内容图片（动态、文娱）。 */
+export function 是否只读内容图片(file: 文件展示项) {
+  return 是否动态图片(file) || 是否文娱图片(file)
+}
+
+/** 已并入统一文件管理、可直接管理的文件节点（含文章图片）。 */
 export function 是否普通文件(file: 文件展示项) {
-  return file.purpose === 'file'
+  return file.purpose === 'file' || 是否文章图片(file)
 }
 
 export function 是否可移动文件(file: 文件展示项) {
@@ -199,6 +205,10 @@ export function 获取资源图标(resource: 资源展示项) {
   }
   if (resource.type === 'file') {
     return 获取文件图标(resource.item)
+  }
+  if (resource.type === 'folder') {
+    const systemKey = resource.item.system_key
+    return systemKey === 'article_images' || systemKey === 'other_images' ? Picture : Folder
   }
   return undefined
 }

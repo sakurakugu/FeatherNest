@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue'
 import type { TreeInstance } from 'element-plus'
 import { ElIcon, ElTree } from 'element-plus'
 import { Delete, Folder, FolderOpened, Picture } from '@element-plus/icons-vue'
-import type { 目录树节点 } from '../../core/shared'
+import { 是否为图片分类节点, type 目录树节点 } from '../../core/shared'
 
 const props = defineProps<{
   正在上传: boolean
@@ -86,6 +86,7 @@ const emit = defineEmits<{
               data.isMediaAssets ||
               data.isTrash ||
               data.isDraft ||
+              data.targetFolderId ||
               重命名目录Id === data.id
                 ? null
                 : emit('drop-to-folder', data.isRoot ? null : data.id, $event)
@@ -96,7 +97,7 @@ const emit = defineEmits<{
                 :is="
                   data.isTrash
                     ? Delete
-                    : data.isArticleImages || data.isMomentImages || data.isMediaAssets
+                    : 是否为图片分类节点(data)
                       ? Picture
                       : (data.isRoot && 当前目录Id === null) ||
                           data.id === 当前目录Id ||

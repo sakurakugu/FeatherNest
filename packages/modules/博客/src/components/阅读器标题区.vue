@@ -5,11 +5,14 @@ import { computed } from 'vue'
 import { SegmentedSwitch } from '@feathernest/ui'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
-import { sponsorConfig } from '../constants/sponsorConfig'
+import { 使用赞赏存储 } from '../sponsor/store'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
 import SharePoster from './分享海报.vue'
 import { 格式化阅读时间 } from '../utils/阅读时间'
+
+const 赞赏 = 使用赞赏存储()
+void 赞赏.ensureSponsorLoaded()
 
 const props = defineProps<{
   article: ArticleRecord
@@ -109,7 +112,7 @@ const articleViewModeModel = computed({
           avatar="/头像.avif"
         />
         <ElButton
-          v-if="sponsorConfig.showButtonInPost"
+          v-if="赞赏.data.show_button_in_post"
           size="small"
           class="sponsor-btn"
           aria-label="赞助支持"

@@ -16,7 +16,7 @@ from PIL import Image
 from starlette.responses import Response, StreamingResponse
 
 from app.api.public_files import 构建原文件ETag, 构建缩略图ETag, 获取公开文件
-from app.modules.articles.models import 文章, 文章图片
+from app.modules.articles.models import 文章
 from app.modules.files.models import File, FilePurpose
 from app.modules.media.models import 文娱资源, 文娱条目
 from app.modules.users.models import 用户
@@ -318,8 +318,10 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             last_edited_at=utc_dt(2026, 4, 8, 17, 55),
             updated_at=utc_dt(2026, 4, 8, 17, 55),
         )
-        article_image = 文章图片(
+        article_image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面.avif",
             storage_key="owner/articles/cover.avif",
@@ -367,8 +369,10 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             last_edited_at=utc_dt(2026, 4, 8, 17, 55),
             updated_at=utc_dt(2026, 4, 8, 17, 55),
         )
-        article_image = 文章图片(
+        article_image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面.avif",
             storage_key="owner/articles/cover.avif",
@@ -409,8 +413,10 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
             last_edited_at=utc_dt(2026, 4, 8, 17, 55),
             updated_at=utc_dt(2026, 4, 8, 17, 55),
         )
-        article_image = 文章图片(
+        article_image = File(
             id=uuid4(),
+            folder_id=None,
+            purpose=FilePurpose.article_image,
             article_id=article.id,
             original_name="封面.avif",
             storage_key="owner/articles/cover.avif",
@@ -478,6 +484,37 @@ class 公开文件API测试(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, StreamingResponse)
         self.assertEqual(response.headers["Cache-Control"], "public, max-age=300")
         打开对象流.assert_called_once_with("owner/media/item/covers/cover.webp")
+
+    @patch("app.api.public_files.打开对象流")
+    async def test_其他图片未登录可读取并使用长期公开缓存(self, 打开对象流) -> None:
+        file_record = File(
+            id=uuid4(),
+            folder_id=uuid4(),
+            purpose=FilePurpose.file,
+            original_name="赞赏码.png",
+            storage_key="owner/files/zan.png",
+            size=12,
+            mime_type="image/png",
+            created_at=utc_dt(2026, 6, 1, 10, 0),
+        )
+        db = AsyncMock()
+        db.execute.side_effect = [
+            build_scalars_result(None),
+            build_scalars_result(None),
+            build_scalars_result(None),
+            build_scalars_result(file_record),
+        ]
+        打开对象流.return_value = SimpleNamespace(
+            chunks=iter([b"binary-image"]),
+            content_type="image/png",
+            content_length=12,
+        )
+        with patch("app.api.public_files.文件夹是否公开缓存", AsyncMock(return_value=True)):
+            response = await 获取公开文件("owner/files/zan.png", user=None, db=db)
+
+        self.assertIsInstance(response, StreamingResponse)
+        self.assertEqual(response.headers["Cache-Control"], "public, max-age=2592000")
+        打开对象流.assert_called_once_with("owner/files/zan.png")
 
 
 if __name__ == "__main__":

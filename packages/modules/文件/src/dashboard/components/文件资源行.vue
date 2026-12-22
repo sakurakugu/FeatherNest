@@ -169,7 +169,7 @@ function 处理预览点击(event: MouseEvent) {
     </div>
 
     <div v-if="isFolder" class="resource-row__icon resource-row__icon--folder">
-      <ElIcon><Folder /></ElIcon>
+      <ElIcon><component :is="fileIcon || Folder" /></ElIcon>
     </div>
     <div v-else-if="isImage" class="resource-row__preview">
       <img

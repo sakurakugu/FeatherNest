@@ -8,7 +8,12 @@ from uuid import UUID
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Index, JSON, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from typing import TYPE_CHECKING
+
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
+
+if TYPE_CHECKING:
+    from app.modules.articles.models import 文章
 
 from app.shared.db.session import Base
 from app.shared.db.timestamps import utcnow
@@ -38,10 +43,15 @@ class FileNode(Base):
         Index(
             "uq_file_nodes_active_name", "parent_id", "name", unique=True,
             postgresql_nulls_not_distinct=True,
-            postgresql_where=text("is_deleted = false AND purpose = 'file'"),
+            postgresql_where=text("is_deleted = false"),
         ),
         Index("ix_file_nodes_parent_deleted", "parent_id", "is_deleted"),
         Index("ix_file_nodes_purge_after", "is_deleted", "purge_after"),
+        Index(
+            "uq_file_nodes_system_key", "system_key", unique=True,
+            postgresql_where=text("system_key IS NOT NULL"),
+        ),
+        Index("ix_file_nodes_article_id", "article_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
@@ -49,6 +59,10 @@ class FileNode(Base):
     parent_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_nodes.id"))
     name: Mapped[str] = mapped_column(String(500), nullable=False)
     purpose: Mapped[FilePurpose] = mapped_column(Enum(FilePurpose, name="filepurpose"), default=FilePurpose.file, nullable=False)
+    system_key: Mapped[str | None] = mapped_column(String(50))
+    article_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("articles.id", ondelete="SET NULL")
+    )
     revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -58,6 +72,7 @@ class FileNode(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     parent: Mapped[FileNode | None] = relationship(remote_side=[id], back_populates="children")
     children: Mapped[list[FileNode]] = relationship(back_populates="parent", passive_deletes="all")
+    article: Mapped["文章 | None"] = relationship("文章", foreign_keys=[article_id], lazy="selectin")
 
     __mapper_args__ = {"polymorphic_on": kind, "version_id_col": revision}
 
