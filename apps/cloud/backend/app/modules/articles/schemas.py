@@ -8,7 +8,31 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.articles.credit import 解析文章署名链接
 from app.modules.users.schemas import 用户公开信息
+
+
+def _规范化作者名(value: object) -> str | None:
+    """去除作者名首尾空白，空字符串视为使用站点作者名。"""
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+def _校验来源链接(value: object) -> str | None:
+    """规范来源链接，支持纯 http(s) 地址或 Markdown 行内链接。"""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return value
+    normalized = value.strip()
+    if not normalized:
+        return None
+    if not 解析文章署名链接(normalized).href:
+        raise ValueError(
+            "来源链接需为 http(s) 地址，或使用 [显示文字](https://...) / [显示文字](@用户名) 的 Markdown 链接"
+        )
+    return normalized
 
 
 class 分类创建(BaseModel):
@@ -61,6 +85,8 @@ class 文章创建(BaseModel):
     pinned: bool = False
     series: str | None = Field(default=None, max_length=100)
     series_order: int | None = Field(default=None, ge=0)
+    author_name: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=500)
 
     @field_validator("series", mode="before")
     @classmethod
@@ -70,6 +96,16 @@ class 文章创建(BaseModel):
             stripped = value.strip()
             return stripped or None
         return value
+
+    @field_validator("author_name", mode="before")
+    @classmethod
+    def 规范化作者名(cls, value: object) -> str | None:
+        return _规范化作者名(value)
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def 校验来源链接(cls, value: object) -> str | None:
+        return _校验来源链接(value)
 
 
 class 文章草稿创建(BaseModel):
@@ -87,6 +123,8 @@ class 文章草稿创建(BaseModel):
     pinned: bool = False
     series: str | None = Field(default=None, max_length=100)
     series_order: int | None = Field(default=None, ge=0)
+    author_name: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=500)
 
     @field_validator("series", mode="before")
     @classmethod
@@ -96,6 +134,16 @@ class 文章草稿创建(BaseModel):
             stripped = value.strip()
             return stripped or None
         return value
+
+    @field_validator("author_name", mode="before")
+    @classmethod
+    def 规范化作者名(cls, value: object) -> str | None:
+        return _规范化作者名(value)
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def 校验来源链接(cls, value: object) -> str | None:
+        return _校验来源链接(value)
 
 
 class 文章更新(BaseModel):
@@ -112,6 +160,8 @@ class 文章更新(BaseModel):
     pinned: bool | None = None
     series: str | None = Field(default=None, max_length=100)
     series_order: int | None = Field(default=None, ge=0)
+    author_name: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=500)
 
     @field_validator("series", mode="before")
     @classmethod
@@ -121,6 +171,16 @@ class 文章更新(BaseModel):
             stripped = value.strip()
             return stripped or None
         return value
+
+    @field_validator("author_name", mode="before")
+    @classmethod
+    def 规范化作者名(cls, value: object) -> str | None:
+        return _规范化作者名(value)
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def 校验来源链接(cls, value: object) -> str | None:
+        return _校验来源链接(value)
 
     @field_validator("organization_state")
     @classmethod
@@ -157,6 +217,8 @@ class 文章迁移项(BaseModel):
     tags: list[迁移标签] = []
     series: str | None = Field(default=None, max_length=100)
     series_order: int | None = Field(default=None, ge=0)
+    author_name: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=500)
     created_at: datetime | None = None
     last_edited_at: datetime | None = None
     updated_at: datetime | None = None
@@ -254,6 +316,8 @@ class 文章信息(BaseModel):
     pinned: bool = False
     series: str | None = None
     series_order: int | None = None
+    author_name: str | None = None
+    source_url: str | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod
@@ -292,6 +356,8 @@ class 文章列表项(BaseModel):
     pinned: bool = False
     series: str | None = None
     series_order: int | None = None
+    author_name: str | None = None
+    source_url: str | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod
@@ -343,6 +409,8 @@ class 文章元数据信息(BaseModel):
     pinned: bool = False
     series: str | None = None
     series_order: int | None = None
+    author_name: str | None = None
+    source_url: str | None = None
 
     @field_validator("pinned", mode="before")
     @classmethod

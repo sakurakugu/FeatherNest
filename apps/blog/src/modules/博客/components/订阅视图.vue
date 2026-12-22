@@ -125,6 +125,7 @@ onMounted(() => {
             <time :datetime="post.published_at || post.created_at">
               {{ formatDate(post.published_at) }}
             </time>
+            <span v-if="post.source_url" class="rss-post-repost-badge">转载</span>
           </div>
         </article>
       </div>
@@ -369,8 +370,22 @@ onMounted(() => {
 }
 
 .rss-post-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.8rem;
   color: var(--text-tertiary);
+}
+
+.rss-post-repost-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--el-color-warning) 14%, transparent);
+  color: var(--el-color-warning);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 /* 说明区域 */

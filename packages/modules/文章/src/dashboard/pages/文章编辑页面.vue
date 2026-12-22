@@ -22,9 +22,7 @@ import {
   computed,
   defineAsyncComponent,
   nextTick,
-  onActivated,
   onBeforeUnmount,
-  onDeactivated,
   onMounted,
   ref,
   watch,
@@ -138,10 +136,6 @@ const saveStateText = computed(() =>
 const deletingArticle = ref(false)
 const formatting = ref(false)
 const uploadingImageCount = ref(0)
-// 控制台多标签：本页被 KeepAlive 保留时，失活期间不应跟随全局路由重建表单
-const 页面是否激活 = ref(true)
-const 页面路由名称 = String(route.name ?? '')
-const 本页路由路径 = ref(route.path)
 const editorId = 'article-editor'
 const editorRef = ref<MilkdownMarkdown编辑器实例>()
 const editorWrapperRef = ref<globalThis.HTMLDivElement | null>(null)
@@ -357,7 +351,6 @@ interface SaveArticleOptions {
 
 使用保存快捷键({
   enabled: () =>
-    页面是否激活.value &&
     !loading.value &&
     !saving.value &&
     !formatting.value &&
@@ -376,7 +369,6 @@ interface SaveArticleOptions {
   editorRoot: editorWrapperRef,
   editorId,
   enabled: () =>
-    页面是否激活.value &&
     !loading.value &&
     !saving.value &&
     !formatting.value &&
@@ -711,6 +703,8 @@ function applyArticleToForm(article: ArticleRecord) {
     tag_ids: article.tags.map((tag) => tag.id),
     series: article.series || '',
     series_order: article.series_order ?? null,
+    author_name: article.author_name || '',
+    source_url: article.source_url || '',
   }
 }
 
@@ -738,6 +732,8 @@ function buildEmptyForm(): ArticleEditorPayload {
     tag_ids: [],
     series: '',
     series_order: null,
+    author_name: '',
+    source_url: '',
   }
 }
 
@@ -1175,26 +1171,7 @@ function 同步窄屏面板默认值() {
   outlineVisible.value = false
 }
 
-/**
- * 判断本次离开是否来自控制台标签切换（一次性标记，读取后立即消费）。
- * 标记由 apps/console 的控制台标签栏写入，键名与那边保持一致；
- * 标签切换时本页会被 KeepAlive 保留，不应弹出未保存确认。
- */
-function 是否为控制台标签切换(): boolean {
-  try {
-    const 标记 = window.sessionStorage.getItem('dashboard-tab-switch')
-    if (!标记) {
-      return false
-    }
-    window.sessionStorage.removeItem('dashboard-tab-switch')
-    return true
-  } catch {
-    return false
-  }
-}
-
 onMounted(() => {
-  本页路由路径.value = route.path
   previewType.value = 'preview'
   previewLayoutMode.value = props.embedded || isMobileViewport.value ? 'hidden' : 'split'
   if (props.embedded && isMobileViewport.value) {
@@ -1206,16 +1183,6 @@ onMounted(() => {
   })
   void syncEditorStateFromRoute(true)
   window.addEventListener('beforeunload', handleBeforeUnload)
-})
-
-// 控制台多标签下页面会随标签切换失活/激活，记录激活状态用于跳过路由重建
-onActivated(() => {
-  页面是否激活.value = true
-  本页路由路径.value = route.path
-})
-
-onDeactivated(() => {
-  页面是否激活.value = false
 })
 
 onBeforeUnmount(() => {
@@ -1304,16 +1271,6 @@ watch(
     if (routeArticleId === previousRouteArticleId) {
       return
     }
-    // 标签切换时本页被 KeepAlive 保留：失活或路由不再属于本标签时不要重建表单
-    if (!页面是否激活.value) {
-      return
-    }
-    if (String(route.name ?? '') !== 页面路由名称) {
-      return
-    }
-    if (route.path !== 本页路由路径.value) {
-      return
-    }
     void syncEditorStateFromRoute()
   },
 )
@@ -1321,11 +1278,6 @@ watch(
 onBeforeRouteLeave(async () => {
   if (props.embedded) return prepareToLeave()
   if (deletingArticle.value) {
-    return true
-  }
-
-  // 控制台标签切换：页面实例会被保留，直接放行，避免误判为丢失内容
-  if (是否为控制台标签切换()) {
     return true
   }
 
@@ -1406,6 +1358,12 @@ function buildUpdatePayload(
   if (currentPayload.series_order !== previousPayload.series_order) {
     payload.series_order = currentPayload.series_order
   }
+  if (currentPayload.author_name !== previousPayload.author_name) {
+    payload.author_name = currentPayload.author_name
+  }
+  if (currentPayload.source_url !== previousPayload.source_url) {
+    payload.source_url = currentPayload.source_url
+  }
 
   return payload
 }
@@ -1434,6 +1392,8 @@ function buildDraftPayload(): ArticleDraftPayload {
     tag_ids: [...form.value.tag_ids],
     series: form.value.series,
     series_order: form.value.series_order,
+    author_name: form.value.author_name,
+    source_url: form.value.source_url,
   }
 }
 
@@ -2522,6 +2482,28 @@ async function 删除选中未使用文章图片() {
                   style="width: 100%"
                 />
               </ElFormItem>
+              <ElFormItem label="作者名">
+                <ElInput
+                  v-model="form.author_name"
+                  placeholder="留空使用站点作者名，支持 Markdown 链接"
+                  maxlength="100"
+                  clearable
+                />
+                <span class="article-credit-hint"
+                  >支持 [作者名](https://…) 或 [作者名](@用户名)</span
+                >
+              </ElFormItem>
+              <ElFormItem label="来源链接">
+                <ElInput
+                  v-model="form.source_url"
+                  placeholder="转载时填写：[原文名称](https://…)"
+                  maxlength="500"
+                  clearable
+                />
+                <span class="article-credit-hint"
+                  >支持 [原文名称](https://…) 或 [原文名称](@用户名)</span
+                >
+              </ElFormItem>
 
               <ElFormItem label="摘要">
                 <ElInput
@@ -3393,6 +3375,12 @@ async function 删除选中未使用文章图片() {
 .article-ai-muted,
 .article-ai-empty {
   color: var(--el-text-color-secondary);
+}
+
+.article-credit-hint {
+  color: var(--el-text-color-placeholder);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .article-ai-status {

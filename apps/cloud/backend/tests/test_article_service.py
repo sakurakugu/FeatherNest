@@ -9,6 +9,7 @@ from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.articles.content import 从Markdown首行提取标题
@@ -159,6 +160,45 @@ class 文章服务测试(unittest.TestCase):
         self.assertEqual(article.status, "private")
         self.assertIsNone(article.published_at)
         self.assertTrue(article.has_unpublished_changes)
+
+    def test_转载文章会规范化作者名与来源链接(self) -> None:
+        body = 文章创建(
+            title="转载文章",
+            author_name="  原作者  ",
+            source_url=" https://example.com/post ",
+        )
+        self.assertEqual(body.author_name, "原作者")
+        self.assertEqual(body.source_url, "https://example.com/post")
+
+        cleared = 文章更新(author_name=" ", source_url="")
+        self.assertIsNone(cleared.author_name)
+        self.assertIsNone(cleared.source_url)
+
+    def test_来源链接必须是_http_地址(self) -> None:
+        with self.assertRaises(ValidationError):
+            文章创建(title="转载文章", source_url="javascript:alert(1)")
+        with self.assertRaises(ValidationError):
+            文章更新(source_url="ftp://example.com/post")
+
+    def test_文章响应包含自定义作者名与来源链接(self) -> None:
+        article = build_article()
+        article.author_name = "转载作者"
+        article.source_url = "https://example.com/original"
+        author = 用户(
+            id=generate_uuid7(),
+            username="author",
+            password_hash="x",
+            created_at=utc_dt(2026, 3, 28, 12, 0),
+        )
+        article.tags = []
+
+        detail = 构建文章读取响应(article, author)
+        meta = 构建文章元数据响应(article, author)
+
+        self.assertEqual(detail.author_name, "转载作者")
+        self.assertEqual(detail.source_url, "https://example.com/original")
+        self.assertEqual(meta.author_name, "转载作者")
+        self.assertEqual(meta.source_url, "https://example.com/original")
 
     def test_撤下快照保留内容和发布时间(self) -> None:
         blog = build_blog()

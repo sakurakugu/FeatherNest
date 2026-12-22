@@ -22,6 +22,8 @@ export interface FeedArticleRecord {
   created_at: string
   last_edited_at: string
   pinned?: boolean
+  author_name?: string | null
+  source_url?: string | null
 }
 
 export interface FeedMomentAuthor {

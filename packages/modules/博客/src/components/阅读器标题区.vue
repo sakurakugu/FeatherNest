@@ -4,7 +4,7 @@ import { ElButton } from 'element-plus'
 import { computed } from 'vue'
 import { SegmentedSwitch } from '@feathernest/ui'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
-import type { ArticleRecord } from '@feathernest/module-articles'
+import { 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
 import { sponsorConfig } from '../constants/sponsorConfig'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
@@ -29,7 +29,9 @@ const emit = defineEmits<{
   'update:articleViewMode': [value: 'markdown' | 'mindmap']
 }>()
 
-const authorName = 站点作者名
+const authorLink = computed(() => 解析文章署名链接(props.article.author_name))
+const authorName = computed(() => authorLink.value.text || 站点作者名)
+const sourceLink = computed(() => 解析文章署名链接(props.article.source_url))
 
 const articleViewModeModel = computed({
   get: () => props.articleViewMode,
@@ -44,7 +46,17 @@ const articleViewModeModel = computed({
         <span class="header-top-icon">
           <Icon icon="material-symbols:person-outline-rounded" class="header-top-icon-svg" />
         </span>
-        <span>{{ authorName }}</span>
+        <a
+          v-if="authorLink.href"
+          :href="authorLink.href"
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          class="header-author-link"
+          :title="authorName"
+        >
+          {{ authorName }}
+        </a>
+        <span v-else>{{ authorName }}</span>
       </div>
       <div v-if="typeof article.view_count === 'number'" class="header-top-item">
         <span class="header-top-icon">
@@ -70,6 +82,19 @@ const articleViewModeModel = computed({
       :status="article.status"
       @tag-click="emit('tagClick', $event)"
     />
+
+    <div v-if="sourceLink.text" class="post-source">
+      <Icon icon="material-symbols:link-rounded" class="post-source-icon" />
+      <span>转载自</span>
+      <a
+        v-if="sourceLink.href"
+        :href="sourceLink.href"
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        :title="sourceLink.text"
+      >{{ sourceLink.text }}</a>
+      <span v-else>{{ sourceLink.text }}</span>
+    </div>
 
     <div class="post-actions-bar">
       <div class="post-actions-left">
@@ -190,6 +215,18 @@ const articleViewModeModel = computed({
   font-size: 0.875rem;
 }
 
+.header-author-link {
+  color: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
+  transition: color var(--transition-base) ease;
+}
+
+.header-author-link:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+
 .dark .header-top-icon {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.5);
@@ -252,6 +289,32 @@ const articleViewModeModel = computed({
   padding-top: 0.75rem;
   margin-top: 0.75rem;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.post-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.post-source-icon {
+  flex: none;
+  font-size: 1.125rem;
+  color: var(--el-color-primary);
+}
+
+.post-source a {
+  color: var(--el-color-primary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.post-source a:hover {
+  text-decoration: underline;
 }
 
 .dark .post-actions-bar {

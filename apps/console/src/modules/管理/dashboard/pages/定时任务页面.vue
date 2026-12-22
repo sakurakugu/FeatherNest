@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
-  onActivated,
   onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -624,8 +622,6 @@ onMounted(() => {
   void 刷新()
   开始轮询()
 })
-onActivated(开始轮询)
-onDeactivated(停止轮询)
 onBeforeUnmount(停止轮询)
 </script>
 

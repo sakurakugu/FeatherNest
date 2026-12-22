@@ -92,6 +92,19 @@ class 博客发布测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.exception.status_code, 409)
         self.assertIsNone(self.article.blog)
 
+    async def test_发布快照会复制文章作者名与来源链接(self) -> None:
+        self.article.author_name = "转载作者"
+        self.article.source_url = "https://example.com/original"
+
+        response = await 发布博客(
+            self.db, str(self.article.id), 博客发布请求(expected_revision=1), self.user
+        )
+
+        self.assertEqual(self.article.blog.author_name, "转载作者")
+        self.assertEqual(self.article.blog.source_url, "https://example.com/original")
+        self.assertEqual(response["publication"]["author_name"], "转载作者")
+        self.assertEqual(response["publication"]["source_url"], "https://example.com/original")
+
     async def test_修改可见性和撤下不覆盖正文(self) -> None:
         await 发布博客(self.db, str(self.article.id), 博客发布请求(expected_revision=1), self.user)
         self.article.content = "未发布修改"

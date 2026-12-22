@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -55,8 +55,6 @@ const lastRefreshAt = ref<Date | null>(null)
 const pageHidden = ref(document.hidden)
 const expandedDetailMap = ref<Record<string, boolean>>({})
 let refreshTimer: number | undefined
-/** 页面是否处于激活状态，被 KeepAlive 缓存时置否，避免后台继续轮询 */
-let 是否激活 = true
 
 const sys = ref<SystemStatus>({
   cpu_percent: 0,
@@ -336,7 +334,7 @@ function stopTimer() {
 
 function startTimer() {
   stopTimer()
-  if (!是否激活 || !autoRefresh.value || pageHidden.value) return
+  if (!autoRefresh.value || pageHidden.value) return
   refreshTimer = window.setInterval(() => {
     void loadSystemStatus({ silent: true })
   }, samplingSeconds.value * 1000)
@@ -348,8 +346,6 @@ function handleVisibilityChange() {
     stopTimer()
     return
   }
-  // 页面被 KeepAlive 缓存但不在前台时，不因为浏览器重新可见就补刷新
-  if (!是否激活) return
   void loadSystemStatus({ silent: true })
   startTimer()
 }
@@ -384,26 +380,7 @@ onMounted(async () => {
   startTimer()
 })
 
-/** 控制台标签用 KeepAlive 缓存，切到其他标签时暂停轮询，切回来再补一次刷新 */
-let 已首次激活 = false
-
-onActivated(() => {
-  是否激活 = true
-  if (!已首次激活) {
-    已首次激活 = true
-    return
-  }
-  void loadSystemStatus({ silent: true })
-  startTimer()
-})
-
-onDeactivated(() => {
-  是否激活 = false
-  stopTimer()
-})
-
 onUnmounted(() => {
-  是否激活 = false
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   stopTimer()
 })

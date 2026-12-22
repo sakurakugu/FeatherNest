@@ -3,7 +3,7 @@ import '@feathernest/ui/styles/manager.css'
 import { RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
 import { Search } from '@element-plus/icons-vue'
 import { ElButton, ElIcon, ElOption, ElPagination, ElSelect } from 'element-plus'
-import { onActivated, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { 获取API错误消息 } from '../../../../shared/api'
 import { 获取访客访问列表 } from '../../api'
@@ -45,7 +45,6 @@ function 格式化时间(值: string): string {
 }
 
 let 请求序号 = 0
-let 已挂载 = false
 
 async function 加载(重置页码 = false) {
   if (重置页码) 页码.value = 1
@@ -127,16 +126,6 @@ watchDebounced(
 )
 
 onMounted(() => {
-  已挂载 = true
-  void 加载()
-})
-
-onActivated(() => {
-  // 首次挂载已由 onMounted 触发，后续切回标签页时刷新列表
-  if (已挂载) {
-    已挂载 = false
-    return
-  }
   void 加载()
 })
 </script>

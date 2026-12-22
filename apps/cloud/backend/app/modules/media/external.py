@@ -32,7 +32,7 @@ from app.modules.media.schemas import (
 from app.modules.media.service import get_media_or_404, 构建文娱读取, 构建文娱资源读取
 from app.modules.users.models import 用户
 from app.shared.db.timestamps import utcnow
-from app.shared.storage.client import 构建存储键, 尽力删除对象, 尽力删除多个对象, upload_bytes
+from app.shared.storage.client import 构建内容存储键, 尽力删除对象, 尽力删除多个对象, upload_bytes
 
 logger = logging.getLogger(__name__)
 默认外部请求头 = {"User-Agent": "feathernest/1.0"}
@@ -367,7 +367,7 @@ async def 从外部URL导入封面(
         content=content,
         compress_static_images=True,
     )
-    storage_key = 构建存储键(user.id, prepared.storage_name, directory=f"media/{item.id}/covers")
+    storage_key = 构建内容存储键(prepared.storage_name, directory=f"media/{item.id}/covers")
     upload_bytes(storage_key=storage_key, content=prepared.content, content_type=prepared.content_type)
     converted_width, converted_height = _解析图片尺寸(prepared.content)
     logger.info(
@@ -426,7 +426,7 @@ async def 上传本地封面(
         compress_static_images=True,
     )
     converted_width, converted_height = _解析图片尺寸(prepared.content)
-    storage_key = 构建存储键(user.id, prepared.storage_name, directory=f"media/{item.id}/covers")
+    storage_key = 构建内容存储键(prepared.storage_name, directory=f"media/{item.id}/covers")
     upload_bytes(storage_key=storage_key, content=prepared.content, content_type=prepared.content_type)
     logger.info(
         "文娱本地封面上传完成 media_id=%s filename=%s before_size=%s after_size=%s storage_key=%s",

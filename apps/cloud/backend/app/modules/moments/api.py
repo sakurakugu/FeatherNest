@@ -70,6 +70,7 @@ router = APIRouter(prefix="/moments", tags=["moments"])
     "content",
     "word_count",
     "image_count",
+    "visibility",
 ]
 
 @router.get("", response_model=PaginatedResponse)

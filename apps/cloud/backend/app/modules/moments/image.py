@@ -15,7 +15,7 @@ from app.modules.moments.schemas import 动态图片排序更新, 动态图片�
 from app.modules.moments.service import 获取动态或404, 刷新动态最后编辑时间
 from app.modules.users.models import 用户
 from app.modules.feed.service import 清除Feed首页缓存
-from app.shared.storage.client import 构建存储键, 尽力删除对象, upload_bytes
+from app.shared.storage.client import 构建内容存储键, 尽力删除对象, upload_bytes
 
 动态图片上限 = 20
 
@@ -71,8 +71,7 @@ async def 上传动态图片(
         content=content,
         compress_static_images=True,
     )
-    storage_key = 构建存储键(
-        user.id,
+    storage_key = 构建内容存储键(
         prepared_upload.storage_name,
         directory=构建动态图片目录(moment_id),
     )

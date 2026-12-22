@@ -84,6 +84,7 @@ const 排序字段 = ref<MomentSortField | ''>('')
 const 排序方向 = ref<'asc' | 'desc'>('desc')
 const 排序选项 = computed<Array<{ value: MomentSortField; label: string }>>(() => {
   const 公共选项: Array<{ value: MomentSortField; label: string }> = [
+    { value: 'visibility', label: '可见范围' },
     { value: 'pinned', label: '置顶' },
     { value: 'content', label: '内容长度' },
     { value: 'image_count', label: '图片数量' },
@@ -115,6 +116,7 @@ const 内容页签 = computed<Array<{ value: 内容筛选值; label: string; cou
    ========================================================================== */
 const 动态列 = [
   { value: 'content', label: '内容', width: 'minmax(240px, 2.6fr)', minWidth: 240 },
+  { value: 'visibility', label: '状态', width: '82px', minWidth: 82 },
   { value: 'images', label: '图片', width: '128px', minWidth: 128 },
   { value: 'words', label: '字数', width: '76px', minWidth: 76 },
   { value: 'stats', label: '浏览 / 点赞', width: '112px', minWidth: 112 },
@@ -122,8 +124,9 @@ const 动态列 = [
   { value: 'updated_at', label: '最近编辑', width: '140px', minWidth: 140 },
 ] as const
 type 动态列值 = (typeof 动态列)[number]['value']
-const 可见列 = useStorage<动态列值[]>('feathernest.moment-manager.columns.v3', [
+const 可见列 = useStorage<动态列值[]>('feathernest.moment-manager.columns.v4', [
   'content',
+  'visibility',
   'images',
   'words',
   'date',
@@ -147,6 +150,7 @@ function 列标题(列: (typeof 动态列)[number]) {
 
 function 列排序字段(列值: 动态列值): MomentSortField | null {
   if (列值 === 'content') return 'content'
+  if (列值 === 'visibility') return 'visibility'
   if (列值 === 'images') return 'image_count'
   if (列值 === 'words') return 'word_count'
   if (列值 === 'stats') return 'view_count'
@@ -658,6 +662,10 @@ function 预览地址(图片: MomentImageRecord) {
   return 解析管理文件URL地址(图片.preview_url || 图片.url)
 }
 
+function 可见性标签(可见性: MomentVisibility): string {
+  return 可见性 === 'public' ? '公开' : '登录'
+}
+
 function 摘要(内容: string) {
   const 单行 = 内容.replace(/\s+/g, ' ').trim()
   return 单行.length > 80 ? `${单行.slice(0, 80)}…` : 单行
@@ -918,10 +926,6 @@ onBeforeUnmount(() => {
                     <Icon icon="material-symbols:keep-rounded" />
                     置顶
                   </span>
-                  <span v-if="动态.visibility === 'login_required'" class="moment-flag moment-flag--login">
-                    <Icon icon="material-symbols:lock-outline" />
-                    仅登录可见
-                  </span>
                   <span v-if="动态.location" class="moment-flag moment-flag--location" :title="动态.location">
                     <Icon icon="material-symbols:location-on-rounded" />
                     {{ 动态.location }}
@@ -931,6 +935,11 @@ onBeforeUnmount(() => {
                   {{ 摘要(动态.content) || '（空内容）' }}
                 </span>
               </div>
+
+              <span v-else-if="列.value === 'visibility'" class="manager-status">
+                <i :class="`manager-dot--${动态.visibility}`" />
+                {{ 可见性标签(动态.visibility) }}
+              </span>
 
               <div v-else-if="列.value === 'images'" class="moment-image-cell">
                 <template v-if="动态.images.length">
@@ -1066,9 +1075,13 @@ onBeforeUnmount(() => {
           <article v-for="动态 in 列表" :key="动态.id" class="manager-card moment-card">
             <div class="moment-card-kicker">
               <span class="manager-status">
-                <i :class="动态.images.length ? 'manager-dot--primary' : 'manager-dot--muted'" />
-                {{ 动态.images.length ? `图文 · ${动态.images.length} 张` : '纯文字' }}
+                <i :class="`manager-dot--${动态.visibility}`" />
+                {{ 可见性标签(动态.visibility) }}
               </span>
+              <span>·</span>
+              <span>{{
+                动态.images.length ? `图文 · ${动态.images.length} 张` : '纯文字'
+              }}</span>
               <span>·</span>
               <span>{{ 内容字数(动态.content) }} 字</span>
               <span>·</span>
@@ -1087,10 +1100,6 @@ onBeforeUnmount(() => {
               <span v-if="动态.pinned" class="moment-flag moment-flag--pinned">
                 <Icon icon="material-symbols:keep-rounded" />
                 置顶
-              </span>
-              <span v-if="动态.visibility === 'login_required'" class="moment-flag moment-flag--login">
-                <Icon icon="material-symbols:lock-outline" />
-                仅登录可见
               </span>
               <span v-if="动态.location" class="moment-flag moment-flag--location">
                 <Icon icon="material-symbols:location-on-rounded" />
@@ -1460,6 +1469,7 @@ onBeforeUnmount(() => {
 .moment-manager .moment-card-kicker {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   color: var(--manager-muted);
   font-size: 11px;
@@ -1642,11 +1652,6 @@ onBeforeUnmount(() => {
   color: var(--el-color-warning);
 }
 
-.moment-flag--public {
-  background: color-mix(in srgb, var(--el-color-success) 14%, transparent);
-  color: var(--el-color-success);
-}
-
 .moment-flag--location {
   background: color-mix(in srgb, var(--el-text-color-regular) 10%, transparent);
   color: var(--el-text-color-regular);
@@ -1656,6 +1661,15 @@ onBeforeUnmount(() => {
 
 .moment-pin-btn.is-active {
   color: var(--el-color-warning);
+}
+
+/* 与文章管理一致的状态圆点：公开为绿色，登录可见为橙色 */
+.moment-manager .manager-status i.manager-dot--public {
+  background: #3f9c6d;
+}
+
+.moment-manager .manager-status i.manager-dot--login_required {
+  background: #c08a3e;
 }
 
 /* 弹窗里的位置、可见范围与置顶 */

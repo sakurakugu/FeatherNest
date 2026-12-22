@@ -135,6 +135,8 @@ class 文章元信息更新参数(文章ID参数):
     tag_ids: list[str] | None = None
     series: str | None = Field(default=None, max_length=100)
     series_order: int | None = Field(default=None, ge=0)
+    author_name: str | None = Field(default=None, max_length=100)
+    source_url: str | None = Field(default=None, max_length=500)
 
 
 class 文章全文替换参数(文章ID参数):
@@ -219,6 +221,8 @@ def _文章元信息(article: Any) -> dict[str, Any]:
         "has_unpublished_changes": article.has_unpublished_changes,
         "series": article.series,
         "series_order": article.series_order,
+        "author_name": article.author_name,
+        "source_url": article.source_url,
         "category": {
             "id": str(article.category.id),
             "name": article.category.name,
@@ -255,7 +259,17 @@ def _文章撤销快照(article: Any, *, include_content: bool = False) -> dict[
 
 def _元信息更新载荷(args: dict[str, Any]) -> 文章更新:
     """从 MCP 参数构建文章元信息更新载荷。"""
-    allowed = {"title", "excerpt", "cover_url", "category_id", "tag_ids", "series", "series_order"}
+    allowed = {
+        "title",
+        "excerpt",
+        "cover_url",
+        "category_id",
+        "tag_ids",
+        "series",
+        "series_order",
+        "author_name",
+        "source_url",
+    }
     payload = {key: value for key, value in args.items() if key in allowed}
     return 文章更新.model_validate(payload)
 

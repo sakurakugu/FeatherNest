@@ -17,7 +17,7 @@ from app.modules.files.operations import 最大上传字节数
 from app.modules.files.upload_preparation import 是否为图片上传, 准备上传载荷
 from app.shared.storage.client import (
     构建公开URL,
-    构建存储键,
+    构建内容存储键,
     尽力删除对象,
     upload_bytes,
 )
@@ -122,8 +122,7 @@ async def 上传文章图片(
         content=content,
         compress_static_images=True,
     )
-    storage_key = 构建存储键(
-        user.id,
+    storage_key = 构建内容存储键(
         prepared_upload.storage_name,
         directory=构建文章图片目录(article_id),
     )

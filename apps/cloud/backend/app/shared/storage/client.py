@@ -106,6 +106,20 @@ def 构建存储键(user_id: UUID, filename: str, *, directory: str = "") -> str
     return f"{prefix}/{object_id}.{ext}" if ext else f"{prefix}/{object_id}"
 
 
+def 构建内容存储键(filename: str, *, directory: str) -> str:
+    """按业务内容目录生成对象存储路径。
+
+    当前为单用户系统，图片归属由文章、动态或文娱条目的 ID 区分，
+    不再在路径中加入用户 ID，例如 articles/{文章ID}/{图片ID}.webp。
+    """
+    normalized_directory = directory.strip().strip("/")
+    if not normalized_directory:
+        raise ValueError("内容存储目录不能为空")
+    ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
+    object_id = generate_uuid7()
+    return f"{normalized_directory}/{object_id}.{ext}" if ext else f"{normalized_directory}/{object_id}"
+
+
 def 构建公开URL(storage_key: str) -> str:
     """构造文件公开访问地址。"""
     normalized_storage_key = quote(storage_key, safe="/")

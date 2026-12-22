@@ -7,6 +7,8 @@ import ArticleRelated from './相关文章.vue'
 defineProps<{
   title: string
   author: string
+  authorHref?: string | null
+  sourceUrl?: string | null
   articleUrl: string
   pubDate: string | null | undefined
   prevArticle: ArticleNavigationRecord | null
@@ -26,6 +28,8 @@ const emit = defineEmits<{
     <ArticleLicense
       :title="title"
       :author="author"
+      :author-href="authorHref"
+      :source-url="sourceUrl"
       :url="articleUrl"
       :pub-date="pubDate"
     />

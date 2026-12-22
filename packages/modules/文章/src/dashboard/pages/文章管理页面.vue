@@ -43,8 +43,6 @@ import {
   computed,
   defineAsyncComponent,
   nextTick,
-  onActivated,
-  onDeactivated,
   onMounted,
   ref,
   watch,
@@ -101,7 +99,6 @@ const writingEditorRef = ref<{
 }>()
 const splitEditorHost = ref<HTMLDivElement>()
 const writingLayerRef = ref<HTMLDivElement>()
-const managerActive = ref(true)
 const writingOpen = computed(() => typeof route.query.edit === 'string')
 const writingArticleId = computed(() =>
   typeof route.query.edit === 'string' && route.query.edit !== 'new' ? route.query.edit : '',
@@ -828,13 +825,6 @@ onBeforeRouteUpdate(async (to, from) => {
   if (to.query.edit !== from.query.edit && writingEditorRef.value)
     return writingEditorRef.value.prepareToLeave()
 })
-onActivated(() => {
-  managerActive.value = true
-})
-onDeactivated(() => {
-  managerActive.value = false
-})
-
 async function fetchAllMyArticles(): Promise<ArticleRecord[]> {
   const firstPage = await 获取我的文章列表(1, ARTICLE_EXPORT_PAGE_SIZE)
   const summaryArticles = [...firstPage.items]
@@ -1368,6 +1358,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                     >· 待更新</small
                   >
                   <small v-if="article.pinned" class="article-pin-badge">置顶</small>
+                  <small v-if="article.source_url" class="article-repost-badge">转载</small>
                 </div>
                 <span v-if="visibleArticleColumns.includes('status')" class="manager-status"
                   ><i :class="`manager-dot--${article.status}`" />{{
@@ -1702,6 +1693,7 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                 <p>{{ article.excerpt || '暂无摘要' }}</p>
                 <footer>
                   <span>{{ article.category?.name || '未分类' }}</span
+                  ><span v-if="article.source_url" class="article-repost-badge">转载</span
                   ><span>{{ formatArticleWordCount(article.word_count) }}</span
                   ><ElTooltip
                     :content="getArticleEditDate(article)"
@@ -1851,7 +1843,6 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
       "
     >
       <div
-        v-show="managerActive"
         ref="writingLayerRef"
         class="article-writing-layer"
         :class="{
@@ -2835,6 +2826,13 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
 .article-manager .manager-title .article-pin-badge {
   color: var(--el-color-primary);
   font-weight: 600;
+}
+.article-manager .article-repost-badge {
+  margin-left: 6px;
+  color: var(--el-color-warning);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 .article-manager .manager-title small,
 .article-manager .manager-tax em {

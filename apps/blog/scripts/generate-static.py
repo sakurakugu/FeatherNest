@@ -27,8 +27,8 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-# v6：文章指纹新增所属系列与系列序号，旧清单回退全量生成以补齐系列页。
-清单版本 = 6
+# v7：作者名与来源支持 Markdown 链接，转载文章改为显示转载来源。
+清单版本 = 7
 静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"]
 文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series"]
 动态列表受影响栏目 = ["/", "/dynamic"]
@@ -92,6 +92,8 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
         "pinned": bool(文章.get("pinned")),
         "series": 文章.get("series"),
         "series_order": 文章.get("series_order"),
+        "author_name": 文章.get("author_name"),
+        "source_url": 文章.get("source_url"),
         "published_at": 文章.get("published_at"),
         "last_edited_at": 文章.get("last_edited_at"),
         "updated_at": 文章.get("updated_at"),
@@ -218,12 +220,33 @@ def 补全Markdown链接(正文: str, 原文地址: str) -> str:
     return "".join(片段列表)
 
 
+def _解析署名展示文本(原值: Any) -> tuple[str, str]:
+    """解析署名或来源字段中的 Markdown 行内链接，返回展示文本与地址。"""
+    文本 = str(原值 or "").strip()
+    if not 文本:
+        return "", ""
+    匹配 = re.match(r"^\[([^\]\n]+)\]\(([^\n]+)\)$", 文本)
+    if 匹配:
+        展示文本 = 匹配.group(1).strip()
+        地址 = 匹配.group(2).strip()
+        if 地址.startswith("<") and 地址.endswith(">"):
+            地址 = 地址[1:-1]
+        if 地址.startswith("@"):
+            地址 = f"https://www.bing.com/search?q={quote(f'@{地址[1:].strip()}', safe='')}"
+        return 展示文本 or 文本, 地址
+    return 文本, 文本 if re.match(r"^https?://", 文本, re.IGNORECASE) else ""
+
+
 def 构建文章Markdown(文章: dict[str, Any], 站点地址: str) -> str:
     """从匿名可读的发布快照生成带来源信息的 Markdown。"""
     原文地址 = f"{站点地址}/blog/{quote(文章['slug'], safe='')}"
     标题 = " ".join(str(文章["title"]).split())
-    作者 = (文章.get("author") or {}).get("username") or 站点作者名
+    作者 = _解析署名展示文本(文章.get("author_name"))[0] or (文章.get("author") or {}).get("username") or 站点作者名
     信息 = [f"# {标题}", "", f"作者为 {作者}。", "", f"[原文地址]({原文地址})"]
+    来源文本, 来源地址 = _解析署名展示文本(文章.get("source_url"))
+    if 来源文本:
+        来源 = f"[{来源文本}]({来源地址})" if 来源地址 else 来源文本
+        信息.extend(("", f"来源链接为 {来源}。"))
     for 标签, 字段 in (("发布时间", "published_at"), ("更新时间", "last_edited_at")):
         if 文章.get(字段):
             信息.extend(("", f"{标签}为 {文章[字段]}。"))

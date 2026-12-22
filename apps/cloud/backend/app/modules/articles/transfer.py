@@ -41,6 +41,8 @@ async def 导入文章(db: AsyncSession, body: 文章迁移请求, user: 用户)
             tag_ids=tag_ids,
             series=item.series,
             series_order=item.series_order,
+            author_name=item.author_name,
+            source_url=item.source_url,
         ), user)
         if item.created_at is not None:
             article.created_at = item.created_at
@@ -52,7 +54,7 @@ async def 导入文章(db: AsyncSession, body: 文章迁移请求, user: 用户)
             article.archived_at = item.archived_at
         article.import_metadata = item.model_dump(mode="json", exclude={
             "title", "content", "excerpt", "cover_url", "category", "tags",
-            "series", "series_order",
+            "series", "series_order", "author_name", "source_url",
             "organization_state", "created_at", "last_edited_at", "updated_at", "archived_at",
         })
     await db.flush()

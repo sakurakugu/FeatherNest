@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { 解析文章署名链接 } from '@feathernest/module-articles'
 import { 使用设置存储 } from '@feathernest/domain/system'
 import { ElButton, ElEmpty, ElSkeleton } from 'element-plus'
 import ArticleReaderContentSection from './阅读器内容区.vue'
@@ -54,6 +56,8 @@ const {
   slug: () => props.slug,
   onTocUpdate: (items) => emit('update:toc', items),
 })
+
+const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.current?.author_name))
 </script>
 
 <template>
@@ -94,7 +98,9 @@ const {
 
           <ArticleReaderFooterSection
             :title="articleStore.current.title"
-            :author="站点作者名"
+            :author="currentAuthorLink.text || 站点作者名"
+            :author-href="currentAuthorLink.href"
+            :source-url="articleStore.current.source_url"
             :article-url="articleUrl"
             :pub-date="articleStore.current.published_at || articleStore.current.created_at"
             :prev-article="prevArticle"

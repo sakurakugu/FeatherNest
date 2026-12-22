@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -353,6 +353,11 @@ async def 列出我的动态(
         "view_count": 动态.view_count,
         "like_count": 动态.like_count,
         "pinned": 动态.pinned,
+        "visibility": case(
+            (动态.visibility == "public", 0),
+            (动态.visibility == "login_required", 1),
+            else_=None,
+        ),
         # 内容与字数按长度排序，图片按数量排序，便于管理页按“长文 / 多图”筛选查看
         "content": func.length(动态.content),
         "word_count": func.length(func.regexp_replace(动态.content, r"\s", "", "g")),

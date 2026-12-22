@@ -43,6 +43,8 @@ export interface ArticleMetaRecord {
   pinned?: boolean
   series?: string | null
   series_order?: number | null
+  author_name?: string | null
+  source_url?: string | null
 }
 
 export interface ArticleNavigationRecord {
@@ -86,6 +88,8 @@ export interface ArticleRecord {
   pinned?: boolean
   series?: string | null
   series_order?: number | null
+  author_name?: string | null
+  source_url?: string | null
 }
 
 export interface ArticleLikeResult {
@@ -132,6 +136,8 @@ export interface ArticleEditorPayload {
   tag_ids: string[]
   series: string
   series_order: number | null
+  author_name: string
+  source_url: string
 }
 
 export type ArticleUpdatePayload = Partial<ArticleEditorPayload> & {
@@ -149,6 +155,8 @@ export interface ArticleDraftPayload {
   tag_ids: string[]
   series: string
   series_order: number | null
+  author_name: string
+  source_url: string
 }
 
 export interface ArticleConvertTodoPayload {

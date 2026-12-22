@@ -22,6 +22,8 @@ def _文章条目(
     username: str = "alice",
     published_at: datetime | None = None,
     edited_at: datetime | None = None,
+    author_name: str | None = None,
+    source_url: str | None = None,
 ):
     """构造供订阅生成逻辑使用的文章 Feed 条目。"""
     发布时间 = published_at or datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -33,6 +35,8 @@ def _文章条目(
             title=title,
             excerpt=excerpt,
             author=SimpleNamespace(username=username),
+            author_name=author_name,
+            source_url=source_url,
             published_at=发布时间,
             last_edited_at=edited_at or 发布时间,
             updated_at=edited_at or 发布时间,
@@ -106,6 +110,16 @@ class 订阅XML生成测试(unittest.TestCase):
         self.assertEqual(feed.findall("a:entry", ATOM_NS), [])
         self.assertTrue(feed.findtext("a:updated", namespaces=ATOM_NS).endswith("Z"))
 
+    def test_Atom会优先使用文章自定义作者名(self):
+        items = [_文章条目(author_name="[转载作者](https://example.com/about)")]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            feed = ET.fromstring(构建Atom_XML(items))
+
+        self.assertEqual(
+            feed.findtext("a:entry/a:author/a:name", namespaces=ATOM_NS),
+            "转载作者",
+        )
+
     def test_RSS仍只输出文章且正常转义(self):
         items = [
             _文章条目(title="标题 & <x>", excerpt="摘要"),
@@ -120,6 +134,41 @@ class 订阅XML生成测试(unittest.TestCase):
         self.assertEqual(len(rss_items), 1)
         self.assertEqual(rss_items[0].findtext("title"), "标题 & <x>")
         self.assertEqual(rss_items[0].findtext("link"), "https://example.test/blog/hello")
+
+    def test_Atom转载文章包含来源链接与转载分类(self):
+        items = [
+            _文章条目(
+                excerpt="简介",
+                source_url="[原文标题](https://example.com/post)",
+            )
+        ]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            feed = ET.fromstring(构建Atom_XML(items))
+
+        entry = feed.find("a:entry", ATOM_NS)
+        assert entry is not None
+        via = [node for node in entry.findall("a:link", ATOM_NS) if node.get("rel") == "via"]
+        self.assertEqual(len(via), 1)
+        self.assertEqual(via[0].get("href"), "https://example.com/post")
+        self.assertEqual(via[0].get("title"), "原文标题")
+        category = entry.find("a:category", ATOM_NS)
+        assert category is not None
+        self.assertEqual(category.get("term"), "转载")
+        self.assertEqual(entry.findtext("a:summary", namespaces=ATOM_NS), "转载于：原文标题\n简介")
+
+    def test_RSS转载文章包含来源与转载分类(self):
+        items = [_文章条目(source_url="[原文标题](https://example.com/post)")]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            rss = ET.fromstring(构建RSS_XML(items))
+
+        node = rss.find("channel/item")
+        assert node is not None
+        source = node.find("source")
+        assert source is not None
+        self.assertEqual(source.text, "原文标题")
+        self.assertEqual(source.get("url"), "https://example.com/post")
+        self.assertEqual(node.findtext("category"), "转载")
+        self.assertTrue(node.findtext("description", "").startswith("转载于：原文标题"))
 
 
 if __name__ == "__main__":

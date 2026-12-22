@@ -9,6 +9,7 @@ from email.utils import format_datetime
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from app.core.config import settings
+from app.modules.articles.credit import 解析文章署名链接
 from app.modules.articles.schemas import 文章列表项
 from app.modules.feed.schemas import FeedItemRead
 
@@ -60,6 +61,21 @@ def _文章更新时间(item: FeedItemRead, article: 文章列表项) -> datetim
     )
 
 
+def _读取转载来源(article: 文章列表项) -> tuple[str, str] | None:
+    """读取转载来源的展示文字与链接，普通文章返回 None。"""
+    解析 = 解析文章署名链接(getattr(article, "source_url", None))
+    if not 解析.text or not 解析.href:
+        return None
+    return 解析.text, 解析.href
+
+
+def _带转载说明的摘要(摘要: str, 转载来源: tuple[str, str] | None) -> str:
+    """在转载文章摘要前补充来源说明，便于订阅阅读器直接辨识转载。"""
+    if not 转载来源:
+        return 摘要
+    return f"转载于：{转载来源[0]}\n{摘要}".strip()
+
+
 def 构建RSS_XML(
     items: list[FeedItemRead],
     *,
@@ -84,14 +100,18 @@ def 构建RSS_XML(
         link = f"{site_url}/blog/{article.slug}"
         pub_date = _格式化RFC822(item.published_at)
         node = SubElement(channel, "item")
+        转载来源 = _读取转载来源(article)
         for name, text in {
             "title": _清理XML文本(article.title),
             "link": link,
-            "description": _清理XML文本(article.excerpt or ""),
+            "description": _清理XML文本(_带转载说明的摘要(article.excerpt or "", 转载来源)),
             "pubDate": pub_date,
         }.items():
             SubElement(node, name).text = text
         SubElement(node, "guid", isPermaLink="true").text = link
+        if 转载来源:
+            SubElement(node, "source", {"url": 转载来源[1]}).text = _清理XML文本(转载来源[0])
+            SubElement(node, "category").text = "转载"
 
     return tostring(rss, encoding="utf-8", xml_declaration=True).decode("utf-8")
 
@@ -126,15 +146,26 @@ def 构建Atom_XML(
     for item, article in entries:
         link = f"{site_url}/blog/{article.slug}"
         node = SubElement(feed, "entry")
+        转载来源 = _读取转载来源(article)
         SubElement(node, "id").text = link
         SubElement(node, "title", {"type": "text"}).text = _清理XML文本(article.title)
         SubElement(node, "published").text = _格式化Atom时间(item.published_at)
         SubElement(node, "updated").text = _格式化Atom时间(_文章更新时间(item, article))
         SubElement(node, "link", {"rel": "alternate", "href": link})
+        if 转载来源:
+            SubElement(
+                node,
+                "link",
+                {"rel": "via", "href": 转载来源[1], "title": 转载来源[0]},
+            )
+            SubElement(node, "category", {"term": "转载", "label": "转载"})
         entry_author = SubElement(node, "author")
+        自定义作者名 = 解析文章署名链接(getattr(article, "author_name", None)).text
         SubElement(entry_author, "name").text = _清理XML文本(
-            getattr(article.author, "username", "") or author_name,
+            自定义作者名 or getattr(article.author, "username", "") or author_name,
         )
-        SubElement(node, "summary", {"type": "text"}).text = _清理XML文本(article.excerpt or "")
+        SubElement(node, "summary", {"type": "text"}).text = _清理XML文本(
+            _带转载说明的摘要(article.excerpt or "", 转载来源)
+        )
 
     return tostring(feed, encoding="utf-8", xml_declaration=True).decode("utf-8")

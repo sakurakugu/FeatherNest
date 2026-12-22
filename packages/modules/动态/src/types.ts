@@ -85,6 +85,7 @@ export type MomentSortField =
   | 'word_count'
   | 'image_count'
   | 'deleted_at'
+  | 'visibility'
 
 /** 我的动态列表查询参数（管理页使用）。 */
 export interface MyMomentQuery {

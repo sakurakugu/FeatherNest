@@ -126,7 +126,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.modules.media.external.get_media_or_404", AsyncMock(return_value=item)),
             patch("app.modules.media.external._下载外部图片", AsyncMock(return_value=(构造图片字节(), "image/png"))),
-            patch("app.modules.media.external.构建存储键", return_value="user/media/cover.avif"),
+            patch("app.modules.media.external.构建内容存储键", return_value="media/cover.avif"),
             patch("app.modules.media.external.upload_bytes") as upload_mock,
             patch("app.modules.media.external.构建文娱资源读取") as build_read_mock,
         ):
@@ -143,9 +143,9 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
                 配置=文娱数据源运行时配置(),
             )
 
-        self.assertEqual(result.storage_key, "user/media/cover.avif")
+        self.assertEqual(result.storage_key, "media/cover.avif")
         self.assertIsNotNone(stored_asset)
-        self.assertEqual(stored_asset.storage_key, "user/media/cover.avif")
+        self.assertEqual(stored_asset.storage_key, "media/cover.avif")
         self.assertEqual(stored_asset.source_provider, "bangumi")
         self.assertTrue(stored_asset.is_primary)
         self.assertEqual(item.primary_cover_asset_id, stored_asset.id)
@@ -179,7 +179,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.modules.media.external.get_media_or_404", AsyncMock(return_value=item)),
-            patch("app.modules.media.external.构建存储键", return_value="user/media/local-cover.avif"),
+            patch("app.modules.media.external.构建内容存储键", return_value="media/local-cover.avif"),
             patch("app.modules.media.external.upload_bytes") as upload_mock,
             patch("app.modules.media.external.构建文娱资源读取") as build_read_mock,
         ):
@@ -192,9 +192,9 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
                 set_primary=True,
             )
 
-        self.assertEqual(result.storage_key, "user/media/local-cover.avif")
+        self.assertEqual(result.storage_key, "media/local-cover.avif")
         self.assertIsNotNone(stored_asset)
-        self.assertEqual(stored_asset.storage_key, "user/media/local-cover.avif")
+        self.assertEqual(stored_asset.storage_key, "media/local-cover.avif")
         self.assertEqual(stored_asset.original_name, "cover.avif")
         self.assertTrue(stored_asset.is_primary)
         self.assertEqual(item.primary_cover_asset_id, stored_asset.id)
@@ -238,7 +238,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.modules.media.external.get_media_or_404", AsyncMock(return_value=item)),
-            patch("app.modules.media.external.构建存储键", return_value="user/media/new-cover.avif"),
+            patch("app.modules.media.external.构建内容存储键", return_value="media/new-cover.avif"),
             patch("app.modules.media.external.upload_bytes"),
             patch("app.modules.media.external.构建文娱资源读取") as build_read_mock,
             patch("app.modules.media.external.尽力删除多个对象") as remove_objects_mock,
@@ -252,7 +252,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
                 set_primary=True,
             )
 
-        self.assertEqual(result.storage_key, "user/media/new-cover.avif")
+        self.assertEqual(result.storage_key, "media/new-cover.avif")
         self.assertIsNotNone(stored_asset)
         self.assertEqual(item.primary_cover_asset_id, stored_asset.id)
         self.assertIs(item.primary_cover_asset, stored_asset)
@@ -289,7 +289,7 @@ class 文娱外部导入测试(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.modules.media.external.get_media_or_404", AsyncMock(return_value=item)),
-            patch("app.modules.media.external.构建存储键", return_value="user/media/secondary-cover.avif"),
+            patch("app.modules.media.external.构建内容存储键", return_value="media/secondary-cover.avif"),
             patch("app.modules.media.external.upload_bytes"),
             patch("app.modules.media.external.构建文娱资源读取") as build_read_mock,
             patch("app.modules.media.external.尽力删除多个对象") as remove_objects_mock,

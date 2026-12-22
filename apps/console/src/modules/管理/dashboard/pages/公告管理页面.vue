@@ -17,9 +17,7 @@ import { ElButton, ElIcon, ElPopover, ElTooltip } from 'element-plus'
 import {
   computed,
   nextTick,
-  onActivated,
   onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -672,26 +670,12 @@ function 处理窗口尺寸() {
   if (删除气泡可见.value) 关闭删除气泡()
 }
 
-let 上次拉取时间 = 0
 onMounted(() => {
-  上次拉取时间 = Date.now()
   void 拉取公告()
   document.addEventListener('mousedown', 处理全局鼠标按下)
   document.addEventListener('click', 处理全局点击)
   document.addEventListener('keydown', 处理按键)
   window.addEventListener('resize', 处理窗口尺寸)
-})
-
-onActivated(() => {
-  if (Date.now() - 上次拉取时间 > 30_000) {
-    void 拉取公告()
-  }
-})
-
-onDeactivated(() => {
-  关闭删除气泡()
-  筛选打开.value = false
-  弹窗打开.value = false
 })
 
 onBeforeUnmount(() => {
