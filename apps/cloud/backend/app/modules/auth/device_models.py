@@ -25,6 +25,7 @@ class 设备会话类型(str, enum.Enum):
     desktop = "desktop"
     mcp = "mcp"
     phone = "phone"
+    webdav = "webdav"
     other = "other"
 
 

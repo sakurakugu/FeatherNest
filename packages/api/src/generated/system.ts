@@ -176,6 +176,38 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/auth/webdav/credentials': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FAWebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials_get']
+    put?: never
+    post: operations['\u521B\u5EFAWebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/webdav/credentials/{session_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/ai/chat': {
     parameters: {
       query?: never
@@ -3280,6 +3312,23 @@ export interface components {
       input?: unknown
       ctx?: Record<string, never>
     }
+    WebDAV____: {
+      id: string
+      device_name: string
+      created_at: string
+      last_used_at: string
+      last_ip?: string | null
+      expires_at: string
+      revoked_at?: string | null
+    }
+    'WebDAV______-Input': {
+      device_name?: string
+    }
+    'WebDAV______-Output': {
+      token: string
+      expires_at: string
+      session: components['schemas']['app__modules__auth__device_schemas__________2']
+    }
     WidgetPublicSummaryRead: {
       pending_count: number
       pinned_count: number
@@ -3337,6 +3386,8 @@ export interface components {
       organization_state?: 'inbox' | 'organized' | 'archived'
       category?: components['schemas']['app__modules__articles__schemas________1'] | null
       tags?: components['schemas']['app__modules__articles__schemas________2'][]
+      series?: string | null
+      series_order?: number | null
       created_at?: string | null
       last_edited_at?: string | null
       updated_at?: string | null
@@ -3460,6 +3511,8 @@ export interface components {
       category_id?: string | null
       tag_ids?: string[]
       pinned?: boolean
+      series?: string | null
+      series_order?: number | null
     }
     app__modules__articles__schemas________4: {
       title?: string | null
@@ -3470,6 +3523,8 @@ export interface components {
       tag_ids?: string[] | null
       organization_state?: ('inbox' | 'organized' | 'archived') | null
       pinned?: boolean | null
+      series?: string | null
+      series_order?: number | null
     }
     app__modules__articles__schemas________5: {
       name: string
@@ -3522,6 +3577,8 @@ export interface components {
       revision?: number
       has_unpublished_changes?: boolean
       pinned?: boolean
+      series?: string | null
+      series_order?: number | null
     }
     'app__modules__articles__schemas_________-Output': {
       id: string
@@ -3536,6 +3593,8 @@ export interface components {
       tags?: components['schemas']['app__modules__articles__schemas________7'][]
       category?: components['schemas']['app__modules__articles__schemas________8'] | null
       pinned?: boolean
+      series?: string | null
+      series_order?: number | null
     }
     app__modules__articles__schemas__________1: {
       version?: 2
@@ -3571,6 +3630,8 @@ export interface components {
       tag_ids?: string[] | null
       organization_state?: 'inbox' | 'organized' | 'archived'
       pinned?: boolean
+      series?: string | null
+      series_order?: number | null
     }
     app__modules__articles__schemas__________4: {
       pinned: boolean
@@ -3612,7 +3673,7 @@ export interface components {
     app__modules__articles__schemas___________3: {
       visibility: 'public' | 'login_required'
     }
-    app__modules__auth__device_models__________1: 'desktop' | 'mcp' | 'phone' | 'other'
+    app__modules__auth__device_models__________1: 'desktop' | 'mcp' | 'phone' | 'webdav' | 'other'
     app__modules__auth__device_models__________2: 'full_client' | 'mcp_readonly' | 'mcp_full'
     'app__modules__auth__device_schemas________-Input': {
       username: string
@@ -4854,6 +4915,83 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MCP______-Output']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5217\u51FAWebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WebDAV____'][]
+        }
+      }
+    }
+  }
+  '\u521B\u5EFAWebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebDAV______-Input']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WebDAV______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        session_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

@@ -49,6 +49,8 @@ def 构建设备会话过期天数(
     scope: 设备会话范围,
 ) -> int:
     """计算设备会话有效期天数。"""
+    if device_type == 设备会话类型.webdav:
+        return settings.AUTH_WEBDAV_EXPIRE_DAYS
     return settings.AUTH_DEVICE_EXPIRE_DAYS
 
 
@@ -154,6 +156,39 @@ async def 列出用户设备会话(
         .order_by(用户设备会话.created_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def 列出指定类型设备会话(
+    db: AsyncSession,
+    *,
+    device_type: 设备会话类型,
+) -> list[用户设备会话]:
+    """按设备类型列出会话。"""
+    result = await db.execute(
+        构建设备会话查询()
+        .where(用户设备会话.device_type == device_type)
+        .order_by(用户设备会话.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def 按ID吊销指定类型设备会话(
+    db: AsyncSession,
+    *,
+    target_session_id: UUID,
+    device_type: 设备会话类型,
+) -> None:
+    """按 ID 吊销指定类型的设备会话。"""
+    result = await db.execute(
+        构建设备会话查询().where(
+            用户设备会话.id == target_session_id,
+            用户设备会话.device_type == device_type,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="设备会话不存在")
+    await 吊销设备会话(session)
 
 
 async def 吊销同设备会话(

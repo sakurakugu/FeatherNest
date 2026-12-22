@@ -10,6 +10,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from minio import Minio
+from minio.commonconfig import CopySource
 from minio.error import S3Error
 
 from app.shared.kernel.config import settings
@@ -136,10 +137,45 @@ def _解析内容长度(value: str | None) -> int | None:
         return None
 
 
-def 打开对象流(storage_key: str, *, chunk_size: int = 64 * 1024) -> ObjectStream:
-    """以流式方式读取对象存储中的文件内容。"""
+def 上传文件路径(*, storage_key: str, file_path: str, content_type: str) -> None:
+    """将本地临时文件上传到对象存储，支持大文件分片。"""
     client = _获取_minio_客户端()
-    response = client.get_object(settings.MINIO_BUCKET, storage_key)
+    client.fput_object(
+        settings.MINIO_BUCKET,
+        storage_key,
+        file_path,
+        content_type=content_type,
+    )
+
+
+def 复制对象(*, source_key: str, dest_key: str) -> None:
+    """在对象存储内复制单个对象。"""
+    client = _获取_minio_客户端()
+    client.copy_object(
+        settings.MINIO_BUCKET,
+        dest_key,
+        CopySource(settings.MINIO_BUCKET, source_key),
+    )
+
+
+def 打开对象流(
+    storage_key: str,
+    *,
+    chunk_size: int = 64 * 1024,
+    offset: int = 0,
+    length: int = 0,
+) -> ObjectStream:
+    """以流式方式读取对象存储中的文件内容，可按字节范围读取。"""
+    client = _获取_minio_客户端()
+    if offset or length:
+        response = client.get_object(
+            settings.MINIO_BUCKET,
+            storage_key,
+            offset=offset,
+            length=length,
+        )
+    else:
+        response = client.get_object(settings.MINIO_BUCKET, storage_key)
     content_type = response.headers.get("Content-Type", "application/octet-stream")
     content_length = _解析内容长度(response.headers.get("Content-Length"))
 

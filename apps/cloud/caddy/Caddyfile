@@ -37,6 +37,14 @@ www.sakurakugu.com {
         reverse_proxy backend:8000
     }
 
+    handle /dav {
+        reverse_proxy backend:8000
+    }
+
+    handle /dav/* {
+        reverse_proxy backend:8000
+    }
+
     @mcp path /mcp /mcp/*
     handle @mcp {
         reverse_proxy backend:8000
@@ -67,6 +75,22 @@ api.sakurakugu.com, api.sakurakugu.top {
 
     handle {
         reverse_proxy backend:8000
+    }
+}
+
+# WebDAV 同步入口
+# 客户端直接使用 https://dav.sakurakugu.com/，由 Caddy 转发到后端 /dav。
+dav.sakurakugu.com {
+    encode zstd gzip
+    request_body {
+        max_size 5GB
+    }
+
+    handle {
+        rewrite * /dav{uri}
+        reverse_proxy backend:8000 {
+            header_up X-Forwarded-Prefix /
+        }
     }
 }
 

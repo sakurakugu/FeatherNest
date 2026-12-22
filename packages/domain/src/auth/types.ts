@@ -11,7 +11,7 @@ export interface LoginPayload {
 }
 
 export type AuthSessionMode = 'browser-session' | 'device-token'
-export type DeviceSessionType = 'desktop' | 'phone' | 'mcp' | 'other'
+export type DeviceSessionType = 'desktop' | 'phone' | 'mcp' | 'webdav' | 'other'
 export type DeviceSessionScope = 'full_client' | 'mcp_readonly' | 'mcp_full'
 
 export interface DeviceSessionInfo {
@@ -64,6 +64,26 @@ export interface DeviceLoginResponse {
   expires_at: string
   session: DeviceSessionInfo
   user: AuthUser
+}
+
+export interface WebDAVCredentialInfo {
+  id: string
+  device_name: string
+  created_at: string
+  last_used_at: string
+  last_ip: string | null
+  expires_at: string
+  revoked_at: string | null
+}
+
+export interface WebDAVCredentialCreatePayload {
+  device_name: string
+}
+
+export interface WebDAVCredentialCreateResponse {
+  token: string
+  expires_at: string
+  session: DeviceSessionInfo
 }
 
 export interface AuthSessionDriver {

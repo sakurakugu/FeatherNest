@@ -6,6 +6,9 @@ import type {
   LoginPayload,
   LoginSessionInfo,
   ProfileUpdatePayload,
+  WebDAVCredentialCreatePayload,
+  WebDAVCredentialCreateResponse,
+  WebDAVCredentialInfo,
 } from './types'
 
 export async function 登录(payload: LoginPayload): Promise<void> {
@@ -32,6 +35,25 @@ export async function 撤销设备会话(sessionId: string): Promise<void> {
 
 export async function 撤销所有设备会话(): Promise<void> {
   await api.delete('/auth/device/sessions')
+}
+
+export async function 获取WebDAV凭证(): Promise<WebDAVCredentialInfo[]> {
+  const { data } = await api.get<WebDAVCredentialInfo[]>('/auth/webdav/credentials')
+  return data
+}
+
+export async function 创建WebDAV凭证(
+  payload: WebDAVCredentialCreatePayload,
+): Promise<WebDAVCredentialCreateResponse> {
+  const { data } = await api.post<WebDAVCredentialCreateResponse>(
+    '/auth/webdav/credentials',
+    payload,
+  )
+  return data
+}
+
+export async function 吊销WebDAV凭证(id: string): Promise<void> {
+  await api.delete(`/auth/webdav/credentials/${id}`)
 }
 
 export async function 获取浏览器会话列表(): Promise<BrowserSessionInfo[]> {

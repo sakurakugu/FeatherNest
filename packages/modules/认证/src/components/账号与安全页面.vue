@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { ArrowLeftBold, Delete } from '@element-plus/icons-vue'
-import { 获取API错误消息 } from '@feathernest/api'
-import type { LoginSessionInfo } from '@feathernest/domain/auth'
+import { ArrowLeftBold, CopyDocument, Delete, Key } from '@element-plus/icons-vue'
+import { 获取API错误消息, 解析当前API基地址 } from '@feathernest/api'
+import type { LoginSessionInfo, WebDAVCredentialInfo } from '@feathernest/domain/auth'
 import {
   使用认证存储,
+  创建WebDAV凭证,
+  吊销WebDAV凭证,
   撤销所有浏览器会话,
   撤销所有设备会话,
   撤销浏览器会话,
   撤销设备会话,
+  获取WebDAV凭证,
   获取全部登录会话,
 } from '@feathernest/domain/auth'
 import { AppIconButton, RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
-import { ElButton, ElIcon, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
+import { ElAlert, ElButton, ElIcon, ElInput, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AccountProfilePanel from './账号资料面板.vue'
@@ -45,6 +48,11 @@ const revokingSessionId = ref<string | null>(null)
 const revokingAll = ref(false)
 const 显示历史会话 = ref(false)
 const sessions = ref<SessionTableItem[]>([])
+const webdavCredentials = ref<WebDAVCredentialInfo[]>([])
+const webdavName = ref('WebDAV 同步')
+const webdavTokenResult = ref<string | null>(null)
+const webdavCreating = ref(false)
+const webdavRevokingId = ref<string | null>(null)
 const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
 type SessionSortField = 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
 const 会话排序字段 = ref<SessionSortField | ''>('')
@@ -154,12 +162,18 @@ function formatDeviceTypeLabel(deviceType: SessionTableItem['device_type']): str
   if (deviceType === 'mcp') {
     return 'MCP 令牌'
   }
+  if (deviceType === 'webdav') {
+    return 'WebDAV 同步'
+  }
   return '其他设备'
 }
 
 function formatScopeLabel(session: SessionTableItem): string {
   if (session.kind === 'browser') {
     return '浏览器 Cookie'
+  }
+  if (session.device_type === 'webdav') {
+    return 'WebDAV 完整读写'
   }
   if (session.scope === 'mcp_readonly') {
     return 'MCP 只读'
@@ -194,6 +208,92 @@ function isActive(session: SessionTableItem): boolean {
 
 function canRevoke(session: SessionTableItem): boolean {
   return session.kind === 'browser' || !session.revoked_at
+}
+
+function 构建WebDAV地址(): string {
+  const apiBase = 解析当前API基地址()
+  if (/^https?:\/\//i.test(apiBase)) {
+    try {
+      const apiUrl = new URL(apiBase)
+      // API 域有较小的请求体限制，WebDAV 统一走主域路径。
+      if (apiUrl.hostname === 'api.sakurakugu.com' || apiUrl.hostname === 'api.sakurakugu.top') {
+        return `${apiUrl.protocol}//www.sakurakugu.com/dav/`
+      }
+      return `${apiUrl.origin}/dav/`
+    } catch {
+      // 解析失败时回退到当前页面地址
+    }
+  }
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}/dav/`
+  }
+  return '/dav/'
+}
+
+const webdavEndpoint = computed(() => 构建WebDAV地址())
+const webdavUsername = computed(() => auth.user?.username || '任意名称')
+
+async function loadWebdavCredentials() {
+  try {
+    webdavCredentials.value = await 获取WebDAV凭证()
+  } catch (error) {
+    console.error('账号与安全：加载 WebDAV 访问密码失败', error)
+    ElMessage.error(获取API错误消息(error, '加载 WebDAV 访问密码失败'))
+  }
+}
+
+async function handleCreateWebdav() {
+  const name = webdavName.value.trim()
+  if (!name) {
+    ElMessage.warning('请输入访问密码名称')
+    return
+  }
+  webdavCreating.value = true
+  try {
+    const result = await 创建WebDAV凭证({ device_name: name })
+    webdavTokenResult.value = result.token
+    ElMessage.success('WebDAV 访问密码已生成')
+    await Promise.all([loadWebdavCredentials(), loadSessions({ silent: true })])
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '生成 WebDAV 访问密码失败'))
+  } finally {
+    webdavCreating.value = false
+  }
+}
+
+async function handleRevokeWebdav(credential: WebDAVCredentialInfo) {
+  webdavRevokingId.value = credential.id
+  try {
+    await 吊销WebDAV凭证(credential.id)
+    ElMessage.success('WebDAV 访问密码已吊销')
+    await Promise.all([loadWebdavCredentials(), loadSessions({ silent: true })])
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '吊销 WebDAV 访问密码失败'))
+  } finally {
+    webdavRevokingId.value = null
+  }
+}
+
+async function 复制文本(text: string, successMessage: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(successMessage)
+  } catch {
+    ElMessage.error('复制失败，请手动选择文本复制')
+  }
+}
+
+function 复制WebDAV地址() {
+  return 复制文本(webdavEndpoint.value, 'WebDAV 地址已复制')
+}
+
+function 复制WebDAV密码() {
+  if (!webdavTokenResult.value) return
+  return 复制文本(webdavTokenResult.value, '访问密码已复制')
+}
+
+async function 刷新账号数据() {
+  await Promise.all([loadSessions({ silent: true }), loadWebdavCredentials()])
 }
 
 async function loadSessions(options: { silent?: boolean } = {}) {
@@ -269,7 +369,7 @@ onMounted(async () => {
   try {
     await auth.需要时恢复用户()
     profilePanel.value?.syncFormFromUser()
-    await loadSessions()
+    await Promise.all([loadSessions(), loadWebdavCredentials()])
   } finally {
     loading.value = false
   }
@@ -294,7 +394,7 @@ onMounted(async () => {
         </div>
       </div>
       <div class="manager-head-actions">
-        <RefreshButton :loading="refreshing" @click="loadSessions({ silent: true })" />
+        <RefreshButton :loading="refreshing" @click="刷新账号数据" />
       </div>
     </header>
 
@@ -302,6 +402,112 @@ onMounted(async () => {
       <ElSkeleton :loading="loading" animated class="account-skeleton">
         <div class="account-content">
           <AccountProfilePanel ref="profilePanel" :session-end-redirect="sessionEndRedirect" />
+
+          <section class="manager-panel webdav-panel">
+            <header class="sessions-header">
+              <span>WebDAV 同步</span>
+              <div class="sessions-actions">
+                <span class="state-chip">
+                  <i />{{ webdavCredentials.length }} 个有效访问密码
+                </span>
+              </div>
+            </header>
+
+            <p class="sessions-tip">
+              使用支持 WebDAV 的软件（如 Obsidian Remotely Save、rclone、RaiDrive）连接下面的地址即可同步，上传的文件会直接出现在后台「文件」中。
+            </p>
+
+            <div class="webdav-info">
+              <div class="webdav-info-row">
+                <span class="webdav-info-label">服务器地址</span>
+                <ElInput :model-value="webdavEndpoint" readonly size="small" />
+                <ElButton size="small" plain @click="复制WebDAV地址">
+                  <ElIcon><CopyDocument /></ElIcon>
+                  <span>复制</span>
+                </ElButton>
+              </div>
+              <div class="webdav-info-row">
+                <span class="webdav-info-label">用户名</span>
+                <span class="webdav-info-value">
+                  {{ webdavUsername }}（使用登录密码时需填写当前账号名；使用专用访问密码时任意名称也可）
+                </span>
+              </div>
+              <div class="webdav-info-row">
+                <span class="webdav-info-label">密码</span>
+                <span class="webdav-info-value">
+                  可直接填写当前账号的登录密码，也可以使用下方生成的专用访问密码（推荐）
+                </span>
+              </div>
+            </div>
+
+            <div class="webdav-create-row">
+              <ElInput
+                v-model="webdavName"
+                size="small"
+                maxlength="100"
+                placeholder="访问密码名称，例如 手机同步"
+                @keyup.enter="handleCreateWebdav"
+              />
+              <ElButton
+                type="primary"
+                size="small"
+                :loading="webdavCreating"
+                @click="handleCreateWebdav"
+              >
+                <ElIcon><Key /></ElIcon>
+                <span>生成访问密码</span>
+              </ElButton>
+            </div>
+
+            <ElAlert
+              v-if="webdavTokenResult"
+              class="webdav-token-alert"
+              type="success"
+              :closable="false"
+              show-icon
+            >
+              <template #title>访问密码已生成，仅显示这一次，请立即复制保存</template>
+              <div class="webdav-token-row">
+                <ElInput :model-value="webdavTokenResult" readonly size="small" />
+                <ElButton size="small" @click="复制WebDAV密码">
+                  <ElIcon><CopyDocument /></ElIcon>
+                  <span>复制密码</span>
+                </ElButton>
+              </div>
+            </ElAlert>
+
+            <div v-if="webdavCredentials.length" class="webdav-credentials">
+              <div v-for="credential in webdavCredentials" :key="credential.id" class="webdav-credential-row">
+                <div class="webdav-credential-copy">
+                  <strong class="manager-truncate">{{ credential.device_name }}</strong>
+                  <span class="manager-muted">
+                    创建于 {{ formatDateTime(credential.created_at) }} · 最近使用
+                    {{ formatDateTime(credential.last_used_at) }}
+                  </span>
+                </div>
+                <ElPopconfirm
+                  title="确认吊销这个 WebDAV 访问密码？使用它的客户端将无法继续同步。"
+                  width="260"
+                  @confirm="handleRevokeWebdav(credential)"
+                >
+                  <template #reference>
+                    <ElButton
+                      type="danger"
+                      plain
+                      size="small"
+                      :loading="webdavRevokingId === credential.id"
+                    >
+                      <ElIcon><Delete /></ElIcon>
+                      <span>吊销</span>
+                    </ElButton>
+                  </template>
+                </ElPopconfirm>
+              </div>
+            </div>
+            <div v-else class="manager-empty webdav-empty">
+              暂无有效访问密码，请先生成一个
+            </div>
+          </section>
 
           <section class="manager-panel sessions-panel">
             <header class="sessions-header">
@@ -501,6 +707,87 @@ onMounted(async () => {
 
 .sessions-panel {
   padding: 14px 16px 8px;
+}
+
+.webdav-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.webdav-info {
+  display: grid;
+  gap: 8px;
+}
+
+.webdav-info-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.webdav-info-label {
+  color: var(--manager-placeholder);
+  font-size: 11px;
+}
+
+.webdav-info-value {
+  color: var(--manager-ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.webdav-create-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.webdav-token-alert {
+  padding: 10px 12px;
+}
+
+.webdav-token-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.webdav-credentials {
+  display: grid;
+  gap: 4px;
+}
+
+.webdav-credential-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--manager-line);
+}
+
+.webdav-credential-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.webdav-empty {
+  padding: 2px 0;
+}
+
+@media (max-width: 640px) {
+  .webdav-info-row {
+    grid-template-columns: 1fr;
+  }
+
+  .webdav-create-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sessions-header {

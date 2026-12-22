@@ -58,6 +58,8 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         """对携带登录 Session 的写操作执行 CSRF 校验。"""
+        if request.url.path == "/dav" or request.url.path.startswith("/dav/"):
+            return await call_next(request)
         if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             return await call_next(request)
 
