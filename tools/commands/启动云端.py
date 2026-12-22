@@ -531,7 +531,7 @@ def 检查API健康() -> bool:
 
 
 def 构建并启动后端() -> None:
-    """先让新后端上线，前端 SSG 才能读到与代码一致的接口。"""
+    """先让新后端上线，运行期 SSG 才能读到与代码一致的接口。"""
     echo("构建后端镜像")
     subprocess.run(组合Compose命令("build", "backend"), check=True, cwd=ROOT_DIR)
     echo("启动后端依赖")

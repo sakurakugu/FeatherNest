@@ -37,9 +37,6 @@ services:
       args:
         # 本地不在腾讯云 VPC 内，改用可访问的公共镜像源
         TENCENT_MIRROR: https://mirrors.aliyun.com
-        # 构建期 SSG 需要能访问到已经启动的后端
-        SSG_API_BASE_URL: http://host.docker.internal:8000/api/v1
-        SITE_URL: http://localhost:3000
     volumes:
       - ssgdata:/usr/share/nginx/html
       # 本地没有 Caddy，由 nginx 直接代理接口与文件请求

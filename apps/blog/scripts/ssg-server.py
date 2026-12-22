@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,9 @@ class SSG协调器:
         }
         self._线程 = threading.Thread(target=self._工作循环, name="ssg-worker", daemon=True)
         self._线程.start()
+        self._构建标识路径 = (Path(产物目录) if 产物目录 else Path(静态生成模块.默认产物目录)) / ".build-id"
+        self._构建监视线程 = threading.Thread(target=self._构建监视循环, name="ssg-build-watch", daemon=True)
+        self._构建监视线程.start()
 
     def 获取状态(self) -> dict[str, Any]:
         with self._锁:
@@ -68,6 +72,23 @@ class SSG协调器:
                 "status": "running" if self._运行中 else "queued",
                 "mode": self._待执行模式,
             }
+
+    def _读取构建标识(self) -> str | None:
+        try:
+            return self._构建标识路径.read_text(encoding="utf-8").strip() or None
+        except OSError:
+            return None
+
+    def _构建监视循环(self) -> None:
+        """前端容器写入新构建标识后触发增量检查，由清单中的 SPA 指纹决定是否全量刷新。"""
+        上次标识: str | None = None
+        while True:
+            当前标识 = self._读取构建标识()
+            if 当前标识 and 当前标识 != 上次标识:
+                上次标识 = 当前标识
+                print(f"[SSG-Server] 检测到前端构建标识 {当前标识[:12]}，提交增量检查", flush=True)
+                self.提交任务(模式="incremental", 原因="前端构建版本检查")
+            time.sleep(2)
 
     def _工作循环(self) -> None:
         循环 = asyncio.new_event_loop()

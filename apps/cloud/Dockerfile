@@ -31,7 +31,7 @@ RUN mkdir -p /root/.cache/ms-playwright/ffmpeg-1011 \
     && rm -f /tmp/ffmpeg.zip \
     && PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_MIRROR_CDN}" playwright install --with-deps chromium
 
-# 前端与构建期全量 SSG 构建阶段
+# 前端构建阶段：只生成 SPA 静态资源，静态页面统一由运行期 ssg 容器生成。
 FROM ssg-base AS builder
 WORKDIR /app
 COPY --parents package.json package-lock.json ./
@@ -42,15 +42,14 @@ COPY apps/blog ./apps/blog
 COPY apps/console ./apps/console
 COPY configs ./configs
 COPY packages ./packages
-ARG SSG_API_BASE_URL=https://www.sakurakugu.com/api/v1
-ARG SITE_URL=https://www.sakurakugu.com
-ENV SSG_API_BASE_URL=${SSG_API_BASE_URL} SITE_URL=${SITE_URL} VITE_API_BASE=/api/v1
+ENV VITE_API_BASE=/api/v1
 RUN npm run build --workspace console && npm run build --workspace blog \
     && mkdir -p /opt/site-dist \
     && cp -a /app/apps/blog/dist/. /opt/site-dist/ \
+    && cp /app/apps/blog/dist/index.html /opt/site-dist/_spa.html \
     && mkdir -p /opt/site-dist/admin \
     && cp -a /app/apps/console/dist/. /opt/site-dist/admin/ \
-    && (find /opt/site-dist/assets /opt/site-dist/admin /opt/site-dist/og -type f 2>/dev/null | sort | xargs sha256sum; sha256sum /opt/site-dist/_spa.html /opt/site-dist/og-default.png /app/apps/blog/scripts/generate-static.py /app/apps/blog/scripts/requirements.txt) | sha256sum | awk '{print $1}' > /opt/site-dist/.build-id
+    && (cd /opt/site-dist && find . -type f ! -name '.build-id' | sort | xargs sha256sum; sha256sum /app/apps/blog/scripts/generate-static.py /app/apps/blog/scripts/requirements.txt) | sha256sum | awk '{print $1}' > /opt/site-dist/.build-id
 
 # 运行期 SSG 增量更新服务镜像（复用已安装的 Playwright 与 Chromium）
 # 运行增量更新时同样需要 Takumi 原生包与中文字体，因此从 builder 复制运行期依赖包与字体。

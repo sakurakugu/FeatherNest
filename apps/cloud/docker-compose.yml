@@ -100,14 +100,17 @@ services:
       context: ../..
       dockerfile: apps/cloud/Dockerfile
       target: frontend
-      args:
-        SSG_API_BASE_URL: ${SSG_API_BASE_URL:-https://www.sakurakugu.com/api/v1}
-        SITE_URL: ${SITE_URL:-https://www.sakurakugu.com}
     restart: unless-stopped
     volumes:
       - ssgdata:/usr/share/nginx/html
     ports:
       - "127.0.0.1:3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # ── 静态页面增量生成服务 (Playwright 内网 Worker) ────
   ssg:
@@ -132,7 +135,7 @@ services:
       backend:
         condition: service_healthy
       frontend:
-        condition: service_started
+        condition: service_healthy
 
   # ── Caddy (反向代理 + 自动 HTTPS 证书) ──────────────────────
   caddy:

@@ -325,32 +325,32 @@ npm run dev --workspace blog
 
 ### 静态生成与发布
 
-博客采用构建期匿名浏览器预渲染：生成栏目、公开文章和公开动态的完整 HTML，以及 `sitemap.xml`、`robots.txt`、`ssg-manifest.json`。无需 JavaScript 即可读取文章正文，加载 JavaScript 后继续使用搜索、评论等交互。构建不会登录，也不会发送页面访问统计。文章另由 Takumi 与本地 Noto Sans SC 字体生成 1200×630 的分享图（`og/<slug>.png`），站点默认分享图为 `og-default.png`，静态 HTML 同步写入 Open Graph 图片与 Twitter Card 元数据。
+博客静态页由运行期 `ssg` 容器按需生成：在匿名浏览器中渲染栏目、公开文章和公开动态的完整 HTML，以及 `sitemap.xml`、`robots.txt`、`ssg-manifest.json`。无需 JavaScript 即可读取文章正文，加载 JavaScript 后继续使用搜索、评论等交互。生成不会登录，也不会发送页面访问统计。文章另由 Takumi 与本地 Noto Sans SC 字体生成 1200×630 的分享图（`og/<slug>.png`），站点默认分享图为 `og-default.png`，静态 HTML 同步写入 Open Graph 图片与 Twitter Card 元数据。
 
-本机首次构建先安装 Python Playwright 与浏览器：
+前端镜像构建只生成 SPA 资源，不再在镜像构建阶段请求公开 API 预渲染全部页面，因此重新发版不需要等待全量静态生成。本机需要手动生成时，先安装 Python Playwright 与浏览器：
 
 ```powershell
 python -m pip install -r apps/blog/scripts/requirements.txt
 python -m playwright install chromium
 $env:SSG_API_BASE_URL = 'http://localhost:8000/api/v1'
 $env:SITE_URL = 'https://www.sakurakugu.com'
-npm run build:web
+python apps/blog/scripts/generate-static.py --mode incremental
 ```
 
-`SSG_API_BASE_URL` 是构建期可访问的公开 API，默认本机后端；`SITE_URL` 用于 canonical 和站点地图，默认正式域名。公开 API 不可达或页面执行失败时构建失败。生成过程记录每个页面及失效源文件，方便定位数据问题。
+`SSG_API_BASE_URL` 是运行时可访问的公开 API，默认本机后端；`SITE_URL` 用于 canonical 和站点地图，默认正式域名。公开 API 不可达或页面执行失败时生成失败。生成过程记录每个页面及失效源文件，方便定位数据问题。
 
-产物分别为 `apps/blog/dist` 和 `apps/console/dist`。`apps/cloud/Dockerfile` 会构建两者，Nginx 将后台放入 `/admin/`，博客优先返回对应静态页面。Compose 可通过 `apps/cloud/.env` 中的 `SSG_API_BASE_URL`、`SITE_URL` 覆盖构建参数；默认使用正式站点公开 API。首次部署须先准备可访问的后端数据源，构建容器不能依赖尚未启动的后端容器。
+前端产物分别为 `apps/blog/dist` 和 `apps/console/dist`。`apps/cloud/Dockerfile` 会构建两者，Nginx 将后台放入 `/admin/`，博客优先返回对应静态页面。前端容器启动时按 `.build-id` 同步新的 SPA 资源到共享卷，保留运行期生成的静态页面、OG 图、Markdown、站点地图和旧版资源；`ssg` 容器监听到构建标识变化后自动触发检查，并依据 `ssg-manifest.json` 中的 `spa_hash` 判断是否需要全量刷新。普通重启不会重新做全量生成。
 
 ### 运行期增量更新
 
-构建期全量生成只负责镜像内的基线快照；线上静态页与站点地图由 `ssg` 容器在运行期增量维护，前端与 `ssg` 通过 `ssgdata` 共享卷读写同一份产物。后台「系统设置 → 静态页面生成（SSG）」提供二选一策略：
+线上静态页与站点地图由 `ssg` 容器在运行期增量维护，前端与 `ssg` 通过 `ssgdata` 共享卷读写同一份产物。后台「系统设置 → 静态页面生成（SSG）」提供二选一策略：
 
 - **发布后更新**（默认）：文章或动态发布、更新、改可见性、撤下、删除后，后端防抖合并同一时间窗内的变更再通知 `ssg`，只重渲染受影响的路由。
 - **定时更新**：后端按设定间隔（5～1440 分钟）主动比对内容指纹，有差异才渲染；适合集中改稿后统一更新。
 
-增量生成读取 `ssg-manifest.json` 中的文章/动态指纹，只重渲染变更页与受影响的栏目页，撤下内容会删除对应静态目录并同步 `sitemap.xml`；无变更时不启动浏览器，通常在 1 秒内结束。首次运行或清单版本不一致时自动回退为全量生成。变更文章会同步重建对应的分享图，撤下文章会删除旧图，缺失的分享图会在下一次增量检查时补生成；全量生成还会清理不再是公开文章的过期 OG 图。原始 SPA 入口保存在 `_spa.html`，既作为渲染模板，也作为尚未生成静态页时的回退入口。后台面板可查看最近一次结果并手动触发「立即增量更新」。
+增量生成读取 `ssg-manifest.json` 中的文章/动态指纹，只重渲染变更页与受影响的栏目页，撤下内容会删除对应静态目录并同步 `sitemap.xml`；无变更时不启动浏览器，通常在 1 秒内结束。首次运行、清单版本不一致或前端 SPA 模板变化时自动回退为全量生成，前端模板变化后旧静态页会使用保留的旧资源继续工作，待后台全量刷新完成。变更文章会同步重建对应的分享图，撤下文章会删除旧图，缺失的分享图会在下一次增量检查时补生成；全量生成还会清理不再是公开文章的过期 OG 图。原始 SPA 入口保存在 `_spa.html`，既作为渲染模板，也作为尚未生成静态页时的回退入口。后台面板可查看最近一次结果并手动触发「立即增量更新」。
 
-容器启动时按镜像内的 `.build-id` 判断是否需要同步新的构建产物：发版会覆盖共享卷中的静态文件，普通重启则保留运行期增量生成的结果。后端通过 `apps/cloud/.env` 的 `SSG_SERVICE_URL`、`SSG_SERVICE_TOKEN`、`SSG_DEBOUNCE_SECONDS` 连接 `ssg` 服务，未配置时静默跳过，不影响本地开发。
+容器启动时按镜像内的 `.build-id` 判断是否需要同步新的构建产物：发版会覆盖共享卷中的 SPA 资源并保留运行期静态产物，普通重启则完全复用已有静态页面。后端通过 `apps/cloud/.env` 的 `SSG_SERVICE_URL`、`SSG_SERVICE_TOKEN`、`SSG_DEBOUNCE_SECONDS` 连接 `ssg` 服务，未配置时静默跳过，不影响本地开发。
 
 本地可用生产形态验证整套链路（复用开发用 postgres/redis/minio，额外启动 backend、frontend、ssg）：
 

@@ -191,6 +191,22 @@ class 增量静态生成测试(unittest.TestCase):
             # 栏目页不允许被删除
             self.assertFalse(静态生成.删除静态路由文件("/about", 目录))
 
+    def test_清理过期构建资源只保留当前镜像文件(self):
+        with tempfile.TemporaryDirectory() as 临时目录:
+            目录 = Path(临时目录)
+            (目录 / "assets").mkdir()
+            (目录 / "admin" / "assets").mkdir(parents=True)
+            (目录 / "assets" / "new.js").write_text("new", encoding="utf-8")
+            (目录 / "assets" / "old.js").write_text("old", encoding="utf-8")
+            (目录 / "admin" / "index.html").write_text("admin", encoding="utf-8")
+            (目录 / "admin" / "assets" / "old.js").write_text("old", encoding="utf-8")
+            (目录 / "_image-assets").write_text("assets/new.js\nadmin/index.html\n", encoding="utf-8")
+            self.assertEqual(静态生成.清理过期构建资源(目录), 2)
+            self.assertTrue((目录 / "assets" / "new.js").exists())
+            self.assertFalse((目录 / "assets" / "old.js").exists())
+            self.assertTrue((目录 / "admin" / "index.html").exists())
+            self.assertFalse((目录 / "admin" / "assets" / "old.js").exists())
+
     def test_计算文章指纹忽略过期签名参数(self):
         文章1 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=aaa&expires=1"}
         文章2 = {"slug": "s1", "title": "t", "cover_url": "https://api.example/files/1?signature=bbb&expires=2"}
@@ -221,12 +237,50 @@ class 增量静态生成测试(unittest.TestCase):
                 ["/", "/blog", "/blog/post-1"],
                 {"post-1": "fp1"},
                 {"m1": "mfp1"},
+                spa指纹="spa-v1",
             )
             清单 = 静态生成.读取已有清单(目录)
             self.assertIsNotNone(清单)
             self.assertEqual(清单["articles"], 1)
             self.assertEqual(清单["article_fingerprints"], {"post-1": "fp1"})
+            self.assertEqual(清单["spa_hash"], "spa-v1")
             self.assertIn("https://www.sakurakugu.com/blog/post-1", (目录 / "sitemap.xml").read_text(encoding="utf-8"))
+
+    def test_前端模板变化时回退全量并列出已下架路由(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "spa_hash": "old-spa",
+            "article_fingerprints": {"keep": "fp1", "removed": "fp2"},
+            "moment_fingerprints": {"m1": "mfp1", "m2": "mfp2"},
+        }
+        计划 = 静态生成.计算增量计划(
+            旧清单,
+            {"keep": "fp1"},
+            {"m1": "mfp1"},
+            当前SPA指纹="new-spa",
+        )
+        self.assertTrue(计划["fallback_full"])
+        self.assertIsNone(计划["render_routes"])
+        self.assertEqual(计划["remove_routes"], ["/blog/removed", "/moments/m2"])
+        self.assertEqual(计划["removed_articles"], ["removed"])
+        self.assertEqual(计划["removed_moments"], ["m2"])
+
+    def test_SPA指纹一致时继续增量更新(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "spa_hash": "same-spa",
+            "article_fingerprints": {"keep": "fp1", "updated": "old"},
+            "moment_fingerprints": {},
+        }
+        计划 = 静态生成.计算增量计划(
+            旧清单,
+            {"keep": "fp1", "updated": "new"},
+            {},
+            当前SPA指纹="same-spa",
+        )
+        self.assertFalse(计划["fallback_full"])
+        self.assertEqual(计划["render_routes"][-1], "/blog/updated")
+        self.assertEqual(计划["remove_routes"], [])
 
 
 class Markdown导出测试(unittest.IsolatedAsyncioTestCase):

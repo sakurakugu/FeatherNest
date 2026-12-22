@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "concurrently --kill-others -n blog,console \"vite --host 0.0.0.0 --port 5173 --strictPort\" \"npm run dev --workspace console -- --host 0.0.0.0\"",
-    "build": "vue-tsc -b && vite build && python scripts/generate-static.py",
+    "build": "vue-tsc -b && vite build",
+    "ssg": "python scripts/generate-static.py --mode incremental",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "vue-tsc -b"

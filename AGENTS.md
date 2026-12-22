@@ -5,7 +5,7 @@
 - `apps/phone/`：手机端应用及 Capacitor、Android 平台能力
 - `apps/desktop/`：桌面端应用及 Electron、本地系统能力
 - `apps/cloud/`：云端部署、本地依赖与生产编排
-- `apps/blog/`：公开博客、独立样式及构建期 SSG
+- `apps/blog/`：公开博客、独立样式及静态生成脚本
 - `apps/console/`：后台外壳、模块清单及管理页面，同域名 `/admin/`
 - `apps/cloud/backend/`：云端 API、认证、存储及后台能力
 - `packages/`：跨端共享的装配、接口、领域、模块、平台适配、主题和 UI 能力

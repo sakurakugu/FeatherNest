@@ -27,8 +27,8 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-# v7：作者名与来源支持 Markdown 链接，转载文章改为显示转载来源。
-清单版本 = 7
+# v8：清单记录前端 SPA 模板指纹，前端重新构建后自动全量刷新静态页。
+清单版本 = 8
 静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"]
 文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series"]
 动态列表受影响栏目 = ["/", "/dynamic"]
@@ -394,6 +394,40 @@ def 清理过期OG图(产物目录: Path, 有效slugs: set[str]) -> list[Path]:
     return 已移除
 
 
+def 清理过期构建资源(产物目录: Path) -> int:
+    """全量刷新完成后删除旧前端构建遗留的哈希资源。"""
+    清单路径 = 产物目录 / "_image-assets"
+    if not 清单路径.exists():
+        return 0
+    try:
+        有效路径 = {
+            行.strip()
+            for 行 in 清单路径.read_text(encoding="utf-8").splitlines()
+            if 行.strip()
+        }
+    except OSError:
+        return 0
+    if not 有效路径:
+        return 0
+    已移除 = 0
+    for 目录名 in ("assets", "admin"):
+        根目录 = 产物目录 / 目录名
+        if not 根目录.exists():
+            continue
+        for 路径 in sorted(根目录.rglob("*")):
+            if not 路径.is_file():
+                continue
+            相对路径 = 路径.relative_to(产物目录).as_posix()
+            if 相对路径 in 有效路径:
+                continue
+            try:
+                路径.unlink()
+                已移除 += 1
+            except OSError:
+                continue
+    return 已移除
+
+
 def 组装页面元数据(路由: str, 文章: dict[str, Any] | None, 站点地址: str) -> tuple[str, list[list[str]]]:
     """生成页面标题，以及 description、Open Graph 和 Twitter 卡片元数据。"""
     if 文章 is not None:
@@ -612,7 +646,27 @@ def 读取已有清单(产物目录: Path) -> dict[str, Any] | None:
         return None
     if not isinstance(数据.get("article_fingerprints"), dict) or not isinstance(数据.get("moment_fingerprints"), dict):
         return None
+    if not isinstance(数据.get("spa_hash"), str) or not 数据.get("spa_hash"):
+        return None
     return 数据
+
+
+def 计算移除路由(
+    旧清单: dict[str, Any] | None,
+    当前文章指纹: dict[str, str],
+    当前动态指纹: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    """返回已下架公开内容和对应的待删除静态路由。"""
+    if 旧清单 is None:
+        return [], []
+    旧文章指纹: dict[str, str] = 旧清单.get("article_fingerprints") or {}
+    旧动态指纹: dict[str, str] = 旧清单.get("moment_fingerprints") or {}
+    移除文章 = [slug for slug in 旧文章指纹 if slug not in 当前文章指纹]
+    移除动态 = [动态id for 动态id in 旧动态指纹 if 动态id not in 当前动态指纹]
+    待删除路由 = [f'/blog/{quote(slug, safe="")}' for slug in 移除文章] + [
+        f"/moments/{动态id}" for 动态id in 移除动态
+    ]
+    return 移除文章, 待删除路由
 
 
 def 计算增量计划(
@@ -621,17 +675,20 @@ def 计算增量计划(
     当前动态指纹: dict[str, str],
     *,
     指定文章slug列表: list[str] | None = None,
+    当前SPA指纹: str | None = None,
 ) -> dict[str, Any]:
     """对比上次清单与当前公开内容，计算需要渲染和删除的路由。"""
-    if 旧清单 is None:
+    if 旧清单 is None or (当前SPA指纹 and 旧清单.get("spa_hash") != 当前SPA指纹):
+        移除文章, 待删除路由 = 计算移除路由(旧清单, 当前文章指纹, 当前动态指纹)
+        旧动态指纹 = (旧清单 or {}).get("moment_fingerprints") or {}
         return {
             "fallback_full": True,
             "render_routes": None,
-            "remove_routes": [],
+            "remove_routes": 待删除路由,
             "changed_articles": list(当前文章指纹.keys()),
-            "removed_articles": [],
+            "removed_articles": 移除文章,
             "changed_moments": list(当前动态指纹.keys()),
-            "removed_moments": [],
+            "removed_moments": [动态id for 动态id in 旧动态指纹 if 动态id not in 当前动态指纹],
         }
 
     旧文章指纹: dict[str, str] = 旧清单.get("article_fingerprints") or {}
@@ -706,6 +763,8 @@ def 写入站点元数据(
     全部路由: list[str],
     文章指纹: dict[str, str],
     动态指纹: dict[str, str],
+    *,
+    spa指纹: str = "",
 ) -> None:
     """原子更新 sitemap.xml、robots.txt 与 ssg-manifest.json。"""
     地图条目 = [f"  <url><loc>{escape(站点地址 + 路由)}</loc></url>" for 路由 in 全部路由 if 路由 != "/"]
@@ -722,6 +781,7 @@ def 写入站点元数据(
     清单数据 = {
         "version": 清单版本,
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "spa_hash": spa指纹,
         "routes": 全部路由,
         "articles": len(文章指纹),
         "article_fingerprints": 文章指纹,
@@ -754,6 +814,8 @@ async def 生成(
 
     OG图目录(目标目录).mkdir(parents=True, exist_ok=True)
     spa模板 = 确保SPA模板(目标目录)
+    spa指纹 = hashlib.sha256(spa模板).hexdigest()
+    旧清单 = 读取已有清单(目标目录)
     全部路由映射: dict[str, dict[str, Any] | None] = {路由: None for 路由 in 静态栏目}
     当前文章指纹: dict[str, str] = {}
     当前动态指纹: dict[str, str] = {}
@@ -800,17 +862,22 @@ async def 生成(
         变更文章slugs: list[str] = []
         移除文章slugs: list[str] = []
         if 模式 == "incremental":
-            旧清单 = 读取已有清单(目标目录)
             计划 = 计算增量计划(
                 旧清单,
                 当前文章指纹,
                 当前动态指纹,
                 指定文章slug列表=指定文章slug列表,
+                当前SPA指纹=spa指纹,
             )
             if 计划["fallback_full"]:
                 实际模式 = "full"
                 待渲染路由列表 = list(全部路由映射.keys())
-                print("[SSG] 未找到兼容的历史清单，自动回退为全量生成", flush=True)
+                待删除路由 = 计划["remove_routes"]
+                移除文章slugs = list(计划["removed_articles"])
+                if 旧清单 is None:
+                    print("[SSG] 未找到兼容的历史清单，自动回退为全量生成", flush=True)
+                else:
+                    print("[SSG] 前端构建已更新，自动回退为全量生成", flush=True)
             else:
                 待渲染路由列表 = 计划["render_routes"]
                 待删除路由 = 计划["remove_routes"]
@@ -818,6 +885,7 @@ async def 生成(
                 移除文章slugs = list(计划["removed_articles"])
         else:
             待渲染路由列表 = list(全部路由映射.keys())
+            移除文章slugs, 待删除路由 = 计算移除路由(旧清单, 当前文章指纹, 当前动态指纹)
 
         Markdown客户端 = await p.request.new_context()
         try:
@@ -1002,7 +1070,18 @@ async def 生成(
                 服务器.shutdown()
                 服务器.server_close()
 
-    写入站点元数据(目标目录, 站点地址, list(全部路由映射.keys()), 当前文章指纹, 当前动态指纹)
+    if 实际模式 == "full":
+        已清理资源 = 清理过期构建资源(目标目录)
+        if 已清理资源:
+            print(f"[SSG] 已清理过期前端构建资源 {已清理资源} 个", flush=True)
+    写入站点元数据(
+        目标目录,
+        站点地址,
+        list(全部路由映射.keys()),
+        当前文章指纹,
+        当前动态指纹,
+        spa指纹=spa指纹,
+    )
     耗时毫秒 = round((time.monotonic() - 开始时刻) * 1000)
     print(
         f"[SSG] 完成（模式={实际模式}）：渲染 {len(已渲染路由)} 页，移除 {len(已删除路由)} 页，生成 OG 图 {已生成OG图数量} 张，生成 Markdown {Markdown结果['markdown_generated']} 篇，移除 Markdown {Markdown结果['markdown_removed']} 篇，总路由 {len(全部路由映射)}，耗时 {耗时毫秒} ms，接口：{接口基址}",
