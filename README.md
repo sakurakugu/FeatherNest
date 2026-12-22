@@ -204,7 +204,8 @@ cp .env.example .env
 - `AUTH_SECRET_KEY`：认证与文件签名主密钥，生产环境请使用随机长字符串
 - `AUTH_SESSION_EXPIRE_DAYS`：登录 Session 有效期
 - `AUTH_COOKIE_SECURE`：生产环境建议设为 `true`
-- `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`：MinIO 访问密钥
+- `STORAGE_ENDPOINT` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` 用于连接 MinIO、AWS S3 或 Cloudflare R2 内容存储
+- 文件页面支持 WebDAV 与 S3 客户端访问，连接方式和实现范围见 [文件多协议访问](docs/文件多协议访问.md)
 
 启动生产环境：
 

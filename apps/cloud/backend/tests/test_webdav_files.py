@@ -13,10 +13,10 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.modules.articles.models import 分类, 文章, 文章图片
 from app.modules.files.explorer import 读取资源分页, 搜索资源, 获取资源管理器数据
-from app.modules.files.models import File, FileFolder
+from app.modules.files.models import File, FileFolder, StorageCleanup
 from app.modules.media.models import 文娱条目, 文娱资源
 from app.modules.moments.models import 动态, 动态图片
-from app.modules.webdav import service
+from app.modules.files import filesystem as service
 from app.modules.webdav.api import 处理MOVE或COPY, 处理PROPFIND
 from app.shared.db.session import Base
 
@@ -31,7 +31,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         )
         self.addAsyncCleanup(engine.dispose)
         self.engine = engine.execution_options(schema_translate_map={None: schema})
-        models = [FileFolder, File, 分类, 文章, 文章图片, 动态, 动态图片, 文娱条目, 文娱资源]
+        models = [FileFolder, File, StorageCleanup, 分类, 文章, 文章图片, 动态, 动态图片, 文娱条目, 文娱资源]
         async with self.engine.begin() as conn:
             await conn.execute(CreateSchema(schema))
             await conn.exec_driver_sql(
@@ -41,7 +41,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.清理模式, schema)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.user = SimpleNamespace(id=uuid4())
-        self.root = service.WebDAV根()
+        self.root = service.文件入口()
         self.folder = FileFolder(name="Docs")
         async with self.sessions() as db:
             db.add_all([
@@ -69,7 +69,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_递归查询只加载入口内记录(self):
         for exposed in [True, False]:
-            root = service.WebDAV根(folder=self.folder, exposed=exposed)
+            root = service.文件入口(folder=self.folder, exposed=exposed)
             loaded = []
             async with self.sessions() as db:
                 event.listen(db.sync_session, "loaded_as_persistent", lambda _, obj: loaded.append(obj))
@@ -83,19 +83,19 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_保护上级与子目录并允许大小写改名(self):
         for method in ["MOVE", "COPY"]:
-            self.assertEqual(await self.请求(method, "Docs/Sub", "docs"), 403)
-            self.assertEqual(await self.请求(method, "Docs", "DOCS/Sub/new"), 403)
+            self.assertEqual(await self.请求(method, "Docs/Sub", "Docs"), 403)
+            self.assertEqual(await self.请求(method, "Docs", "Docs/Sub/new"), 403)
             self.assertEqual(await self.请求(method, "Docs", "Other", overwrite="F"), 412)
         self.assertEqual(await self.请求("MOVE", "Docs", "docs"), 201)
         async with self.sessions() as db:
             self.assertEqual((await db.get(FileFolder, self.folder.id)).name, "docs")
 
-    async def test_同名冲突会回滚目标删除(self):
+    async def test_禁止覆盖时跨类型名称冲突会保留原资源(self):
         async with self.sessions() as db:
-            db.add_all([self.文件("duplicate"), self.文件("DUPLICATE")])
+            db.add(self.文件("duplicate"))
             await db.commit()
         for method in ["MOVE", "COPY"]:
-            self.assertEqual(await self.请求(method, "Docs/a.txt", "duplicate"), 409)
+            self.assertEqual(await self.请求(method, "Docs", "duplicate", overwrite="F"), 412)
         async with self.sessions() as db:
             self.assertIsNone(await db.scalar(select(File).where(File.is_deleted)))
 
@@ -158,10 +158,10 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((page.folder_count, page.file_count), (1, 2))
                 self.assertEqual(page.folders[0].name if page.folders else page.files[0].original_name, name)
 
-    async def test_流式目录可逐块解析且同名文件仅出现一次(self):
+    async def test_流式目录可逐块解析且保留大小写不同文件(self):
         async with self.sessions() as db:
             db.add_all([self.文件(f"文件&{index}") for index in range(520)])
-            db.add_all([self.文件("Docs"), self.文件("same"), self.文件("SAME")])
+            db.add_all([self.文件("docs"), self.文件("same"), self.文件("SAME")])
             await db.commit()
             request = SimpleNamespace(headers={"depth": "1"}, body=AsyncMock(return_value=b""))
             response = await 处理PROPFIND(request, db, (), 根=self.root)
@@ -170,5 +170,5 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(len(parts), 3)
             self.assertLess(max(map(len, parts)), 70000)
             root = ET.fromstring(b"".join(parts))
-            self.assertEqual(len(root.findall("{DAV:}response")), 524)
+            self.assertEqual(len(root.findall("{DAV:}response")), 526)
             self.assertIn("文件&1", [node.text for node in root.iter("{DAV:}displayname")])

@@ -24,6 +24,9 @@ class 存储服务测试(unittest.TestCase):
     def setUp(self) -> None:
         """重置缓存的 MinIO 客户端，避免测试互相污染。"""
         storage_client._minio_client = None
+        automatic = patch.object(storage_client.settings, "STORAGE_AUTO_CREATE_BUCKET", True)
+        automatic.start()
+        self.addCleanup(automatic.stop)
 
     @patch("app.shared.storage.client.Minio")
     def test_存储桶存在时健康检查通过(self, minio_cls) -> None:

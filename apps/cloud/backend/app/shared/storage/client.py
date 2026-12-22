@@ -9,6 +9,9 @@ import logging
 from urllib.parse import quote
 from uuid import UUID
 
+import certifi
+import urllib3
+
 from minio import Minio
 from minio.commonconfig import CopySource
 from minio.error import S3Error
@@ -34,26 +37,31 @@ class StorageBucketMissingError(RuntimeError):
 
 
 def _获取_minio_客户端() -> Minio:
-    """获取 MinIO 客户端并确保存储桶存在。"""
+    """获取 S3 兼容内容存储客户端并确保存储桶存在。"""
     global _minio_client
     if _minio_client is None:
-        _minio_client = Minio(
-            settings.MINIO_ENDPOINT,
-            access_key=settings.MINIO_ACCESS_KEY,
-            secret_key=settings.MINIO_SECRET_KEY,
-            secure=settings.MINIO_USE_SSL,
-        )
-        确保存储桶存在(_minio_client)
+        candidate = 创建存储客户端()
+        确保存储桶存在(candidate)
+        _minio_client = candidate
     return _minio_client
 
 
 def 创建存储客户端() -> Minio:
-    """创建 MinIO 客户端。"""
+    """创建 S3 兼容内容存储客户端。"""
     return Minio(
-        settings.MINIO_ENDPOINT,
-        access_key=settings.MINIO_ACCESS_KEY,
-        secret_key=settings.MINIO_SECRET_KEY,
-        secure=settings.MINIO_USE_SSL,
+        settings.STORAGE_ENDPOINT,
+        access_key=settings.STORAGE_ACCESS_KEY,
+        secret_key=settings.STORAGE_SECRET_KEY,
+        secure=settings.STORAGE_USE_SSL,
+        region=settings.STORAGE_REGION or None,
+        session_token=settings.STORAGE_SESSION_TOKEN or None,
+        http_client=urllib3.PoolManager(
+            timeout=urllib3.Timeout(connect=30, read=300),
+            maxsize=10,
+            cert_reqs="CERT_REQUIRED",
+            ca_certs=settings.STORAGE_CA_CERT or certifi.where(),
+            retries=urllib3.Retry(total=5, backoff_factor=0.2, status_forcelist=[500, 502, 503, 504]),
+        ),
     )
 
 
@@ -64,10 +72,13 @@ def 确保存储桶存在(client: Minio | None = None) -> None:
     后创建者会收到 BucketAlreadyOwnedByYou/BucketAlreadyExists；此时桶已存在，视为成功。
     """
     target_client = client or 创建存储客户端()
-    if target_client.bucket_exists(settings.MINIO_BUCKET):
+    if target_client.bucket_exists(settings.STORAGE_BUCKET):
         return
 
-    桶名 = settings.MINIO_BUCKET
+    if not settings.STORAGE_AUTO_CREATE_BUCKET:
+        raise StorageBucketMissingError("存储桶不存在，请预先创建或开启 STORAGE_AUTO_CREATE_BUCKET")
+
+    桶名 = settings.STORAGE_BUCKET
     try:
         target_client.make_bucket(桶名)
     except S3Error as exc:
@@ -80,9 +91,9 @@ def 确保存储桶存在(client: Minio | None = None) -> None:
 
 
 def 检查存储健康() -> None:
-    """检查 MinIO 服务与目标存储桶是否可用。"""
+    """检查内容存储服务与目标存储桶是否可用。"""
     client = 创建存储客户端()
-    if not client.bucket_exists(settings.MINIO_BUCKET):
+    if not client.bucket_exists(settings.STORAGE_BUCKET):
         raise StorageBucketMissingError("存储桶不存在")
 
 
@@ -105,7 +116,7 @@ def upload_bytes(*, storage_key: str, content: bytes, content_type: str) -> None
     """上传字节内容到对象存储。"""
     client = _获取_minio_客户端()
     client.put_object(
-        settings.MINIO_BUCKET,
+        settings.STORAGE_BUCKET,
         storage_key,
         io.BytesIO(content),
         length=len(content),
@@ -116,7 +127,7 @@ def upload_bytes(*, storage_key: str, content: bytes, content_type: str) -> None
 def 获取对象字节(storage_key: str) -> tuple[bytes, str]:
     """读取对象存储中的文件内容与媒体类型。"""
     client = _获取_minio_客户端()
-    response = client.get_object(settings.MINIO_BUCKET, storage_key)
+    response = client.get_object(settings.STORAGE_BUCKET, storage_key)
 
     try:
         content = response.read()
@@ -141,7 +152,7 @@ def 上传文件路径(*, storage_key: str, file_path: str, content_type: str) -
     """将本地临时文件上传到对象存储，支持大文件分片。"""
     client = _获取_minio_客户端()
     client.fput_object(
-        settings.MINIO_BUCKET,
+        settings.STORAGE_BUCKET,
         storage_key,
         file_path,
         content_type=content_type,
@@ -152,9 +163,9 @@ def 复制对象(*, source_key: str, dest_key: str) -> None:
     """在对象存储内复制单个对象。"""
     client = _获取_minio_客户端()
     client.copy_object(
-        settings.MINIO_BUCKET,
+        settings.STORAGE_BUCKET,
         dest_key,
-        CopySource(settings.MINIO_BUCKET, source_key),
+        CopySource(settings.STORAGE_BUCKET, source_key),
     )
 
 
@@ -169,13 +180,13 @@ def 打开对象流(
     client = _获取_minio_客户端()
     if offset or length:
         response = client.get_object(
-            settings.MINIO_BUCKET,
+            settings.STORAGE_BUCKET,
             storage_key,
             offset=offset,
             length=length,
         )
     else:
-        response = client.get_object(settings.MINIO_BUCKET, storage_key)
+        response = client.get_object(settings.STORAGE_BUCKET, storage_key)
     content_type = response.headers.get("Content-Type", "application/octet-stream")
     content_length = _解析内容长度(response.headers.get("Content-Length"))
 
@@ -202,6 +213,12 @@ def 尽力删除对象(storage_key: str) -> None:
     尽力删除多个对象([storage_key])
 
 
+def 删除对象(storage_key: str) -> None:
+    """删除对象，失败时由调用方登记重试。"""
+    client = _获取_minio_客户端()
+    client.remove_object(settings.STORAGE_BUCKET, storage_key)
+
+
 def 尽力删除多个对象(storage_keys: Iterable[str]) -> None:
     """尽力批量删除对象，失败时静默跳过。"""
     keys = [storage_key for storage_key in storage_keys if storage_key]
@@ -211,6 +228,6 @@ def 尽力删除多个对象(storage_keys: Iterable[str]) -> None:
     try:
         client = _获取_minio_客户端()
         for storage_key in keys:
-            client.remove_object(settings.MINIO_BUCKET, storage_key)
+            client.remove_object(settings.STORAGE_BUCKET, storage_key)
     except Exception:
         logger.warning("对象删除失败，已跳过清理，共 %s 个对象", len(keys), exc_info=True)

@@ -33,3 +33,6 @@ croniter==7.0.0
 # ruff
 # pytest
 # types-croniter
+
+boto3==1.45.6
+cryptography==46.0.7

@@ -1,0 +1,438 @@
+"""在独立 PostgreSQL 模式中验证页面、WebDAV 与 S3 的互操作。"""
+
+import asyncio
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from urllib.parse import quote
+from uuid import uuid4
+import xml.etree.ElementTree as ET
+
+import boto3
+from botocore.config import Config
+from botocore.auth import S3SigV4Auth
+from botocore.awsrequest import AWSRequest
+from botocore.credentials import Credentials
+from fastapi import FastAPI
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
+from starlette.responses import JSONResponse
+
+from app.shared.db import model_registry  # noqa: F401
+from app.shared.db.session import Base, get_db
+from app.shared.auth.deps import 获取当前用户
+from app.modules.files.api import router as files_router
+from app.modules.files.errors import FileError
+from app.modules.files.filesystem import 文件入口
+from app.modules.files.locking import 全局锁管理器
+from app.modules.files.models import (
+    File,
+    FileCredential,
+    FileFolder,
+    FileSpace,
+    FileMultipartUpload,
+    StorageCleanup,
+)
+from app.modules.files.protocols_api import router as protocols_router
+from app.modules.files.s3_api import router as s3_router
+from app.modules.files.s3_auth import 加密秘密密钥
+from app.modules.users.models import 用户
+from app.modules.webdav.api import router as dav_router
+from app.modules.webdav.auth import WebDAV认证主体, 获取WebDAV用户
+from app.shared.storage.client import ObjectStream
+
+
+@unittest.skipUnless(os.getenv("FEATHERNEST_TEST_DATABASE_URL"), "需要 PostgreSQL 测试库")
+class 文件协议测试(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.schema = "protocol_test_" + uuid4().hex
+        engine = create_async_engine(
+            os.environ["FEATHERNEST_TEST_DATABASE_URL"],
+            connect_args={
+                "server_settings": {"search_path": self.schema + ",public"},
+            },
+        )
+        self.engine = engine.execution_options(schema_translate_map={None: self.schema})
+        self.addAsyncCleanup(engine.dispose)
+        async with self.engine.begin() as connection:
+            await connection.execute(CreateSchema(self.schema))
+            await connection.run_sync(Base.metadata.create_all)
+        self.addAsyncCleanup(self.清理数据库)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.user = 用户(username="tester", password_hash="unused")
+        self.folder = FileFolder(name="共享文件")
+        self.secret = "test-secret-access-key"
+        async with self.sessions() as db:
+            db.add_all([self.user, self.folder])
+            await db.flush()
+            self.space = FileSpace(name="test-bucket", root_folder_id=self.folder.id)
+            db.add(self.space)
+            await db.flush()
+            self.credential = FileCredential(
+                space_id=self.space.id,
+                name="测试密钥",
+                access_key_id="FNTEST",
+                encrypted_secret=加密秘密密钥(self.secret),
+                read_only=False,
+            )
+            db.add(self.credential)
+            await db.commit()
+        self.objects = {}
+
+        def upload(*, storage_key, file_path, content_type):
+            self.objects[storage_key] = Path(file_path).read_bytes()
+
+        def stream(storage_key, *, offset=0, length=0, **kwargs):
+            content = self.objects[storage_key]
+            content = content[offset : offset + length] if length else content[offset:]
+            return ObjectStream(
+                chunks=[content],
+                content_type="application/octet-stream",
+                content_length=len(content),
+            )
+
+        targets = {
+            "app.modules.files.filesystem.上传文件路径": upload,
+            "app.modules.files.s3_multipart.上传文件路径": upload,
+            "app.modules.files.responses.打开对象流": stream,
+            "app.modules.files.s3_api.打开对象流": stream,
+            "app.modules.files.s3_multipart.打开对象流": stream,
+        }
+        for target, replacement in targets.items():
+            mock = patch(target, replacement)
+            mock.start()
+            self.addCleanup(mock.stop)
+        app = FastAPI()
+        app.include_router(s3_router)
+        app.include_router(protocols_router, prefix="/api/v1")
+        app.include_router(files_router, prefix="/api/v1")
+        app.include_router(dav_router)
+
+        async def session():
+            async with self.sessions() as db:
+                try:
+                    yield db
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+                    raise
+
+        app.dependency_overrides[get_db] = session
+        app.dependency_overrides[获取当前用户] = lambda: self.user
+        app.dependency_overrides[获取WebDAV用户] = lambda: WebDAV认证主体(
+            user=self.user, 根=文件入口(folder=self.folder, exposed=False)
+        )
+
+        async def file_error(request, exc):
+            return JSONResponse({"detail": str(exc)}, status_code=exc.status_code)
+
+        app.add_exception_handler(FileError, file_error)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test")
+        self.addAsyncCleanup(self.client.aclose)
+        全局锁管理器._locks.clear()
+        self.addCleanup(全局锁管理器._locks.clear)
+
+    async def 清理数据库(self):
+        async with self.engine.begin() as connection:
+            await connection.execute(DropSchema(self.schema, cascade=True))
+
+    async def s3(
+        self, method, key="", *, content=b"", headers=None, query="", bucket="test-bucket"
+    ):
+        path = "/s3/" + bucket + ("/" + quote(key, safe="/") if key else "") + query
+        signed = AWSRequest(
+            method=method, url="http://test" + path, data=content, headers=headers or {}
+        )
+        S3SigV4Auth(Credentials("FNTEST", self.secret), "s3", "us-east-1").add_auth(signed)
+        return await self.client.request(
+            method, path, content=content, headers=dict(signed.headers)
+        )
+
+    def 值(self, response, name):
+        root = ET.fromstring(response.content)
+        return next(
+            (node.text or "" for node in root.iter() if node.tag.rsplit("}", 1)[-1] == name), ""
+        )
+
+    async def test_S3上传在页面与WebDAV可见(self):
+        response = await self.s3(
+            "PUT", "目录/中文.txt", content=b"hello", headers={"x-amz-meta-source": "s3"}
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        response = await self.client.get("/dav/目录/中文.txt")
+        self.assertEqual(response.content, b"hello")
+        async with self.sessions() as db:
+            folder = await db.scalar(select(FileFolder).where(FileFolder.name == "目录"))
+        page = await self.client.get("/api/v1/files/explorer", params={"folder_id": str(folder.id)})
+        self.assertEqual(page.json()["files"][0]["original_name"], "中文.txt")
+        response = await self.s3("HEAD", "目录/中文.txt")
+        self.assertEqual(response.headers["x-amz-meta-source"], "s3")
+
+    async def test_页面上传经S3和WebDAV原样读取(self):
+        response = await self.client.post(
+            "/api/v1/files",
+            data={"folder_id": str(self.folder.id)},
+            files={"file": ("a.txt", b"page upload", "text/plain")},
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual((await self.s3("GET", "a.txt")).content, b"page upload")
+        self.assertEqual((await self.client.get("/dav/a.txt")).content, b"page upload")
+
+    async def test_列表前缀分隔符分页及大小写(self):
+        for key in ["a.txt", "A.txt", "目录/b.txt", "目录/c.txt"]:
+            response = await self.s3("PUT", key, content=b"x")
+            self.assertEqual(response.status_code, 200, response.text)
+        response = await self.s3("GET", query="?list-type=2&max-keys=1")
+        self.assertEqual(self.值(response, "Key"), "A.txt")
+        token = self.值(response, "NextContinuationToken")
+        response = await self.s3(
+            "GET", query="?list-type=2&max-keys=1&continuation-token=" + quote(token)
+        )
+        self.assertEqual(self.值(response, "Key"), "a.txt")
+        response = await self.s3("GET", query="?list-type=2&delimiter=%2F")
+        self.assertEqual(self.值(response, "Prefix"), "")
+        self.assertIn("目录/", response.text)
+
+    async def test_范围条件复制删除和恢复(self):
+        response = await self.s3("PUT", "a.txt", content=b"abcdef")
+        etag = response.headers["etag"]
+        response = await self.s3("GET", "a.txt", headers={"range": "bytes=1-3"})
+        self.assertEqual((response.status_code, response.content), (206, b"bcd"))
+        self.assertEqual(
+            (await self.s3("GET", "a.txt", headers={"if-none-match": etag})).status_code, 304
+        )
+        self.assertEqual(
+            (
+                await self.s3("PUT", "a.txt", content=b"new", headers={"if-none-match": "*"})
+            ).status_code,
+            412,
+        )
+        response = await self.s3(
+            "PUT", "copy.txt", headers={"x-amz-copy-source": "/test-bucket/a.txt"}
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await self.s3("GET", "copy.txt")).content, b"abcdef")
+        self.assertEqual((await self.s3("DELETE", "copy.txt")).status_code, 204)
+        self.assertEqual((await self.s3("GET", "copy.txt")).status_code, 404)
+        async with self.sessions() as db:
+            record = await db.scalar(select(File).where(File.name == "copy.txt"))
+            file_id = record.id
+            self.assertTrue(record.is_deleted)
+        self.assertEqual(
+            (await self.client.post(f"/api/v1/files/{file_id}/restore")).status_code, 204
+        )
+        self.assertEqual((await self.s3("GET", "copy.txt")).content, b"abcdef")
+
+    async def test_只读权限入口隔离吊销和未实现操作(self):
+        response = await self.s3("GET", bucket="other-bucket")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual((await self.s3("GET", query="?versioning")).status_code, 501)
+        async with self.sessions() as db:
+            credential = await db.get(FileCredential, self.credential.id)
+            credential.read_only = True
+            await db.commit()
+        self.assertEqual((await self.s3("PUT", "a.txt", content=b"x")).status_code, 403)
+        response = await self.client.delete(
+            f"/api/v1/files/protocols/credentials/{self.credential.id}"
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual((await self.s3("GET")).status_code, 403)
+
+    async def test_分片上传完成中止和校验(self):
+        response = await self.s3("POST", "large.bin", query="?uploads")
+        self.assertEqual(response.status_code, 200, response.text)
+        upload_id = self.值(response, "UploadId")
+        response = await self.s3(
+            "PUT", "large.bin", query=f"?uploadId={upload_id}&partNumber=1", content=b"part data"
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        etag = response.headers["etag"]
+        response = await self.s3("GET", "large.bin", query=f"?uploadId={upload_id}")
+        self.assertEqual(self.值(response, "PartNumber"), "1")
+        body = f"<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>{etag}</ETag></Part></CompleteMultipartUpload>".encode()
+        response = await self.s3("POST", "large.bin", query=f"?uploadId={upload_id}", content=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await self.s3("GET", "large.bin")).content, b"part data")
+        self.assertTrue(self.值(response, "ETag").endswith("-1" + chr(34)))
+        response = await self.s3("POST", "aborted.bin", query="?uploads")
+        upload_id = self.值(response, "UploadId")
+        self.assertEqual(
+            (await self.s3("DELETE", "aborted.bin", query=f"?uploadId={upload_id}")).status_code,
+            204,
+        )
+        self.assertEqual(
+            (await self.s3("GET", "aborted.bin", query=f"?uploadId={upload_id}")).status_code, 404
+        )
+
+    async def test_WebDAV写锁约束S3及页面写入(self):
+        await self.s3("PUT", "locked.txt", content=b"old")
+        lock = b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>'
+        response = await self.client.request("LOCK", "/dav/locked.txt", content=lock)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await self.s3("PUT", "locked.txt", content=b"new")).status_code, 423)
+        async with self.sessions() as db:
+            record = await db.scalar(select(File).where(File.name == "locked.txt"))
+            file_id = record.id
+        response = await self.client.patch(
+            f"/api/v1/files/{file_id}/rename", json={"original_name": "renamed.txt"}
+        )
+        self.assertEqual(response.status_code, 423, response.text)
+
+    async def test_校验和错误及跨类型同名冲突(self):
+        response = await self.s3("PUT", "a.txt", content=b"x", headers={"Content-MD5": "invalid"})
+        self.assertEqual(self.值(response, "Code"), "BadDigest")
+        self.assertEqual((await self.s3("PUT", "a/")).status_code, 200)
+        response = await self.s3("PUT", "a", content=b"x")
+        self.assertEqual(response.status_code, 409)
+
+    async def test_预签名URL上传和下载(self):
+        client = boto3.client(
+            "s3",
+            endpoint_url="http://test/s3",
+            aws_access_key_id="FNTEST",
+            aws_secret_access_key=self.secret,
+            region_name="us-east-1",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
+        params = {"Bucket": "test-bucket", "Key": "空 格/中文+%.txt"}
+        url = client.generate_presigned_url("put_object", Params=params, ExpiresIn=60)
+        response = await self.client.put(url, content=b"presigned")
+        self.assertEqual(response.status_code, 200, response.text)
+        url = client.generate_presigned_url("get_object", Params=params, ExpiresIn=60)
+        response = await self.client.get(url)
+        self.assertEqual(response.content, b"presigned", response.text)
+
+    async def test_批量删除中间失败仍处理后续对象(self):
+        for key in ["first.txt", "locked.txt", "last.txt"]:
+            self.assertEqual((await self.s3("PUT", key, content=b"x")).status_code, 200)
+        lock = b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>'
+        self.assertEqual(
+            (await self.client.request("LOCK", "/dav/locked.txt", content=lock)).status_code, 200
+        )
+        body = b"<Delete><Object><Key>first.txt</Key></Object><Object><Key>locked.txt</Key></Object><Object><Key>last.txt</Key></Object></Delete>"
+        response = await self.s3("POST", query="?delete", content=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.值(response, "Code"), "AccessDenied")
+        for key, status in [("first.txt", 404), ("locked.txt", 200), ("last.txt", 404)]:
+            self.assertEqual((await self.s3("GET", key)).status_code, status)
+
+    async def test_真正多分片及失败后重试完成(self):
+        response = await self.s3("POST", "multi.bin", query="?uploads")
+        upload_id = self.值(response, "UploadId")
+        parts = [b"a" * (5 * 1024 * 1024), b"tail"]
+        etags = []
+        for number, content in enumerate(parts, 1):
+            response = await self.s3(
+                "PUT",
+                "multi.bin",
+                query=f"?uploadId={upload_id}&partNumber={number}",
+                content=content,
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            etags.append(response.headers["etag"])
+        body = (
+            "<CompleteMultipartUpload>"
+            + "".join(
+                f"<Part><PartNumber>{number}</PartNumber><ETag>{etag}</ETag></Part>"
+                for number, etag in enumerate(etags, 1)
+            )
+            + "</CompleteMultipartUpload>"
+        )
+        response = await self.s3(
+            "POST",
+            "multi.bin",
+            query=f"?uploadId={upload_id}",
+            content=body.replace(etags[0], '"bad"').encode(),
+        )
+        self.assertEqual(self.值(response, "Code"), "InvalidPart")
+        response = await self.s3(
+            "POST", "multi.bin", query=f"?uploadId={upload_id}", content=body.encode()
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await self.s3("GET", "multi.bin")).content, b"".join(parts))
+        self.assertEqual(
+            (await self.s3("GET", "multi.bin", query=f"?uploadId={upload_id}")).status_code, 404
+        )
+
+    async def test_条件写入并发只允许一次创建(self):
+        responses = await asyncio.gather(
+            *[
+                self.s3("PUT", "once.txt", content=content, headers={"if-none-match": "*"})
+                for content in [b"first", b"second"]
+            ]
+        )
+        self.assertEqual(sorted(response.status_code for response in responses), [200, 412])
+
+    async def test_目录子树恢复遇到同名文件返回冲突(self):
+        await self.s3("PUT", "dir/a.txt", content=b"old")
+        async with self.sessions() as db:
+            folder = await db.scalar(select(FileFolder).where(FileFolder.name == "dir"))
+            folder_id = folder.id
+        self.assertEqual(
+            (await self.client.delete(f"/api/v1/files/folders/{folder_id}")).status_code, 204
+        )
+        await self.s3("PUT", "dir", content=b"new")
+        response = await self.client.post(f"/api/v1/files/folders/{folder_id}/restore")
+        self.assertEqual(response.status_code, 409, response.text)
+
+    async def test_清理任务保护引用并重试失败对象(self):
+        from datetime import timedelta
+        from app.modules.files.maintenance import 清理存储任务
+        from app.shared.db.timestamps import utcnow
+
+        await self.s3("PUT", "keep.txt", content=b"keep")
+        async with self.sessions() as db:
+            record = await db.scalar(select(File).where(File.name == "keep.txt"))
+            referenced = record.storage_key
+            old = utcnow() - timedelta(days=2)
+            db.add_all(
+                [
+                    StorageCleanup(storage_key=key, created_at=old)
+                    for key in [referenced, "active-part", "orphan", "retry"]
+                ]
+            )
+            db.add_all(
+                [
+                    FileMultipartUpload(
+                        credential_id=self.credential.id,
+                        space_id=self.space.id,
+                        object_key="active.bin",
+                        mime_type="application/octet-stream",
+                        parts={"1": {"storage_key": "active-part"}},
+                    ),
+                    FileMultipartUpload(
+                        credential_id=self.credential.id,
+                        space_id=self.space.id,
+                        object_key="expired.bin",
+                        mime_type="application/octet-stream",
+                        parts={"1": {"storage_key": "expired-part"}},
+                        created_at=utcnow() - timedelta(days=8),
+                    ),
+                ]
+            )
+            await db.commit()
+
+        deleted = []
+
+        def remove(key):
+            if key == "retry":
+                raise OSError("模拟内容存储暂时不可用")
+            deleted.append(key)
+
+        with patch("app.modules.files.maintenance.删除对象", side_effect=remove):
+            async with self.sessions() as db:
+                await 清理存储任务(db)
+        self.assertCountEqual(deleted, ["orphan", "expired-part"])
+        async with self.sessions() as db:
+            pending = set(await db.scalars(select(StorageCleanup.storage_key)))
+            self.assertEqual(pending, {"active-part", "retry"})
+            self.assertEqual(
+                list(await db.scalars(select(FileMultipartUpload.object_key))), ["active.bin"]
+            )
+        with patch("app.modules.files.maintenance.删除对象") as remove:
+            async with self.sessions() as db:
+                await 清理存储任务(db)
+            remove.assert_called_once_with("retry")

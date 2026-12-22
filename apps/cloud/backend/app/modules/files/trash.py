@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.users.models import 用户
 from app.modules.files.archive import 收集子孙文件夹ID
 from app.modules.files.folders import 构建文件夹完整路径
-from app.modules.files.models import File, FileFolder, FilePurpose
+from app.modules.files.models import File, FileFolder, FilePurpose, FileNode
+from app.modules.files.locking import 锁定文件事务, 校验节点写权限
+from app.modules.files.maintenance import 安排对象清理, 清理存储任务
 from app.modules.files.schemas import FileTrashItemRead, FileTrashRead
 from app.shared.db.session import async_session_factory
 from app.shared.storage.client import 尽力删除多个对象
@@ -22,7 +24,7 @@ from app.shared.storage.client import 尽力删除多个对象
 logger = logging.getLogger(__name__)
 
 回收站保留天数 = 30
-自动清理间隔秒数 = 24 * 60 * 60
+自动清理间隔秒数 = 60 * 60
 _自动清理任务: asyncio.Task[None] | None = None
 
 
@@ -118,6 +120,8 @@ async def 移入回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     if record is None:
         raise HTTPException(status_code=404, detail="文件不存在")
 
+    await 锁定文件事务(db)
+    await 校验节点写权限(db, record.parent_id, record.name)
     now = 当前UTC时间()
     应用文件删除状态(record, now=now)
     if commit:
@@ -139,6 +143,8 @@ async def 移入回收站文件夹子树(db: AsyncSession, user: 用户, folder_
     if target is None or target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在")
 
+    await 锁定文件事务(db)
+    await 校验节点写权限(db, target.parent_id, target.name, recursive=True)
     subtree = _收集文件夹子树(folder_map, folder_id)
     subtree_ids = {folder.id for folder in subtree}
     files = await _读取文件夹子树普通文件(db, user, subtree_ids)
@@ -251,26 +257,22 @@ def _读取父链(folder_map: dict[UUID, FileFolder], folder_id: UUID | None) ->
     return parents
 
 
-async def _确保恢复文件夹名称无冲突(
-    db: AsyncSession,
-    user: 用户,
-    *,
-    folder: FileFolder,
-    restored_ids: set[UUID],
-) -> None:
-    """校验恢复文件夹不会与现有同级目录重名。"""
-    query = select(FileFolder.id).where(
-        FileFolder.is_deleted.is_(False),
-        FileFolder.id.not_in(restored_ids),
-        FileFolder.name.ilike(folder.name),
-    )
-    if folder.parent_id is None:
-        query = query.where(FileFolder.parent_id.is_(None))
-    else:
-        query = query.where(FileFolder.parent_id == folder.parent_id)
-    result = await db.execute(query.limit(1))
-    if result.scalar_one_or_none() is not None:
-        raise HTTPException(status_code=409, detail="同级目录下已存在同名文件夹")
+async def _校验恢复资源名称(db: AsyncSession, nodes) -> None:
+    """统一检查恢复集合内部以及活动目录树中的跨类型重名。"""
+    restored_ids = {node.id for node in nodes}
+    names = set()
+    for node in nodes:
+        key = (node.parent_id, node.name)
+        if key in names:
+            raise HTTPException(409, "恢复范围内存在同名资源，请先单独恢复或移除冲突项")
+        names.add(key)
+        conflict = await db.scalar(select(FileNode.id).where(
+            FileNode.is_deleted.is_(False), FileNode.id.not_in(restored_ids),
+            FileNode.parent_id == node.parent_id, FileNode.name == node.name,
+            FileNode.purpose == FilePurpose.file,
+        ).limit(1))
+        if conflict is not None:
+            raise HTTPException(409, "同级目录下已存在同名资源")
 
 
 async def 恢复回收站文件(db: AsyncSession, user: 用户, file_id: UUID) -> None:
@@ -291,13 +293,12 @@ async def 恢复回收站文件记录(db: AsyncSession, user: 用户, file_id: U
     if record is None:
         raise HTTPException(status_code=404, detail="文件不存在或未被删除")
 
+    await 锁定文件事务(db)
+    await 校验节点写权限(db, record.parent_id, record.name)
     folders = await _读取用户全部文件夹(db, user)
     folder_map = {folder.id: folder for folder in folders}
     parents = _读取父链(folder_map, record.folder_id)
-    restored_ids = {folder.id for folder in parents}
-    for folder in parents:
-        if folder.is_deleted:
-            await _确保恢复文件夹名称无冲突(db, user, folder=folder, restored_ids=restored_ids)
+    await _校验恢复资源名称(db, [*parents, record])
 
     for folder in parents:
         恢复文件夹删除状态(folder)
@@ -321,16 +322,14 @@ async def 恢复回收站文件夹子树(db: AsyncSession, user: 用户, folder_
     if target is None or not target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在或未被删除")
 
+    await 锁定文件事务(db)
+    await 校验节点写权限(db, target.parent_id, target.name, recursive=True)
     subtree = _收集文件夹子树(folder_map, folder_id)
     parents = _读取父链(folder_map, target.parent_id)
     folders_to_restore = [*parents, *subtree]
-    restored_ids = {folder.id for folder in folders_to_restore}
-    for folder in folders_to_restore:
-        if folder.is_deleted:
-            await _确保恢复文件夹名称无冲突(db, user, folder=folder, restored_ids=restored_ids)
-
     subtree_ids = {folder.id for folder in subtree}
     files = await _读取文件夹子树普通文件(db, user, subtree_ids)
+    await _校验恢复资源名称(db, [*folders_to_restore, *files])
     for folder in folders_to_restore:
         恢复文件夹删除状态(folder)
     for record in files:
@@ -362,7 +361,9 @@ async def 彻底删除回收站文件(db: AsyncSession, user: 用户, file_id: U
     if record is None:
         raise HTTPException(status_code=404, detail="文件不存在或未被删除")
 
+    await 锁定文件事务(db)
     storage_keys = [record.storage_key]
+    await 安排对象清理(db, storage_keys)
     await db.delete(record)
     await db.commit()
     logger.info("文件已彻底删除：user_id=%s file_id=%s objects=%s", user.id, file_id, len(storage_keys))
@@ -377,14 +378,18 @@ async def 彻底删除回收站文件夹(db: AsyncSession, user: 用户, folder_
     if target is None or not target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在或未被删除")
 
+    await 锁定文件事务(db)
+    await 校验节点写权限(db, target.parent_id, target.name, recursive=True)
     subtree = _收集文件夹子树(folder_map, folder_id)
     subtree_ids = {folder.id for folder in subtree}
     files = await _读取文件夹子树普通文件(db, user, subtree_ids)
     storage_keys = [record.storage_key for record in files]
+    await 安排对象清理(db, storage_keys)
     for record in files:
         await db.delete(record)
-    for folder in subtree:
+    for folder in sorted(subtree, key=lambda item: len(_读取父链(folder_map, item.parent_id)), reverse=True):
         await db.delete(folder)
+        await db.flush()
     await db.commit()
     logger.info(
         "文件夹已彻底删除：user_id=%s folder_id=%s folders=%s files=%s objects=%s",
@@ -399,6 +404,7 @@ async def 彻底删除回收站文件夹(db: AsyncSession, user: 用户, folder_
 
 async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None = None, limit: int = 500) -> dict[str, int]:
     """清理过期回收站文件和文件夹。"""
+    await 锁定文件事务(db)
     resolved_now = now or 当前UTC时间()
     file_result = await db.execute(
         select(File)
@@ -445,6 +451,7 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
 
     file_map = {record.id: record for record in [*expired_files, *folder_files]}
     storage_keys = [record.storage_key for record in file_map.values()]
+    await 安排对象清理(db, storage_keys)
     expired_folder_records: list[FileFolder] = []
     for folder_id in expired_folder_ids:
         expired_folder = folder_map.get(folder_id)
@@ -457,6 +464,7 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
     expired_folder_records.sort(key=lambda item: len(_读取父链(folder_map, item.parent_id)), reverse=True)
     for folder in expired_folder_records:
         await db.delete(folder)
+        await db.flush()
     await db.commit()
 
     logger.info(
@@ -482,6 +490,7 @@ async def _回收站自动清理循环() -> None:
             try:
                 async with async_session_factory() as session:
                     await 清理过期回收站文件(session)
+                    await 清理存储任务(session)
             except Exception:
                 logger.exception("自动清理过期回收站资源失败")
             await asyncio.sleep(自动清理间隔秒数)
@@ -496,6 +505,7 @@ async def 启动文件回收站自动清理() -> None:
         return
     async with async_session_factory() as session:
         await 清理过期回收站文件(session)
+        await 清理存储任务(session)
     _自动清理任务 = asyncio.create_task(_回收站自动清理循环())
 
 

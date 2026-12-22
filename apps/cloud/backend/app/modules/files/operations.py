@@ -9,6 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.files.filesystem import 创建文件夹资源, 保存文件内容, 移动节点
+from app.modules.files.uploads import 接收页面上传, 删除临时文件
+from app.shared.kernel.config import settings
 from app.modules.users.models import 用户
 from app.modules.files.archive import (
     ArchiveEntry,
@@ -20,8 +23,6 @@ from app.modules.files.archive import (
     收集子孙文件夹ID,
 )
 from app.modules.files.folders import (
-    确保文件夹移动允许,
-    确保文件夹名唯一,
     get_folder_or_404,
     列出用户文件夹,
 )
@@ -186,18 +187,7 @@ async def 创建文件夹(
     commit: bool = True,
 ) -> FileFolder:
     """创建文件夹。"""
-    if parent_id is not None:
-        await get_folder_or_404(db, user, parent_id)
-    await 确保文件夹名唯一(db, user, name=name, parent_id=parent_id)
-
-    folder = FileFolder(parent_id=parent_id, name=name)
-    db.add(folder)
-    if commit:
-        await db.commit()
-        await db.refresh(folder)
-    else:
-        await db.flush()
-    return folder
+    return await 创建文件夹资源(db, user, name=name, parent_id=parent_id, commit=commit)
 
 
 async def 重命名文件夹(
@@ -210,13 +200,7 @@ async def 重命名文件夹(
 ) -> FileFolder:
     """重命名文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
-    await 确保文件夹名唯一(db, user, name=name, parent_id=folder.parent_id, exclude_folder_id=folder.id)
-    folder.name = name
-    if commit:
-        await db.commit()
-        await db.refresh(folder)
-    else:
-        await db.flush()
+    await 移动节点(db, folder, parent_id=folder.parent_id, name=name, commit=commit)
     return folder
 
 
@@ -230,14 +214,7 @@ async def 移动文件夹(
 ) -> FileFolder:
     """移动文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
-    await 确保文件夹移动允许(db, user, folder=folder, parent_id=parent_id)
-    await 确保文件夹名唯一(db, user, name=folder.name, parent_id=parent_id, exclude_folder_id=folder.id)
-    folder.parent_id = parent_id
-    if commit:
-        await db.commit()
-        await db.refresh(folder)
-    else:
-        await db.flush()
+    await 移动节点(db, folder, parent_id=parent_id, name=folder.name, commit=commit)
     return folder
 
 
@@ -320,7 +297,15 @@ async def 上传文件(
     folder_id: UUID | None = None,
 ) -> FileRead:
     """上传普通文件并持久化元数据。"""
-    return await 按用途上传文件(db, user, file, purpose=FilePurpose.file, folder_id=folder_id)
+    temp_path, size = await 接收页面上传(file, max_bytes=settings.FILE_MAX_UPLOAD_BYTES)
+    try:
+        record, _ = await 保存文件内容(
+            db, user, parent_id=folder_id, name=file.filename or "file",
+            mime_type=file.content_type, temp_path=temp_path, size=size, overwrite=False,
+        )
+        return 构建文件读取(record)
+    finally:
+        删除临时文件(temp_path)
 
 
 async def 上传文章图片(db: AsyncSession, user: 用户, file: UploadFile) -> FileRead:
@@ -348,15 +333,7 @@ async def 移动文件(
     if record is None:
         raise HTTPException(status_code=404, detail="文件不存在")
 
-    if folder_id is not None:
-        await get_folder_or_404(db, user, folder_id)
-
-    record.folder_id = folder_id
-    if commit:
-        await db.commit()
-        await db.refresh(record)
-    else:
-        await db.flush()
+    await 移动节点(db, record, parent_id=folder_id, name=record.name, commit=commit)
     return 构建文件读取(record)
 
 
@@ -378,12 +355,7 @@ async def 重命名文件(
     )
     record = result.scalar_one_or_none()
     if record is not None:
-        record.original_name = 按内容类型规范化文件名(original_name, record.mime_type)
-        if commit:
-            await db.commit()
-            await db.refresh(record)
-        else:
-            await db.flush()
+        await 移动节点(db, record, parent_id=record.parent_id, name=original_name, commit=commit)
         return 构建文件读取(record)
 
     article_image_result = await db.execute(

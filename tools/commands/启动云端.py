@@ -348,10 +348,9 @@ def 启动开发版(use_venv: bool) -> None:
     postgres_user = env_map.get("POSTGRES_USER", "bloguser")
     postgres_password = env_map.get("POSTGRES_PASSWORD", "change_me_in_production")
     postgres_db = env_map.get("POSTGRES_DB", "blogdb")
-    minio_key = env_map.get("MINIO_ACCESS_KEY", "minioadmin")
-    minio_secret = env_map.get("MINIO_SECRET_KEY", "minioadmin")
-    minio_bucket = env_map.get("MINIO_BUCKET", "blog-uploads")
-    minio_public_url = env_map.get("MINIO_PUBLIC_URL", "http://localhost:8000/files")
+    minio_key = env_map.get("STORAGE_ACCESS_KEY", "minioadmin")
+    minio_secret = env_map.get("STORAGE_SECRET_KEY", "minioadmin")
+    minio_bucket = env_map.get("STORAGE_BUCKET", "blog-uploads")
     database_url = f"postgresql+asyncpg://{postgres_user}:{postgres_password}@127.0.0.1:15432/{postgres_db}"
 
     compose_path = COMPOSE_FILE
@@ -394,12 +393,14 @@ def 启动开发版(use_venv: bool) -> None:
         # "WATCHFILES_POLL_DELAY_MS": "300",
         "DATABASE_URL": database_url,
         "REDIS_URL": "redis://127.0.0.1:6379/0",
-        "MINIO_ENDPOINT": "127.0.0.1:9000",
-        "MINIO_ACCESS_KEY": minio_key,
-        "MINIO_SECRET_KEY": minio_secret,
-        "MINIO_BUCKET": minio_bucket,
-        "MINIO_USE_SSL": "false",
-        "MINIO_PUBLIC_URL": minio_public_url,
+        "STORAGE_ENDPOINT": "127.0.0.1:9000" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_ENDPOINT", "127.0.0.1:9000"),
+        "STORAGE_ACCESS_KEY": minio_key,
+        "STORAGE_SECRET_KEY": minio_secret,
+        "STORAGE_BUCKET": minio_bucket,
+        "STORAGE_USE_SSL": "false" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_USE_SSL", "false"),
+        "S3_PUBLIC_URL": "http://localhost:5173/s3",
+        "STORAGE_CA_CERT": "" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_CA_CERT", ""),
+        "STORAGE_AUTO_CREATE_BUCKET": env_map.get("STORAGE_AUTO_CREATE_BUCKET", "true"),
     }
 
     py = 后端Python路径(use_venv)

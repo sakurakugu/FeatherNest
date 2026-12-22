@@ -2,59 +2,53 @@
 
 from __future__ import annotations
 
-import functools
 import html
 import xml.etree.ElementTree as ET
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from email.utils import format_datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response, StreamingResponse
 
-from app.modules.files.models import File
+from app.modules.files.uploads import 删除临时文件, 接收上传临时文件
+from app.modules.files.locking import 入口锁前缀, 入口暴露目录, 请求锁令牌, 获取绝对目录路径, 锁定文件事务
+from app.modules.files.errors import FileError
+from app.modules.files.responses import 构建文件下载响应
 from app.modules.users.models import 用户
 from app.modules.webdav.auth import WebDAV认证主体, 获取WebDAV用户
 from app.modules.webdav.protocol import (
     DAV_命名空间,
     WebDAV路径错误,
     IfMatch通过,
-    IfModifiedSince未修改,
     IfNoneMatch通过,
     IfUnmodifiedSince通过,
     从If头提取锁令牌,
     从LockToken头提取令牌,
     创建XML元素,
     全局锁管理器,
-    字节范围错误,
     构建Href,
     构建多状态响应,
     构建路径片段,
     构建资源响应,
     文件记录ETag,
     解析Propfind请求体,
-    解析字节范围,
     解析目标路径,
     解析锁请求体,
     解析锁定超时,
-    规范化HTTP时间,
     序列化XML,
 )
-from app.modules.webdav.service import (
-    删除临时文件,
+from app.modules.files.filesystem import (
     删除资源,
     创建文件夹资源,
     复制资源,
-    接收上传临时文件,
     移动资源,
     解析父目录,
     解析资源,
     路径在入口范围内,
-    WebDAV条目,
-    WebDAV根,
-    保存WebDAV文件,
+    目录条目,
+    文件入口,
+    保存文件内容,
     构建目录条目,
     父路径不存在,
     目标名称冲突,
@@ -64,8 +58,6 @@ from app.modules.webdav.service import (
 from app.shared.db.session import get_db
 from app.shared.kernel.config import settings
 from app.shared.kernel.logger import get_logger
-from app.shared.storage.client import 打开对象流
-from minio.error import S3Error
 
 logger = get_logger(__name__)
 
@@ -124,7 +116,8 @@ def 构造锁路径(路径: tuple[str, ...], root_folder) -> tuple[str, ...]:
     """按入口文件夹命名空间隔离锁路径，避免不同入口同名目录冲突。"""
     if root_folder is None:
         return 路径
-    return (f"entry:{root_folder.id}", *路径)
+    relative = 路径[1:] if 入口暴露目录.get() and 路径 else 路径
+    return (*入口锁前缀.get(), *relative)
 
 
 def 校验写锁(
@@ -138,18 +131,6 @@ def 校验写锁(
         if not 全局锁管理器.校验写权限(构造锁路径(path, root_folder), tokens):
             return 文本响应(status.HTTP_423_LOCKED, "资源已被锁定")
     return None
-
-
-def 构建文件响应头(record: File, *, content_length: int) -> dict[str, str]:
-    """构造 GET/HEAD 响应头。"""
-    updated_at = record.updated_at or record.created_at
-    return {
-        "Content-Type": record.mime_type or "application/octet-stream",
-        "Content-Length": str(content_length),
-        "Accept-Ranges": "bytes",
-        "ETag": 文件记录ETag(record),
-        "Last-Modified": format_datetime(规范化HTTP时间(updated_at), usegmt=True),
-    }
 
 
 async def 处理OPTIONS() -> Response:
@@ -170,7 +151,7 @@ async def 处理PROPFIND(
     db: AsyncSession,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理 PROPFIND 目录查询。"""
     depth = (request.headers.get("depth") or "infinity").strip().lower()
@@ -197,7 +178,7 @@ async def 处理PROPFIND(
 
 
 async def 输出目录响应(
-    request: Request, entries: AsyncIterator[WebDAV条目], *, 根: WebDAV根, propname_only: bool,
+    request: Request, entries: AsyncIterator[目录条目], *, 根: 文件入口, propname_only: bool,
 ) -> AsyncIterator[bytes]:
     """首条资源立即发送，其余响应合并到约 64 KiB 后发送。"""
     buffer = bytearray(b'<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">')
@@ -257,7 +238,7 @@ async def 处理目录浏览(
     resource,
     *,
     head_only: bool,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """为浏览器直接打开目录提供简单的 HTML 文件列表。"""
     entries = 构建目录条目(
@@ -424,7 +405,7 @@ async def 处理GET或HEAD(
     segments: tuple[str, ...],
     *,
     head_only: bool,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理普通文件下载、元数据查询与目录浏览页面。"""
     resource = await 解析资源(db, segments, 根=根)
@@ -440,80 +421,7 @@ async def 处理GET或HEAD(
             根=根,
         )
 
-    record = resource.file
-    etag = 文件记录ETag(record)
-    updated_at = record.updated_at or record.created_at
-
-    if request.headers.get("if-match") is not None and not IfMatch通过(
-        request.headers.get("if-match"), etag
-    ):
-        return 文本响应(status.HTTP_412_PRECONDITION_FAILED, "ETag 不匹配")
-    if request.headers.get("if-unmodified-since") is not None and not IfUnmodifiedSince通过(
-        request.headers.get("if-unmodified-since"), updated_at
-    ):
-        return 文本响应(status.HTTP_412_PRECONDITION_FAILED, "文件已被修改")
-
-    if_none_match = request.headers.get("if-none-match")
-    if if_none_match is not None:
-        if not IfNoneMatch通过(if_none_match, etag):
-            return 空响应(
-                status.HTTP_304_NOT_MODIFIED,
-                headers={
-                    "ETag": etag,
-                    "Last-Modified": format_datetime(规范化HTTP时间(updated_at), usegmt=True),
-                },
-            )
-    elif IfModifiedSince未修改(request.headers.get("if-modified-since"), updated_at):
-        return 空响应(
-            status.HTTP_304_NOT_MODIFIED,
-            headers={
-                "ETag": etag,
-                "Last-Modified": format_datetime(规范化HTTP时间(updated_at), usegmt=True),
-            },
-        )
-
-    try:
-        byte_range = 解析字节范围(request.headers.get("range"), record.size)
-    except 字节范围错误:
-        return 空响应(
-            status.HTTP_416_RANGE_NOT_SATISFIABLE,
-            headers={"Content-Range": f"bytes */{record.size}"},
-        )
-
-    content_length = byte_range.length if byte_range is not None else record.size
-    headers = 构建文件响应头(record, content_length=content_length)
-    if byte_range is not None:
-        headers["Content-Range"] = f"bytes {byte_range.start}-{byte_range.end}/{record.size}"
-
-    if head_only:
-        return 空响应(
-            status.HTTP_206_PARTIAL_CONTENT if byte_range is not None else status.HTTP_200_OK,
-            headers=headers,
-        )
-
-    offset = byte_range.start if byte_range is not None else 0
-    length = byte_range.length if byte_range is not None else 0
-    try:
-        stream = await run_in_threadpool(
-            functools.partial(
-                打开对象流,
-                record.storage_key,
-                offset=offset,
-                length=length,
-            )
-        )
-    except S3Error as exc:
-        logger.warning("WebDAV 读取对象失败：key=%s error=%s", record.storage_key, exc)
-        return 文本响应(status.HTTP_404_NOT_FOUND, "文件内容不存在")
-    except Exception:
-        logger.exception("WebDAV 读取对象异常：key=%s", record.storage_key)
-        return 文本响应(status.HTTP_500_INTERNAL_SERVER_ERROR, "读取文件失败")
-
-    return StreamingResponse(
-        stream.chunks,
-        status_code=status.HTTP_206_PARTIAL_CONTENT if byte_range is not None else status.HTTP_200_OK,
-        headers=headers,
-    )
+    return await 构建文件下载响应(request, resource.file, head_only=head_only)
 
 
 async def 处理PUT(
@@ -522,7 +430,7 @@ async def 处理PUT(
     user: 用户,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理文件上传与覆盖。"""
     if not segments:
@@ -561,13 +469,13 @@ async def 处理PUT(
     try:
         temp_path, size = await 接收上传临时文件(
             request,
-            max_bytes=settings.WEBDAV_MAX_UPLOAD_BYTES,
+            max_bytes=settings.FILE_MAX_UPLOAD_BYTES,
         )
     except HTTPException as exc:
         return 文本响应(status.HTTP_413_CONTENT_TOO_LARGE, str(exc.detail))
 
     try:
-        record, created = await 保存WebDAV文件(
+        record, created = await 保存文件内容(
             db,
             user,
             parent_id=parent_id,
@@ -575,6 +483,9 @@ async def 处理PUT(
             mime_type=request.headers.get("content-type"),
             temp_path=temp_path,
             size=size,
+            if_match=request.headers.get("if-match"),
+            if_none_match=request.headers.get("if-none-match"),
+            if_unmodified_since=request.headers.get("if-unmodified-since"),
         )
     except 目标名称冲突 as exc:
         return 文本响应(status.HTTP_409_CONFLICT, str(exc))
@@ -594,7 +505,7 @@ async def 处理MKCOL(
     user: 用户,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理创建目录。"""
     if not segments:
@@ -634,7 +545,7 @@ async def 处理DELETE(
     user: 用户,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理删除资源（移入回收站）。"""
     if not segments:
@@ -669,7 +580,7 @@ async def 处理MOVE或COPY(
     segments: tuple[str, ...],
     *,
     is_move: bool,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理资源移动或复制。"""
     if not segments:
@@ -749,7 +660,7 @@ async def 处理PROPPATCH(
     db: AsyncSession,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """响应 PROPPATCH，不支持修改的属性统一返回 403。"""
     lock_error = 校验写锁(request, segments, root_folder=根.folder)
@@ -784,7 +695,7 @@ async def 处理LOCK(
     db: AsyncSession,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """处理资源写锁的创建与刷新。"""
     resource = await 解析资源(db, segments, 根=根)
@@ -848,7 +759,7 @@ async def 处理UNLOCK(
     request: Request,
     segments: tuple[str, ...],
     *,
-    根: WebDAV根,
+    根: 文件入口,
 ) -> Response:
     """释放 WebDAV 写锁。"""
     token = 从LockToken头提取令牌(request.headers.get("lock-token"))
@@ -878,7 +789,12 @@ async def WebDAV入口(
     user = principal.user
     根 = principal.根
     method = request.method.upper()
+    lock_token = 请求锁令牌.set(frozenset(获取请求锁令牌(request)))
+    prefix_token = 入口锁前缀.set(await 获取绝对目录路径(db, 根.folder.id) if 根.folder else ())
+    exposed_token = 入口暴露目录.set(根.exposed)
     try:
+        if method not in {"OPTIONS", "GET", "HEAD", "PROPFIND"}:
+            await 锁定文件事务(db)
         if method == "OPTIONS":
             return await 处理OPTIONS()
         if method == "PROPFIND":
@@ -903,11 +819,17 @@ async def WebDAV入口(
             return await 处理LOCK(request, db, segments, 根=根)
         if method == "UNLOCK":
             return await 处理UNLOCK(request, segments, 根=根)
+    except FileError as exc:
+        return 文本响应(exc.status_code, str(exc))
     except HTTPException:
         raise
     except Exception:
         logger.exception("WebDAV 请求处理异常：method=%s path=%s", method, path)
         return 文本响应(status.HTTP_500_INTERNAL_SERVER_ERROR, "WebDAV 内部错误")
+    finally:
+        请求锁令牌.reset(lock_token)
+        入口锁前缀.reset(prefix_token)
+        入口暴露目录.reset(exposed_token)
 
     return 文本响应(
         status.HTTP_405_METHOD_NOT_ALLOWED,

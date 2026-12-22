@@ -14,9 +14,10 @@ services:
       # 复用宿主上已启动的开发数据库、缓存与对象存储
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@host.docker.internal:15432/${POSTGRES_DB}
       REDIS_URL: redis://host.docker.internal:6379/0
-      MINIO_ENDPOINT: host.docker.internal:9000
-      MINIO_USE_SSL: "false"
-      MINIO_PUBLIC_URL: http://localhost:8000/files
+      STORAGE_ENDPOINT: host.docker.internal:9000
+      STORAGE_USE_SSL: "false"
+      STORAGE_CA_CERT: ""
+      S3_PUBLIC_URL: http://localhost:3000/s3
       # 本地通过 HTTP 访问，需要放宽 Cookie 与来源限制
       APP_ENV: development
       APP_DEBUG: "false"

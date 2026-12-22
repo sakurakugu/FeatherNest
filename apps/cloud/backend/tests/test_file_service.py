@@ -253,7 +253,7 @@ class 文件服务测试(unittest.TestCase):
 class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
     """文件服务异步逻辑测试。"""
 
-    async def test_重命名普通_avif_文件会自动纠正后缀(self) -> None:
+    async def test_重命名普通文件保持指定名称(self) -> None:
         user = build_user()
         record = File(
             id=uuid4(),
@@ -268,12 +268,14 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: record)
 
-        result = await 重命名文件(db, user, file_id=record.id, original_name="封面图.png")
+        async def move(db, node, *, parent_id, name, commit):
+            node.name = name
 
-        self.assertEqual(record.original_name, "封面图.avif")
-        self.assertEqual(result.original_name, "封面图.avif")
-        db.commit.assert_awaited_once()
-        db.refresh.assert_awaited_once_with(record)
+        with patch("app.modules.files.operations.移动节点", side_effect=move) as moved:
+            result = await 重命名文件(db, user, file_id=record.id, original_name="封面图.png")
+
+        self.assertEqual(result.original_name, "封面图.png")
+        moved.assert_awaited_once_with(db, record, parent_id=None, name="封面图.png", commit=True)
 
     async def test_删除普通文件会移入回收站而非删除对象(self) -> None:
         user = build_user()
@@ -401,8 +403,10 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
             purge_after=utc_dt(2026, 7, 6, 10, 0),
         )
         db = AsyncMock()
+        db.scalar.return_value = None
         db.execute.side_effect = [
             SimpleNamespace(scalar_one_or_none=lambda: record),
+            None,
             build_scalars_result([folder]),
             SimpleNamespace(scalar_one_or_none=lambda: None),
         ]

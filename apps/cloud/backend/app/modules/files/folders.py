@@ -125,7 +125,7 @@ async def 确保文件夹名唯一(
     query = 文件夹范围查询(
         select(FileFolder).where(
             FileFolder.is_deleted.is_(False),
-            func.lower(FileFolder.name) == name.lower(),
+            FileFolder.name == name,
         ),
         parent_id,
     )

@@ -143,6 +143,10 @@ export function createFrontendServerConfig(workspaceRoot: string) {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      '/s3': {
+        target: 'http://localhost:8000',
+        changeOrigin: false,
+      },
       '/dav': {
         target: 'http://localhost:8000',
         changeOrigin: true,

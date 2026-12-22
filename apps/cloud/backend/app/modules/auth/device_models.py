@@ -67,7 +67,7 @@ class 用户设备会话(Base):
     platform: Mapped[str | None] = mapped_column(String(50))
     webdav_root_folder_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("file_folders.id", ondelete="SET NULL"),
+        ForeignKey("file_nodes.id", ondelete="SET NULL"),
     )
     # 为 True 时入口文件夹作为 WebDAV 根目录下的第一层显示；为 False 时入口文件夹本身就是根目录。
     webdav_expose_root_folder: Mapped[bool] = mapped_column(

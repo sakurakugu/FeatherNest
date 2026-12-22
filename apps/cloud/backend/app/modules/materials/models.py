@@ -108,7 +108,7 @@ class 资料资产(Base):
     )
     file_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("files.id", ondelete="CASCADE"),
+        ForeignKey("file_nodes.id", ondelete="CASCADE"),
         nullable=False,
     )
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

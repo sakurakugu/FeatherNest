@@ -118,17 +118,23 @@ class Settings(BaseSettings):
     AUTH_DEVICE_TOKEN_PREFIX: str = "pst_dev"  # 设备令牌前缀
     AUTH_DEVICE_EXPIRE_DAYS: int = 30  # 桌面端设备会话过期时间（天）
     AUTH_WEBDAV_EXPIRE_DAYS: int = 3650  # WebDAV 应用密码过期时间（天），默认十年
-    WEBDAV_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024 * 1024  # WebDAV 单文件上传上限（字节）
+    FILE_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024 * 1024  # 文件单次上传上限（字节）
     FILE_URL_SIGN_SECRET_KEY: str = ""  # 文件访问签名密钥，留空时回退到主认证密钥
     FILE_URL_SIGN_EXPIRE_SECONDS: int = 900  # 文件签名 URL 默认有效期（秒）
 
-    # ── MinIO ────────────────────────────────────────────
-    MINIO_ENDPOINT: str = "127.0.0.1:9000"  # MinIO 服务端点
-    MINIO_ACCESS_KEY: str = "minioadmin"  # MinIO 访问密钥
-    MINIO_SECRET_KEY: str = "minioadmin"  # MinIO 秘密密钥
-    MINIO_BUCKET: str = "blog-uploads"  # 文件存储桶名称
-    MINIO_USE_SSL: bool = False  # 是否使用 SSL 连接 MinIO
-    MINIO_PUBLIC_URL: str = "https://api.sakurakugu.com/files"  # 文件公开访问 URL
+    S3_REGION: str = "us-east-1"  # 对外 S3 入口区域
+    S3_PUBLIC_URL: str = ""  # 对外 S3 地址，留空使用当前站点 /s3
+
+    # ── S3 兼容内容存储 ────────────────────────────────────────────
+    STORAGE_ENDPOINT: str = "127.0.0.1:9000"  # S3 兼容服务端点，不含协议头
+    STORAGE_ACCESS_KEY: str = "minioadmin"  # 对象存储访问密钥
+    STORAGE_SECRET_KEY: str = "minioadmin"  # 对象存储秘密密钥
+    STORAGE_BUCKET: str = "blog-uploads"  # 文件存储桶名称
+    STORAGE_USE_SSL: bool = False  # 是否使用 TLS 连接内容存储
+    STORAGE_REGION: str = ""  # AWS 填实际区域，R2 填 auto，MinIO 可留空
+    STORAGE_CA_CERT: str = ""  # 自签名内容存储的 CA 文件路径，留空使用公共 CA
+    STORAGE_SESSION_TOKEN: str = ""  # 可选的临时会话令牌
+    STORAGE_AUTO_CREATE_BUCKET: bool = False  # 本地 MinIO 可开启自动建桶
 
 
     # ── 站点信息 ───────────────────────────────────────────

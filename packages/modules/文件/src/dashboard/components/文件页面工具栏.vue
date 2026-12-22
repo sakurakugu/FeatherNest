@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ElButton, ElIcon, ElOption, ElSelect } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import FileProtocolSettings from './文件协议设置.vue'
 
 defineProps<{
+  folderId?: string | null
   当前路径名称: string
   当前页资源总数: number
   正在上传: boolean
@@ -32,6 +34,7 @@ const emit = defineEmits<{
       <p>{{ 当前路径名称 }} · 当前目录 {{ 当前页资源总数 }} 项</p>
     </div>
     <div class="manager-head-actions">
+      <FileProtocolSettings :folder-id="folderId" />
       <ElButton :loading="正在上传" :disabled="是否禁用上传" @click="emit('upload-folders')">
         上传目录
       </ElButton>

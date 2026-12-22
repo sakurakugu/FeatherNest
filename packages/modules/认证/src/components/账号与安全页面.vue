@@ -1,37 +1,33 @@
 <script setup lang="ts">
-import { ArrowLeftBold, CopyDocument, Delete, FolderOpened, Key } from '@element-plus/icons-vue'
-import { 获取API错误消息, 解析当前API基地址 } from '@feathernest/api'
-import type { LoginSessionInfo, WebDAVCredentialInfo } from '@feathernest/domain/auth'
+import { ArrowLeftBold, Delete } from '@element-plus/icons-vue'
+import { 获取API错误消息 } from '@feathernest/api'
+import type { LoginSessionInfo } from '@feathernest/domain/auth'
 import {
   使用认证存储,
-  创建WebDAV凭证,
-  更新WebDAV凭证,
-  吊销WebDAV凭证,
   撤销所有浏览器会话,
   撤销所有设备会话,
   撤销浏览器会话,
   撤销设备会话,
-  获取WebDAV凭证,
   获取全部登录会话,
 } from '@feathernest/domain/auth'
-import { AppIconButton, RefreshButton, SortDirectionIcon, 比较中文自然顺序 as 比较会话文本, 补足刷新时长 } from '@feathernest/ui'
+import {
+  AppIconButton,
+  RefreshButton,
+  SortDirectionIcon,
+  比较中文自然顺序 as 比较会话文本,
+  补足刷新时长,
+} from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import {
-  ElAlert,
   ElButton,
-  ElDialog,
   ElIcon,
-  ElInput,
   ElMessage,
   ElPopconfirm,
-  ElRadio,
-  ElRadioGroup,
   ElSkeleton,
 } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AccountProfilePanel from './账号资料面板.vue'
-import FolderPickerDialog from '@feathernest/module-files/components/文件夹选择弹窗.vue'
 
 type SessionTableItem = LoginSessionInfo
 
@@ -61,23 +57,6 @@ const revokingSessionId = ref<string | null>(null)
 const revokingAll = ref(false)
 const 显示历史会话 = ref(false)
 const sessions = ref<SessionTableItem[]>([])
-const webdavCredentials = ref<WebDAVCredentialInfo[]>([])
-const webdavUsernameInput = ref('')
-const webdavRootFolderId = ref<string | null>(null)
-const webdavRootFolderPath = ref('')
-const webdavExposeRootFolder = ref(false)
-const webdavFolderPickerVisible = ref(false)
-const webdavTokenResult = ref<string | null>(null)
-const webdavTokenUsername = ref<string | null>(null)
-const webdavCreating = ref(false)
-const webdavRevokingId = ref<string | null>(null)
-const webdavEditVisible = ref(false)
-const webdavEditingCredential = ref<WebDAVCredentialInfo | null>(null)
-const webdavEditRootFolderId = ref<string | null>(null)
-const webdavEditRootFolderPath = ref('')
-const webdavEditExposed = ref(false)
-const webdavEditFolderPickerVisible = ref(false)
-const webdavUpdating = ref(false)
 const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
 type SessionSortField = 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
 const 会话排序字段 = ref<SessionSortField | ''>('')
@@ -231,175 +210,8 @@ function canRevoke(session: SessionTableItem): boolean {
   return session.kind === 'browser' || !session.revoked_at
 }
 
-function 构建WebDAV地址(): string {
-  const apiBase = 解析当前API基地址()
-  if (/^https?:\/\//i.test(apiBase)) {
-    try {
-      const apiUrl = new URL(apiBase)
-      // API 域有较小的请求体限制，WebDAV 统一走主域路径。
-      if (apiUrl.hostname === 'api.sakurakugu.com' || apiUrl.hostname === 'api.sakurakugu.top') {
-        return `${apiUrl.protocol}//www.sakurakugu.com/dav/`
-      }
-      return `${apiUrl.origin}/dav/`
-    } catch {
-      // 解析失败时回退到当前页面地址
-    }
-  }
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/dav/`
-  }
-  return '/dav/'
-}
-
-const webdavEndpoint = computed(() => 构建WebDAV地址())
-const webdavMasterUsername = computed(() => auth.user?.username || '主账号用户名')
-
-async function loadWebdavCredentials() {
-  try {
-    webdavCredentials.value = await 获取WebDAV凭证()
-  } catch (error) {
-    console.error('账号与安全：加载 WebDAV 访问密码失败', error)
-    ElMessage.error(获取API错误消息(error, '加载 WebDAV 访问密码失败'))
-  }
-}
-
-function 打开入口文件夹选择() {
-  webdavFolderPickerVisible.value = true
-}
-
-function 处理入口文件夹选择(payload: { folderId: string | null, path: string }) {
-  if (!payload.folderId) {
-    ElMessage.warning('请选择一个具体文件夹作为入口文件夹')
-    return
-  }
-  webdavRootFolderId.value = payload.folderId
-  webdavRootFolderPath.value = payload.path
-}
-
-async function handleCreateWebdav() {
-  const username = webdavUsernameInput.value.trim()
-  if (!username) {
-    ElMessage.warning('请输入 WebDAV 用户名')
-    return
-  }
-  if (!webdavRootFolderId.value) {
-    ElMessage.warning('请选择入口文件夹')
-    return
-  }
-  webdavCreating.value = true
-  try {
-    const result = await 创建WebDAV凭证({
-      username,
-      root_folder_id: webdavRootFolderId.value,
-      root_folder_exposed: webdavExposeRootFolder.value,
-    })
-    webdavTokenResult.value = result.token
-    webdavTokenUsername.value = username
-    ElMessage.success('WebDAV 访问密码已生成')
-    webdavUsernameInput.value = ''
-    webdavRootFolderId.value = null
-    webdavRootFolderPath.value = ''
-    webdavExposeRootFolder.value = false
-    await Promise.all([loadWebdavCredentials(), loadSessions({ silent: true })])
-  } catch (error) {
-    ElMessage.error(获取API错误消息(error, '生成 WebDAV 访问密码失败'))
-  } finally {
-    webdavCreating.value = false
-  }
-}
-
-function 构建凭证地址(credential: WebDAVCredentialInfo): string {
-  if (!credential.root_folder_exposed || !credential.root_folder_name) {
-    return webdavEndpoint.value
-  }
-  return `${webdavEndpoint.value}${encodeURIComponent(credential.root_folder_name)}/`
-}
-
-function 复制凭证地址(credential: WebDAVCredentialInfo) {
-  return 复制文本(构建凭证地址(credential), '该凭证的 WebDAV 地址已复制')
-}
-
-function 路径方式文案(exposed: boolean): string {
-  return exposed ? '暴露入口文件夹' : '不暴露入口文件夹'
-}
-
-function 打开编辑凭证(credential: WebDAVCredentialInfo) {
-  webdavEditingCredential.value = credential
-  webdavEditRootFolderId.value = credential.root_folder_id
-  webdavEditRootFolderPath.value = credential.root_folder_path || credential.root_folder_name || ''
-  webdavEditExposed.value = credential.root_folder_exposed
-  webdavEditVisible.value = true
-}
-
-function 打开编辑入口选择() {
-  webdavEditFolderPickerVisible.value = true
-}
-
-function 处理编辑入口文件夹选择(payload: { folderId: string | null, path: string }) {
-  if (!payload.folderId) {
-    ElMessage.warning('请选择一个具体文件夹作为入口文件夹')
-    return
-  }
-  webdavEditRootFolderId.value = payload.folderId
-  webdavEditRootFolderPath.value = payload.path
-}
-
-async function 提交编辑Webdav() {
-  const credential = webdavEditingCredential.value
-  if (!credential) return
-  if (!webdavEditRootFolderId.value) {
-    ElMessage.warning('请选择入口文件夹')
-    return
-  }
-  webdavUpdating.value = true
-  try {
-    await 更新WebDAV凭证(credential.id, {
-      root_folder_id: webdavEditRootFolderId.value,
-      root_folder_exposed: webdavEditExposed.value,
-    })
-    ElMessage.success('WebDAV 设置已更新')
-    webdavEditVisible.value = false
-    await loadWebdavCredentials()
-  } catch (error) {
-    ElMessage.error(获取API错误消息(error, '修改 WebDAV 设置失败'))
-  } finally {
-    webdavUpdating.value = false
-  }
-}
-
-async function handleRevokeWebdav(credential: WebDAVCredentialInfo) {
-  webdavRevokingId.value = credential.id
-  try {
-    await 吊销WebDAV凭证(credential.id)
-    ElMessage.success('WebDAV 访问密码已吊销')
-    await Promise.all([loadWebdavCredentials(), loadSessions({ silent: true })])
-  } catch (error) {
-    ElMessage.error(获取API错误消息(error, '吊销 WebDAV 访问密码失败'))
-  } finally {
-    webdavRevokingId.value = null
-  }
-}
-
-async function 复制文本(text: string, successMessage: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success(successMessage)
-  } catch {
-    ElMessage.error('复制失败，请手动选择文本复制')
-  }
-}
-
-function 复制WebDAV地址() {
-  return 复制文本(webdavEndpoint.value, 'WebDAV 地址已复制')
-}
-
-function 复制WebDAV密码() {
-  if (!webdavTokenResult.value) return
-  return 复制文本(webdavTokenResult.value, '访问密码已复制')
-}
-
 async function 刷新账号数据() {
-  await Promise.all([loadSessions({ silent: true }), loadWebdavCredentials()])
+  await loadSessions({ silent: true })
 }
 
 async function loadSessions(options: { silent?: boolean } = {}) {
@@ -475,7 +287,7 @@ onMounted(async () => {
   try {
     await auth.需要时恢复用户()
     profilePanel.value?.syncFormFromUser()
-    await Promise.all([loadSessions(), loadWebdavCredentials()])
+    await loadSessions()
   } finally {
     loading.value = false
   }
@@ -508,191 +320,6 @@ onMounted(async () => {
       <ElSkeleton :loading="loading" animated class="account-skeleton">
         <div class="account-content">
           <AccountProfilePanel ref="profilePanel" :session-end-redirect="sessionEndRedirect" />
-
-          <section class="manager-panel webdav-panel">
-            <header class="sessions-header">
-              <span>WebDAV 同步</span>
-              <div class="sessions-actions">
-                <span class="state-chip">
-                  <i />{{ webdavCredentials.length }} 个有效访问密码
-                </span>
-              </div>
-            </header>
-
-            <p class="sessions-tip">
-              使用支持 WebDAV 的软件（如 Obsidian Remotely Save、rclone、RaiDrive）连接下面的地址即可同步，上传的文件会直接出现在后台「文件」中。
-            </p>
-
-            <div class="webdav-info">
-              <div class="webdav-info-row">
-                <span class="webdav-info-label">服务器地址</span>
-                <ElInput :model-value="webdavEndpoint" readonly size="small" />
-                <ElButton size="small" plain @click="复制WebDAV地址">
-                  <ElIcon><CopyDocument /></ElIcon>
-                  <span>复制</span>
-                </ElButton>
-              </div>
-              <div class="webdav-info-row">
-                <span class="webdav-info-label">用户名</span>
-                <span class="webdav-info-value">
-                  每个 WebDAV 用户使用独立的用户名，只能访问绑定的入口文件夹；主账号 {{ webdavMasterUsername }} 使用登录密码时可访问全部文件
-                </span>
-              </div>
-              <div class="webdav-info-row">
-                <span class="webdav-info-label">密码</span>
-                <span class="webdav-info-value">
-                  填写下方为对应 WebDAV 用户生成的专用访问密码；也可以使用主账号密码直接访问全部文件
-                </span>
-              </div>
-              <div class="webdav-info-row">
-                <span class="webdav-info-label">路径方式</span>
-                <span class="webdav-info-value">
-                  不暴露入口文件夹：入口文件夹直接作为 WebDAV 根目录，适合 FlClash 等只能填写一个地址的客户端；暴露入口文件夹：根目录下多一层「/入口文件夹/」。
-                </span>
-              </div>
-            </div>
-
-            <div class="webdav-create-row">
-              <ElInput
-                v-model="webdavUsernameInput"
-                size="small"
-                maxlength="100"
-                placeholder="WebDAV 用户名，例如 手机同步"
-                @keyup.enter="handleCreateWebdav"
-              />
-              <ElButton size="small" plain @click="打开入口文件夹选择">
-                <ElIcon><FolderOpened /></ElIcon>
-                <span>{{ webdavRootFolderPath ? `入口：${webdavRootFolderPath}` : '选择入口文件夹' }}</span>
-              </ElButton>
-              <ElButton
-                type="primary"
-                size="small"
-                :loading="webdavCreating"
-                @click="handleCreateWebdav"
-              >
-                <ElIcon><Key /></ElIcon>
-                <span>生成访问密码</span>
-              </ElButton>
-            </div>
-
-            <div class="webdav-mode-row">
-              <span class="webdav-info-label">路径方式</span>
-              <ElRadioGroup v-model="webdavExposeRootFolder" size="small">
-                <ElRadio :value="false">不暴露入口文件夹（入口文件夹即根目录）</ElRadio>
-                <ElRadio :value="true">暴露入口文件夹（根目录下多一层入口文件夹）</ElRadio>
-              </ElRadioGroup>
-            </div>
-
-            <FolderPickerDialog
-              v-model="webdavFolderPickerVisible"
-              :initial-folder-id="webdavRootFolderId"
-              title="选择 WebDAV 入口文件夹"
-              @confirm="处理入口文件夹选择"
-            />
-
-            <ElAlert
-              v-if="webdavTokenResult"
-              class="webdav-token-alert"
-              type="success"
-              :closable="false"
-              show-icon
-            >
-              <template #title>
-                用户 {{ webdavTokenUsername }} 的访问密码已生成，仅显示这一次，请立即复制保存
-              </template>
-              <div class="webdav-token-row">
-                <ElInput :model-value="webdavTokenResult" readonly size="small" />
-                <ElButton size="small" @click="复制WebDAV密码">
-                  <ElIcon><CopyDocument /></ElIcon>
-                  <span>复制密码</span>
-                </ElButton>
-              </div>
-            </ElAlert>
-
-            <div v-if="webdavCredentials.length" class="webdav-credentials">
-              <div v-for="credential in webdavCredentials" :key="credential.id" class="webdav-credential-row">
-                <div class="webdav-credential-copy">
-                  <strong class="manager-truncate">{{ credential.username }}</strong>
-                  <span class="manager-muted">
-                    入口：{{ credential.root_folder_path || credential.root_folder_name || '未绑定' }} · 路径方式：{{ 路径方式文案(credential.root_folder_exposed) }}
-                  </span>
-                  <span class="manager-muted webdav-credential-address">
-                    地址：{{ 构建凭证地址(credential) }}
-                  </span>
-                  <span class="manager-muted">
-                    创建于 {{ formatDateTime(credential.created_at) }} · 最近使用
-                    {{ formatDateTime(credential.last_used_at) }}
-                  </span>
-                </div>
-                <div class="webdav-credential-actions">
-                  <ElButton size="small" plain @click="复制凭证地址(credential)">
-                    <ElIcon><CopyDocument /></ElIcon>
-                    <span>复制地址</span>
-                  </ElButton>
-                  <ElButton size="small" plain @click="打开编辑凭证(credential)">
-                    <span>编辑</span>
-                  </ElButton>
-                  <ElPopconfirm
-                    title="确认吊销这个 WebDAV 访问密码？使用它的客户端将无法继续同步。"
-                    width="260"
-                    @confirm="handleRevokeWebdav(credential)"
-                  >
-                    <template #reference>
-                      <ElButton
-                        type="danger"
-                        plain
-                        size="small"
-                        :loading="webdavRevokingId === credential.id"
-                      >
-                        <ElIcon><Delete /></ElIcon>
-                        <span>吊销</span>
-                      </ElButton>
-                    </template>
-                  </ElPopconfirm>
-                </div>
-              </div>
-            </div>
-            <div v-else class="manager-empty webdav-empty">
-              暂无有效访问密码，请先生成一个
-            </div>
-
-            <ElDialog
-              v-model="webdavEditVisible"
-              title="修改 WebDAV 凭证"
-              width="460px"
-              append-to-body
-            >
-              <div class="webdav-edit-body">
-                <div class="webdav-edit-row">
-                  <span class="webdav-info-label">入口文件夹</span>
-                  <ElButton size="small" plain @click="打开编辑入口选择">
-                    <ElIcon><FolderOpened /></ElIcon>
-                    <span>{{ webdavEditRootFolderPath ? `入口：${webdavEditRootFolderPath}` : '选择入口文件夹' }}</span>
-                  </ElButton>
-                </div>
-                <div class="webdav-edit-row">
-                  <span class="webdav-info-label">路径方式</span>
-                  <ElRadioGroup v-model="webdavEditExposed" size="small">
-                    <ElRadio :value="false">不暴露入口文件夹（入口文件夹即根目录）</ElRadio>
-                    <ElRadio :value="true">暴露入口文件夹（根目录下多一层入口文件夹）</ElRadio>
-                  </ElRadioGroup>
-                </div>
-              </div>
-              <template #footer>
-                <ElButton size="small" @click="webdavEditVisible = false">取消</ElButton>
-                <ElButton type="primary" size="small" :loading="webdavUpdating" @click="提交编辑Webdav">
-                  保存
-                </ElButton>
-              </template>
-            </ElDialog>
-
-            <FolderPickerDialog
-              v-model="webdavEditFolderPickerVisible"
-              :initial-folder-id="webdavEditRootFolderId"
-              title="选择 WebDAV 入口文件夹"
-              @confirm="处理编辑入口文件夹选择"
-            />
-          </section>
 
           <section class="manager-panel sessions-panel">
             <header class="sessions-header">
@@ -892,126 +519,6 @@ onMounted(async () => {
 
 .sessions-panel {
   padding: 14px 16px 8px;
-}
-
-.webdav-panel {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-}
-
-.webdav-info {
-  display: grid;
-  gap: 8px;
-}
-
-.webdav-info-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.webdav-info-label {
-  color: var(--manager-placeholder);
-  font-size: 11px;
-}
-
-.webdav-info-value {
-  color: var(--manager-ink-2);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.webdav-create-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto auto;
-  gap: 8px;
-}
-
-.webdav-token-alert {
-  padding: 10px 12px;
-}
-
-.webdav-token-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.webdav-credentials {
-  display: grid;
-  gap: 4px;
-}
-
-.webdav-credential-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--manager-line);
-}
-
-.webdav-credential-copy {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-  font-size: 11px;
-}
-
-.webdav-credential-address {
-  word-break: break-all;
-}
-
-.webdav-credential-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.webdav-mode-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.webdav-edit-body {
-  display: grid;
-  gap: 12px;
-}
-
-.webdav-edit-row {
-  display: grid;
-  gap: 6px;
-}
-
-.webdav-empty {
-  padding: 2px 0;
-}
-
-@media (max-width: 640px) {
-  .webdav-info-row {
-    grid-template-columns: 1fr;
-  }
-
-  .webdav-create-row {
-    grid-template-columns: 1fr;
-  }
-
-  .webdav-credential-row {
-    flex-wrap: wrap;
-  }
-
-  .webdav-credential-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
 }
 
 .sessions-header {

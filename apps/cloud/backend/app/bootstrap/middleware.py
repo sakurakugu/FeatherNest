@@ -14,7 +14,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from app.modules.files.errors import FileError
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.modules.auth.cookies import 从请求获取会话ID
 from app.modules.auth.sessions import get_session
@@ -40,6 +42,15 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
         allow_headers=["*"],
     )
 
+    async def 文件操作异常处理(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status_code)
+
+    async def 并发修改异常处理(request, exc):
+        return JSONResponse({"detail": "资源已被其他请求修改，请刷新后重试"}, status_code=409)
+
+    app.add_exception_handler(FileError, 文件操作异常处理)
+    app.add_exception_handler(StaleDataError, 并发修改异常处理)
+
     app.state.limiter = limiter
     rate_limit_handler = cast(
         Callable[[Request, Exception], Response | Awaitable[Response]],
@@ -58,7 +69,7 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         """对携带登录 Session 的写操作执行 CSRF 校验。"""
-        if request.url.path == "/dav" or request.url.path.startswith("/dav/"):
+        if request.url.path in {"/dav", "/s3"} or request.url.path.startswith(("/dav/", "/s3/")):
             return await call_next(request)
         if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             return await call_next(request)

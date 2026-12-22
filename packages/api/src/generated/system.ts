@@ -1328,6 +1328,86 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/files/protocols': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u6587\u4EF6\u534F\u8BAE\u8BBE\u7F6E_api_v1_files_protocols_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/spaces': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u521B\u5EFA\u6587\u4EF6\u7A7A\u95F4_api_v1_files_protocols_spaces_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/spaces/{space_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u6587\u4EF6\u7A7A\u95F4_api_v1_files_protocols_spaces__space_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/credentials': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u521B\u5EFAS3\u51ED\u8BC1_api_v1_files_protocols_credentials_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/credentials/{credential_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u540A\u9500S3\u51ED\u8BC1_api_v1_files_protocols_credentials__credential_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/files/explorer': {
     parameters: {
       query?: never
@@ -3128,6 +3208,24 @@ export interface components {
       file: string
       folder_id?: string | null
     }
+    CredentialCreate: {
+      space_id: string
+      name: string
+      read_only?: boolean
+    }
+    CredentialCreated: {
+      credential: components['schemas']['CredentialRead']
+      secret_access_key: string
+    }
+    CredentialRead: {
+      id: string
+      space_id: string
+      name: string
+      access_key_id: string
+      read_only: boolean
+      created_at: string
+      last_used_at: string | null
+    }
     FileArchiveRequest: {
       folder_ids?: string[]
       file_ids?: string[]
@@ -3271,6 +3369,14 @@ export interface components {
       page_size: number
       pages: number
     }
+    ProtocolSettingsRead: {
+      endpoint: string
+      region: string
+      path_style?: boolean
+      spaces: components['schemas']['SpaceRead'][]
+      supported: string[]
+      pending: string[]
+    }
     RecurrenceType:
       | 'none'
       | 'daily'
@@ -3284,6 +3390,18 @@ export interface components {
     'SSG____-Input': {
       mode?: 'incremental' | 'full'
       slugs?: string[] | null
+    }
+    SpaceCreate: {
+      name: string
+      root_folder_id: string
+    }
+    SpaceRead: {
+      id: string
+      name: string
+      root_folder_id: string
+      root_folder_path: string
+      available: boolean
+      credentials: components['schemas']['CredentialRead'][]
     }
     TodoCreate: {
       title: string
@@ -7855,6 +7973,141 @@ export interface operations {
         content: {
           'application/json': components['schemas']['app__modules__comments__schemas__________7']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u6587\u4EF6\u534F\u8BAE\u8BBE\u7F6E_api_v1_files_protocols_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProtocolSettingsRead']
+        }
+      }
+    }
+  }
+  '\u521B\u5EFA\u6587\u4EF6\u7A7A\u95F4_api_v1_files_protocols_spaces_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SpaceCreate']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': string
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u6587\u4EF6\u7A7A\u95F4_api_v1_files_protocols_spaces__space_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        space_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u521B\u5EFAS3\u51ED\u8BC1_api_v1_files_protocols_credentials_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CredentialCreate']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CredentialCreated']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u540A\u9500S3\u51ED\u8BC1_api_v1_files_protocols_credentials__credential_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        credential_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

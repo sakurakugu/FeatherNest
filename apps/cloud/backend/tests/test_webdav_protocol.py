@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from app.modules.auth.device_models import 设备会话范围, 设备会话类型
 from app.modules.auth.device_service import 构建设备会话过期天数
 from app.modules.webdav.auth import 解析Basic认证
-from app.modules.webdav.service import WebDAV根
+from app.modules.files.filesystem import 文件入口
 from app.modules.webdav.protocol import (
     WebDAV锁管理器,
     WebDAV路径错误,
@@ -110,14 +110,14 @@ class WebDAV协议工具测试(unittest.TestCase):
         folder = SimpleNamespace(id="folder-id", name="备份与同步")
 
         # 不暴露入口文件夹：入口文件夹本身就是根目录，FlClash 拼出的 /FlClash 在范围内。
-        hidden = WebDAV根(folder=folder, exposed=False)
+        hidden = 文件入口(folder=folder, exposed=False)
         self.assertTrue(hidden.在入口范围内(()))
         self.assertTrue(hidden.在入口范围内(("FlClash",)))
         self.assertTrue(hidden.是根路径(()))
         self.assertFalse(hidden.是根路径(("FlClash",)))
 
         # 暴露入口文件夹：根目录下第一层必须是入口文件夹名称本身。
-        exposed = WebDAV根(folder=folder, exposed=True)
+        exposed = 文件入口(folder=folder, exposed=True)
         self.assertTrue(exposed.在入口范围内(()))
         self.assertTrue(exposed.在入口范围内(("备份与同步", "FlClash")))
         self.assertFalse(exposed.在入口范围内(("FlClash",)))
@@ -126,7 +126,7 @@ class WebDAV协议工具测试(unittest.TestCase):
         self.assertFalse(exposed.是根路径(("备份与同步", "FlClash")))
 
         # 主账号不绑入口文件夹时，根目录为全部文件。
-        global_root = WebDAV根()
+        global_root = 文件入口()
         self.assertTrue(global_root.在入口范围内(("任意目录",)))
         self.assertTrue(global_root.是根路径(()))
         self.assertFalse(global_root.是根路径(("FlClash",)))
