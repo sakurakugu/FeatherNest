@@ -91,6 +91,7 @@ async def 创建设备会话(
     platform: str | None = None,
     last_ip: str | None = None,
     last_user_agent: str | None = None,
+    webdav_root_folder_id: UUID | None = None,
 ) -> 设备登录结果:
     """创建设备会话并返回原始令牌。"""
     校验设备权限范围(device_type, scope)
@@ -104,6 +105,7 @@ async def 创建设备会话(
         scope=scope,
         client_version=client_version,
         platform=platform,
+        webdav_root_folder_id=webdav_root_folder_id,
         last_ip=last_ip,
         last_user_agent=last_user_agent,
         expires_at=构建设备会话过期时间(device_type, scope),

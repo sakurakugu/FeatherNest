@@ -12,6 +12,7 @@
     "@feathernest/api": "*",
     "@feathernest/app-core": "*",
     "@feathernest/domain": "*",
+    "@feathernest/module-files": "*",
     "@feathernest/ui": "*"
   },
   "peerDependencies": {

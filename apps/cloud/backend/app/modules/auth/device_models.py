@@ -6,7 +6,7 @@ import enum
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, Index, String, text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -65,6 +65,10 @@ class 用户设备会话(Base):
     )
     client_version: Mapped[str | None] = mapped_column(String(50))
     platform: Mapped[str | None] = mapped_column(String(50))
+    webdav_root_folder_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("file_folders.id", ondelete="SET NULL"),
+    )
     last_ip: Mapped[str | None] = mapped_column(String(64))
     last_user_agent: Mapped[str | None] = mapped_column(String(500))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

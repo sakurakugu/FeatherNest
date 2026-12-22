@@ -5,8 +5,10 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -17,11 +19,21 @@ from app.modules.auth.device_service import (
     按令牌获取设备会话,
     获取设备会话用户,
 )
+from app.modules.files.models import FileFolder
 from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.db.session import get_db
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class WebDAV认证主体:
+    """WebDAV 请求的认证结果与访问范围。"""
+
+    user: 用户
+    root_folder: FileFolder | None = None
+    credential_id: object | None = None
 
 WebDAV认证域 = 'Basic realm="FeatherNest WebDAV", charset="UTF-8"'
 WebDAV登录失败上限 = 10
@@ -99,11 +111,24 @@ async def 清除登录失败(client_address: str) -> None:
         logger.warning("清除 WebDAV 登录失败次数失败", exc_info=True)
 
 
+async def _读取入口文件夹(db: AsyncSession, folder_id: object | None) -> FileFolder | None:
+    """读取 WebDAV 凭证绑定的入口文件夹，不存在或已删除时返回 None。"""
+    if folder_id is None:
+        return None
+    result = await db.execute(
+        select(FileFolder).where(
+            FileFolder.id == folder_id,
+            FileFolder.is_deleted.is_(False),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def 获取WebDAV用户(
     request: Request,
     db: AsyncSession = Depends(get_db),
-) -> 用户:
-    """使用 WebDAV 应用密码或当前账号的用户名和密码完成 Basic 认证。"""
+) -> WebDAV认证主体:
+    """使用 WebDAV 专用用户或当前账号的用户名和密码完成 Basic 认证。"""
     credentials = 解析Basic认证(request.headers.get("authorization"))
     if credentials is None:
         raise 构建未认证异常()
@@ -111,7 +136,7 @@ async def 获取WebDAV用户(
     if not username or not password:
         raise 构建未认证异常()
 
-    # 优先尝试 WebDAV 应用密码，此时用户名可以为任意非空值。
+    # 优先尝试 WebDAV 专用访问密码，用户名必须与该凭证的用户名一致。
     try:
         session = await 按令牌获取设备会话(db, password)
     except HTTPException:
@@ -119,15 +144,25 @@ async def 获取WebDAV用户(
     if session is not None:
         if session.device_type != 设备会话类型.webdav:
             raise 构建未认证异常()
+        if username.casefold() != session.device_name.casefold():
+            raise 构建未认证异常()
+        root_folder = await _读取入口文件夹(db, getattr(session, "webdav_root_folder_id", None))
+        if root_folder is None:
+            raise 构建未认证异常()
         session.last_ip = request.client.host if request.client else session.last_ip
         session.last_user_agent = request.headers.get("user-agent") or session.last_user_agent
         session.last_used_at = utcnow()
         try:
-            return await 获取设备会话用户(db, session)
+            user = await 获取设备会话用户(db, session)
         except HTTPException as exc:
             raise 构建未认证异常() from exc
+        return WebDAV认证主体(
+            user=user,
+            root_folder=root_folder,
+            credential_id=session.id,
+        )
 
-    # 没有匹配的应用密码时，回退到当前唯一账号的用户名和登录密码。
+    # 没有匹配的专用访问密码时，回退到当前唯一账号的用户名和登录密码（可访问全部文件）。
     client_address = 获取客户端地址(request)
     if await 读取登录失败次数(client_address) >= WebDAV登录失败上限:
         raise HTTPException(
@@ -155,12 +190,13 @@ async def 获取WebDAV用户(
         raise 构建未认证异常()
 
     await 清除登录失败(client_address)
-    return user
+    return WebDAV认证主体(user=user, root_folder=None)
 
 
 __all__ = [
     "解析Basic认证",
     "构建未认证异常",
+    "WebDAV认证主体",
     "获取WebDAV用户",
     "WebDAV认证域",
 ]

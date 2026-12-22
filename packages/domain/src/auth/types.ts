@@ -68,7 +68,10 @@ export interface DeviceLoginResponse {
 
 export interface WebDAVCredentialInfo {
   id: string
-  device_name: string
+  username: string
+  root_folder_id: string | null
+  root_folder_name: string | null
+  root_folder_path: string | null
   created_at: string
   last_used_at: string
   last_ip: string | null
@@ -77,7 +80,8 @@ export interface WebDAVCredentialInfo {
 }
 
 export interface WebDAVCredentialCreatePayload {
-  device_name: string
+  username: string
+  root_folder_id: string
 }
 
 export interface WebDAVCredentialCreateResponse {

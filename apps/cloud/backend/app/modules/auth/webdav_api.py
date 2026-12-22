@@ -1,11 +1,11 @@
-"""WebDAV 应用密码管理路由。"""
+"""WebDAV 专用用户（类多用户）与访问密码管理路由。"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.device_models import 设备会话范围, 设备会话类型, utcnow
@@ -15,6 +15,12 @@ from app.modules.auth.device_service import (
     列出指定类型设备会话,
     按ID吊销指定类型设备会话,
 )
+from app.modules.files.folders import (
+    get_folder_or_404,
+    列出用户文件夹,
+    构建文件夹完整路径,
+)
+from app.modules.files.models import FileFolder
 from app.modules.users.models import 用户
 from app.shared.auth.deps import 获取当前用户
 from app.shared.db.session import get_db
@@ -22,31 +28,37 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 router = APIRouter(prefix="/auth/webdav", tags=["auth"])
 
-默认WebDAV设备名称 = "WebDAV 同步"
-
 
 class WebDAV凭证创建请求(BaseModel):
-    """WebDAV 应用密码创建请求。"""
+    """WebDAV 专用用户创建请求。"""
 
-    device_name: str = Field(default=默认WebDAV设备名称, min_length=1, max_length=100)
+    username: str = Field(min_length=1, max_length=100)
+    root_folder_id: UUID
 
-    @field_validator("device_name")
+    @field_validator("username")
     @classmethod
-    def normalize_device_name(cls, value: str) -> str:
-        """规范化应用密码名称。"""
+    def normalize_username(cls, value: str) -> str:
+        """规范化 WebDAV 用户名。"""
         normalized = value.strip()
         if not normalized:
-            raise ValueError("应用密码名称不能为空")
+            raise ValueError("用户名不能为空")
+        if ":" in normalized:
+            raise ValueError("用户名不能包含冒号")
+        if any(ord(char) < 32 for char in normalized):
+            raise ValueError("用户名包含非法控制字符")
         return normalized
 
 
 class WebDAV凭证信息(BaseModel):
-    """WebDAV 应用密码列表项。"""
+    """WebDAV 专用用户列表项。"""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    device_name: str
+    username: str
+    root_folder_id: UUID | None = None
+    root_folder_name: str | None = None
+    root_folder_path: str | None = None
     created_at: datetime
     last_used_at: datetime
     last_ip: str | None = None
@@ -55,23 +67,45 @@ class WebDAV凭证信息(BaseModel):
 
 
 class WebDAV凭证创建响应(BaseModel):
-    """WebDAV 应用密码创建响应。"""
+    """WebDAV 专用用户创建响应。"""
 
     token: str
     expires_at: datetime
     session: 设备会话信息
 
 
+def _构建凭证信息(
+    session,
+    folder_map: dict[UUID, FileFolder],
+) -> WebDAV凭证信息:
+    """把设备会话转换成 WebDAV 凭证响应。"""
+    folder = folder_map.get(session.webdav_root_folder_id) if session.webdav_root_folder_id else None
+    return WebDAV凭证信息(
+        id=session.id,
+        username=session.device_name,
+        root_folder_id=session.webdav_root_folder_id,
+        root_folder_name=folder.name if folder is not None else None,
+        root_folder_path=构建文件夹完整路径(folder_map, folder) if folder is not None else None,
+        created_at=session.created_at,
+        last_used_at=session.last_used_at,
+        last_ip=session.last_ip,
+        expires_at=session.expires_at,
+        revoked_at=session.revoked_at,
+    )
+
+
 @router.get("/credentials", response_model=list[WebDAV凭证信息])
 async def 列出WebDAV凭证(
-    _current_user: 用户 = Depends(获取当前用户),
+    current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> list[WebDAV凭证信息]:
-    """列出当前有效的 WebDAV 应用密码。"""
+    """列出当前有效的 WebDAV 专用用户。"""
     sessions = await 列出指定类型设备会话(db, device_type=设备会话类型.webdav)
+    folders = await 列出用户文件夹(db, current_user)
+    folder_map = {folder.id: folder for folder in folders}
     now = utcnow()
     return [
-        WebDAV凭证信息.model_validate(session)
+        _构建凭证信息(session, folder_map)
         for session in sessions
         if session.revoked_at is None and session.expires_at > now
     ]
@@ -81,17 +115,31 @@ async def 列出WebDAV凭证(
 async def 创建WebDAV凭证(
     body: WebDAV凭证创建请求,
     request: Request,
-    _current_user: 用户 = Depends(获取当前用户),
+    current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> WebDAV凭证创建响应:
-    """为当前登录用户创建 WebDAV 应用密码。"""
+    """创建 WebDAV 专用用户，用户名用于区分，且只能访问绑定的入口文件夹。"""
+    if body.username.casefold() == current_user.username.casefold():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="用户名不能与主账号用户名相同")
+
+    await get_folder_or_404(db, current_user, body.root_folder_id)
+
+    sessions = await 列出指定类型设备会话(db, device_type=设备会话类型.webdav)
+    now = utcnow()
+    for session in sessions:
+        if session.revoked_at is not None or session.expires_at <= now:
+            continue
+        if session.device_name.casefold() == body.username.casefold():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="该用户名已被其他 WebDAV 用户使用")
+
     result = await 创建设备会话(
         db,
-        device_name=body.device_name,
+        device_name=body.username,
         device_type=设备会话类型.webdav,
         scope=设备会话范围.full_client,
         last_ip=request.client.host if request.client else None,
         last_user_agent=request.headers.get("user-agent"),
+        webdav_root_folder_id=body.root_folder_id,
     )
     return WebDAV凭证创建响应(
         token=result.token,
@@ -106,7 +154,7 @@ async def 删除WebDAV凭证(
     _current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    """吊销指定 WebDAV 应用密码。"""
+    """吊销指定 WebDAV 专用用户。"""
     await 按ID吊销指定类型设备会话(
         db,
         target_session_id=session_id,

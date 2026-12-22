@@ -14,7 +14,7 @@ from starlette.responses import Response, StreamingResponse
 
 from app.modules.files.models import File
 from app.modules.users.models import 用户
-from app.modules.webdav.auth import 获取WebDAV用户
+from app.modules.webdav.auth import WebDAV认证主体, 获取WebDAV用户
 from app.modules.webdav.protocol import (
     DAV_命名空间,
     WebDAV路径错误,
@@ -49,6 +49,7 @@ from app.modules.webdav.service import (
     移动资源,
     解析父目录,
     解析资源,
+    路径在入口范围内,
     保存WebDAV文件,
     构建目录条目,
     父路径不存在,
@@ -115,11 +116,22 @@ def 获取请求锁令牌(request: Request) -> set[str]:
     return tokens
 
 
-def 校验写锁(request: Request, *paths: tuple[str, ...]) -> Response | None:
+def 构造锁路径(路径: tuple[str, ...], root_folder) -> tuple[str, ...]:
+    """按入口文件夹命名空间隔离锁路径，避免不同入口同名目录冲突。"""
+    if root_folder is None:
+        return 路径
+    return (f"entry:{root_folder.id}", *路径)
+
+
+def 校验写锁(
+    request: Request,
+    *paths: tuple[str, ...],
+    root_folder=None,
+) -> Response | None:
     """检查写锁，返回错误响应或 None。"""
     tokens = 获取请求锁令牌(request)
     for path in paths:
-        if not 全局锁管理器.校验写权限(path, tokens):
+        if not 全局锁管理器.校验写权限(构造锁路径(path, root_folder), tokens):
             return 文本响应(status.HTTP_423_LOCKED, "资源已被锁定")
     return None
 
@@ -153,6 +165,8 @@ async def 处理PROPFIND(
     request: Request,
     db: AsyncSession,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """处理 PROPFIND 目录查询。"""
     depth = (request.headers.get("depth") or "infinity").strip().lower()
@@ -160,16 +174,22 @@ async def 处理PROPFIND(
         return 文本响应(status.HTTP_400_BAD_REQUEST, "不支持的 Depth 值")
     body = await request.body()
     mode = 解析Propfind请求体(body)
-    resource = await 解析资源(db, segments)
+    resource = await 解析资源(db, segments, root_folder=root_folder)
     if not resource.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "资源不存在")
 
-    entries = await 构建目录条目(db, segments=segments, resource=resource, depth=depth)
+    entries = await 构建目录条目(
+        db,
+        segments=segments,
+        resource=resource,
+        depth=depth,
+        root_folder=root_folder,
+    )
     response_items: list[ET.Element] = []
     for entry in entries:
         is_collection = entry.is_collection
         href = 构建Href(request, entry.segments, is_collection=is_collection)
-        locked = bool(全局锁管理器.覆盖路径的锁(entry.segments))
+        locked = bool(全局锁管理器.覆盖路径的锁(构造锁路径(entry.segments, root_folder)))
         if entry.is_root:
             response_items.append(
                 构建资源响应(
@@ -244,9 +264,16 @@ async def 处理目录浏览(
     resource,
     *,
     head_only: bool,
+    root_folder=None,
 ) -> Response:
     """为浏览器直接打开目录提供简单的 HTML 文件列表。"""
-    entries = await 构建目录条目(db, segments=segments, resource=resource, depth="1")
+    entries = await 构建目录条目(
+        db,
+        segments=segments,
+        resource=resource,
+        depth="1",
+        root_folder=root_folder,
+    )
     children = [entry for entry in entries if entry.segments != segments]
     path_text = "/" + "/".join(segments) if segments else "/"
     parent_href = 构建Href(request, segments[:-1], is_collection=True) if segments else None
@@ -404,9 +431,10 @@ async def 处理GET或HEAD(
     segments: tuple[str, ...],
     *,
     head_only: bool,
+    root_folder=None,
 ) -> Response:
     """处理普通文件下载、元数据查询与目录浏览页面。"""
-    resource = await 解析资源(db, segments)
+    resource = await 解析资源(db, segments, root_folder=root_folder)
     if not resource.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "资源不存在")
     if resource.is_collection or resource.file is None:
@@ -416,6 +444,7 @@ async def 处理GET或HEAD(
             segments,
             resource,
             head_only=head_only,
+            root_folder=root_folder,
         )
 
     record = resource.file
@@ -499,16 +528,18 @@ async def 处理PUT(
     db: AsyncSession,
     user: 用户,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """处理文件上传与覆盖。"""
     if not segments:
         return 文本响应(status.HTTP_405_METHOD_NOT_ALLOWED, "不能覆盖根目录")
 
-    lock_error = 校验写锁(request, segments)
+    lock_error = 校验写锁(request, segments, root_folder=root_folder)
     if lock_error is not None:
         return lock_error
 
-    existing = await 解析资源(db, segments)
+    existing = await 解析资源(db, segments, root_folder=root_folder)
     if existing.folder is not None:
         return 文本响应(status.HTTP_405_METHOD_NOT_ALLOWED, "目标是文件夹")
 
@@ -530,7 +561,7 @@ async def 处理PUT(
         return 文本响应(status.HTTP_412_PRECONDITION_FAILED, "文件已被修改")
 
     try:
-        parent_id = await 解析父目录(db, segments[:-1])
+        parent_id = await 解析父目录(db, segments[:-1], root_folder=root_folder)
     except 父路径不存在:
         return 文本响应(status.HTTP_409_CONFLICT, "父目录不存在")
 
@@ -569,11 +600,13 @@ async def 处理MKCOL(
     db: AsyncSession,
     user: 用户,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """处理创建目录。"""
     if not segments:
         return 文本响应(status.HTTP_405_METHOD_NOT_ALLOWED, "根目录已存在")
-    lock_error = 校验写锁(request, segments)
+    lock_error = 校验写锁(request, segments, root_folder=root_folder)
     if lock_error is not None:
         return lock_error
 
@@ -581,11 +614,11 @@ async def 处理MKCOL(
     if body.strip():
         return 文本响应(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "MKCOL 不支持请求体")
 
-    existing = await 解析资源(db, segments)
+    existing = await 解析资源(db, segments, root_folder=root_folder)
     if existing.exists:
         return 文本响应(status.HTTP_405_METHOD_NOT_ALLOWED, "目标已存在")
     try:
-        parent_id = await 解析父目录(db, segments[:-1])
+        parent_id = await 解析父目录(db, segments[:-1], root_folder=root_folder)
     except 父路径不存在:
         return 文本响应(status.HTTP_409_CONFLICT, "父目录不存在")
 
@@ -607,15 +640,19 @@ async def 处理DELETE(
     db: AsyncSession,
     user: 用户,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """处理删除资源（移入回收站）。"""
     if not segments:
         return 文本响应(status.HTTP_403_FORBIDDEN, "不能删除根目录")
-    lock_error = 校验写锁(request, segments)
+    lock_error = 校验写锁(request, segments, root_folder=root_folder)
     if lock_error is not None:
         return lock_error
 
-    resource = await 解析资源(db, segments)
+    resource = await 解析资源(db, segments, root_folder=root_folder)
+    if resource.is_entry_root:
+        return 文本响应(status.HTTP_403_FORBIDDEN, "不能删除入口文件夹")
     if not resource.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "资源不存在")
     etag = 文件记录ETag(resource.file) if resource.file is not None else None
@@ -639,6 +676,7 @@ async def 处理MOVE或COPY(
     segments: tuple[str, ...],
     *,
     is_move: bool,
+    root_folder=None,
 ) -> Response:
     """处理资源移动或复制。"""
     if not segments:
@@ -647,16 +685,22 @@ async def 处理MOVE或COPY(
         destination = 解析目标路径(request, request.headers.get("destination"))
     except WebDAV路径错误 as exc:
         return 文本响应(status.HTTP_400_BAD_REQUEST, str(exc))
+    if not 路径在入口范围内(root_folder, destination) or (
+        root_folder is not None and len(destination) == 1
+    ):
+        return 文本响应(status.HTTP_403_FORBIDDEN, "目标路径超出 WebDAV 访问范围")
 
     overwrite = (request.headers.get("overwrite") or "T").strip().upper() != "F"
     if is_move:
-        lock_error = 校验写锁(request, segments, destination)
+        lock_error = 校验写锁(request, segments, destination, root_folder=root_folder)
     else:
-        lock_error = 校验写锁(request, destination)
+        lock_error = 校验写锁(request, destination, root_folder=root_folder)
     if lock_error is not None:
         return lock_error
 
-    source = await 解析资源(db, segments)
+    source = await 解析资源(db, segments, root_folder=root_folder)
+    if source.is_entry_root:
+        return 文本响应(status.HTTP_403_FORBIDDEN, "不能操作入口文件夹")
     if not source.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "源资源不存在")
     etag = 文件记录ETag(source.file) if source.file is not None else None
@@ -674,6 +718,7 @@ async def 处理MOVE或COPY(
                 source=source,
                 destination=destination,
                 overwrite=overwrite,
+                root_folder=root_folder,
             )
         else:
             overwritten = await 复制资源(
@@ -684,6 +729,7 @@ async def 处理MOVE或COPY(
                 destination=destination,
                 overwrite=overwrite,
                 depth=request.headers.get("depth") or "infinity",
+                root_folder=root_folder,
             )
     except 父路径不存在:
         return 文本响应(status.HTTP_409_CONFLICT, "目标父目录不存在")
@@ -711,12 +757,14 @@ async def 处理PROPPATCH(
     request: Request,
     db: AsyncSession,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """响应 PROPPATCH，不支持修改的属性统一返回 403。"""
-    lock_error = 校验写锁(request, segments)
+    lock_error = 校验写锁(request, segments, root_folder=root_folder)
     if lock_error is not None:
         return lock_error
-    resource = await 解析资源(db, segments)
+    resource = await 解析资源(db, segments, root_folder=root_folder)
     if not resource.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "资源不存在")
     body = await request.body()
@@ -744,9 +792,12 @@ async def 处理LOCK(
     request: Request,
     db: AsyncSession,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """处理资源写锁的创建与刷新。"""
-    resource = await 解析资源(db, segments)
+    resource = await 解析资源(db, segments, root_folder=root_folder)
+    锁路径 = 构造锁路径(segments, root_folder)
     depth_header = request.headers.get("depth")
     if depth_header is not None:
         normalized_depth = depth_header.strip().lower()
@@ -767,7 +818,7 @@ async def 处理LOCK(
     if not body.strip():
         for token in request_tokens:
             existing_lock = 全局锁管理器.获取锁(token)
-            if existing_lock is not None and existing_lock.path == segments:
+            if existing_lock is not None and existing_lock.path == 锁路径:
                 refreshed = 全局锁管理器.刷新锁(token, timeout_seconds)
                 if refreshed is None:
                     break
@@ -783,11 +834,11 @@ async def 处理LOCK(
     scope, owner, error_message = 解析锁请求体(body)
     if error_message:
         return 文本响应(status.HTTP_400_BAD_REQUEST, error_message)
-    if 全局锁管理器.查找冲突(segments, depth, scope) is not None:
+    if 全局锁管理器.查找冲突(锁路径, depth, scope) is not None:
         return 文本响应(status.HTTP_423_LOCKED, "资源已被其他锁占用")
 
     lock = 全局锁管理器.创建锁(
-        path=segments,
+        path=锁路径,
         depth=depth,
         scope=scope,
         owner=owner,
@@ -805,6 +856,8 @@ async def 处理LOCK(
 async def 处理UNLOCK(
     request: Request,
     segments: tuple[str, ...],
+    *,
+    root_folder=None,
 ) -> Response:
     """释放 WebDAV 写锁。"""
     token = 从LockToken头提取令牌(request.headers.get("lock-token"))
@@ -813,7 +866,7 @@ async def 处理UNLOCK(
     if token is None:
         return 文本响应(status.HTTP_400_BAD_REQUEST, "缺少 Lock-Token")
     lock = 全局锁管理器.获取锁(token)
-    if lock is None or lock.path != segments:
+    if lock is None or lock.path != 构造锁路径(segments, root_folder):
         return 文本响应(status.HTTP_409_CONFLICT, "锁不存在或路径不匹配")
     全局锁管理器.释放锁(token)
     return 空响应(status.HTTP_204_NO_CONTENT)
@@ -822,7 +875,7 @@ async def 处理UNLOCK(
 async def WebDAV入口(
     request: Request,
     path: str = "",
-    user: 用户 = Depends(获取WebDAV用户),
+    principal: WebDAV认证主体 = Depends(获取WebDAV用户),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """WebDAV 统一方法分发入口。"""
@@ -831,32 +884,34 @@ async def WebDAV入口(
     except WebDAV路径错误 as exc:
         return 文本响应(status.HTTP_400_BAD_REQUEST, str(exc))
 
+    user = principal.user
+    root_folder = principal.root_folder
     method = request.method.upper()
     try:
         if method == "OPTIONS":
             return await 处理OPTIONS()
         if method == "PROPFIND":
-            return await 处理PROPFIND(request, db, segments)
+            return await 处理PROPFIND(request, db, segments, root_folder=root_folder)
         if method == "GET":
-            return await 处理GET或HEAD(request, db, segments, head_only=False)
+            return await 处理GET或HEAD(request, db, segments, head_only=False, root_folder=root_folder)
         if method == "HEAD":
-            return await 处理GET或HEAD(request, db, segments, head_only=True)
+            return await 处理GET或HEAD(request, db, segments, head_only=True, root_folder=root_folder)
         if method == "PUT":
-            return await 处理PUT(request, db, user, segments)
+            return await 处理PUT(request, db, user, segments, root_folder=root_folder)
         if method == "MKCOL":
-            return await 处理MKCOL(request, db, user, segments)
+            return await 处理MKCOL(request, db, user, segments, root_folder=root_folder)
         if method == "DELETE":
-            return await 处理DELETE(request, db, user, segments)
+            return await 处理DELETE(request, db, user, segments, root_folder=root_folder)
         if method == "MOVE":
-            return await 处理MOVE或COPY(request, db, user, segments, is_move=True)
+            return await 处理MOVE或COPY(request, db, user, segments, is_move=True, root_folder=root_folder)
         if method == "COPY":
-            return await 处理MOVE或COPY(request, db, user, segments, is_move=False)
+            return await 处理MOVE或COPY(request, db, user, segments, is_move=False, root_folder=root_folder)
         if method == "PROPPATCH":
-            return await 处理PROPPATCH(request, db, segments)
+            return await 处理PROPPATCH(request, db, segments, root_folder=root_folder)
         if method == "LOCK":
-            return await 处理LOCK(request, db, segments)
+            return await 处理LOCK(request, db, segments, root_folder=root_folder)
         if method == "UNLOCK":
-            return await 处理UNLOCK(request, segments)
+            return await 处理UNLOCK(request, segments, root_folder=root_folder)
     except HTTPException:
         raise
     except Exception:

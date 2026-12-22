@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeftBold, CopyDocument, Delete, Key } from '@element-plus/icons-vue'
+import { ArrowLeftBold, CopyDocument, Delete, FolderOpened, Key } from '@element-plus/icons-vue'
 import { 获取API错误消息, 解析当前API基地址 } from '@feathernest/api'
 import type { LoginSessionInfo, WebDAVCredentialInfo } from '@feathernest/domain/auth'
 import {
@@ -19,6 +19,7 @@ import { ElAlert, ElButton, ElIcon, ElInput, ElMessage, ElPopconfirm, ElSkeleton
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AccountProfilePanel from './账号资料面板.vue'
+import FolderPickerDialog from '@feathernest/module-files/components/文件夹选择弹窗.vue'
 
 type SessionTableItem = LoginSessionInfo
 
@@ -49,8 +50,12 @@ const revokingAll = ref(false)
 const 显示历史会话 = ref(false)
 const sessions = ref<SessionTableItem[]>([])
 const webdavCredentials = ref<WebDAVCredentialInfo[]>([])
-const webdavName = ref('WebDAV 同步')
+const webdavUsernameInput = ref('')
+const webdavRootFolderId = ref<string | null>(null)
+const webdavRootFolderPath = ref('')
+const webdavFolderPickerVisible = ref(false)
 const webdavTokenResult = ref<string | null>(null)
+const webdavTokenUsername = ref<string | null>(null)
 const webdavCreating = ref(false)
 const webdavRevokingId = ref<string | null>(null)
 const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
@@ -231,7 +236,7 @@ function 构建WebDAV地址(): string {
 }
 
 const webdavEndpoint = computed(() => 构建WebDAV地址())
-const webdavUsername = computed(() => auth.user?.username || '任意名称')
+const webdavMasterUsername = computed(() => auth.user?.username || '主账号用户名')
 
 async function loadWebdavCredentials() {
   try {
@@ -242,17 +247,41 @@ async function loadWebdavCredentials() {
   }
 }
 
+function 打开入口文件夹选择() {
+  webdavFolderPickerVisible.value = true
+}
+
+function 处理入口文件夹选择(payload: { folderId: string | null, path: string }) {
+  if (!payload.folderId) {
+    ElMessage.warning('请选择一个具体文件夹作为入口文件夹')
+    return
+  }
+  webdavRootFolderId.value = payload.folderId
+  webdavRootFolderPath.value = payload.path
+}
+
 async function handleCreateWebdav() {
-  const name = webdavName.value.trim()
-  if (!name) {
-    ElMessage.warning('请输入访问密码名称')
+  const username = webdavUsernameInput.value.trim()
+  if (!username) {
+    ElMessage.warning('请输入 WebDAV 用户名')
+    return
+  }
+  if (!webdavRootFolderId.value) {
+    ElMessage.warning('请选择入口文件夹')
     return
   }
   webdavCreating.value = true
   try {
-    const result = await 创建WebDAV凭证({ device_name: name })
+    const result = await 创建WebDAV凭证({
+      username,
+      root_folder_id: webdavRootFolderId.value,
+    })
     webdavTokenResult.value = result.token
+    webdavTokenUsername.value = username
     ElMessage.success('WebDAV 访问密码已生成')
+    webdavUsernameInput.value = ''
+    webdavRootFolderId.value = null
+    webdavRootFolderPath.value = ''
     await Promise.all([loadWebdavCredentials(), loadSessions({ silent: true })])
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '生成 WebDAV 访问密码失败'))
@@ -429,25 +458,29 @@ onMounted(async () => {
               <div class="webdav-info-row">
                 <span class="webdav-info-label">用户名</span>
                 <span class="webdav-info-value">
-                  {{ webdavUsername }}（使用登录密码时需填写当前账号名；使用专用访问密码时任意名称也可）
+                  每个 WebDAV 用户使用独立的用户名，只能访问绑定的入口文件夹（该文件夹作为第一层显示）；主账号 {{ webdavMasterUsername }} 使用登录密码时可访问全部文件
                 </span>
               </div>
               <div class="webdav-info-row">
                 <span class="webdav-info-label">密码</span>
                 <span class="webdav-info-value">
-                  可直接填写当前账号的登录密码，也可以使用下方生成的专用访问密码（推荐）
+                  填写下方为对应 WebDAV 用户生成的专用访问密码；也可以使用主账号密码直接访问全部文件
                 </span>
               </div>
             </div>
 
             <div class="webdav-create-row">
               <ElInput
-                v-model="webdavName"
+                v-model="webdavUsernameInput"
                 size="small"
                 maxlength="100"
-                placeholder="访问密码名称，例如 手机同步"
+                placeholder="WebDAV 用户名，例如 手机同步"
                 @keyup.enter="handleCreateWebdav"
               />
+              <ElButton size="small" plain @click="打开入口文件夹选择">
+                <ElIcon><FolderOpened /></ElIcon>
+                <span>{{ webdavRootFolderPath ? `入口：${webdavRootFolderPath}` : '选择入口文件夹' }}</span>
+              </ElButton>
               <ElButton
                 type="primary"
                 size="small"
@@ -459,6 +492,13 @@ onMounted(async () => {
               </ElButton>
             </div>
 
+            <FolderPickerDialog
+              v-model="webdavFolderPickerVisible"
+              :initial-folder-id="webdavRootFolderId"
+              title="选择 WebDAV 入口文件夹"
+              @confirm="处理入口文件夹选择"
+            />
+
             <ElAlert
               v-if="webdavTokenResult"
               class="webdav-token-alert"
@@ -466,7 +506,9 @@ onMounted(async () => {
               :closable="false"
               show-icon
             >
-              <template #title>访问密码已生成，仅显示这一次，请立即复制保存</template>
+              <template #title>
+                用户 {{ webdavTokenUsername }} 的访问密码已生成，仅显示这一次，请立即复制保存
+              </template>
               <div class="webdav-token-row">
                 <ElInput :model-value="webdavTokenResult" readonly size="small" />
                 <ElButton size="small" @click="复制WebDAV密码">
@@ -479,7 +521,10 @@ onMounted(async () => {
             <div v-if="webdavCredentials.length" class="webdav-credentials">
               <div v-for="credential in webdavCredentials" :key="credential.id" class="webdav-credential-row">
                 <div class="webdav-credential-copy">
-                  <strong class="manager-truncate">{{ credential.device_name }}</strong>
+                  <strong class="manager-truncate">{{ credential.username }}</strong>
+                  <span class="manager-muted">
+                    入口：{{ credential.root_folder_path || credential.root_folder_name || '未绑定' }}
+                  </span>
                   <span class="manager-muted">
                     创建于 {{ formatDateTime(credential.created_at) }} · 最近使用
                     {{ formatDateTime(credential.last_used_at) }}
@@ -740,7 +785,7 @@ onMounted(async () => {
 
 .webdav-create-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
   gap: 8px;
 }
 

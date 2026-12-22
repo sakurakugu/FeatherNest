@@ -58,6 +58,7 @@ class WebDAV资源:
     parent_id: UUID | None
     exists: bool
     is_root: bool = False
+    is_entry_root: bool = False
 
     @property
     def is_collection(self) -> bool:
@@ -134,10 +135,36 @@ async def 查找同级文件(
     return result.scalar_one_or_none()
 
 
-async def 解析父目录(db: AsyncSession, segments: tuple[str, ...]) -> UUID | None:
+def 入口名称匹配(root_folder: FileFolder, segment: str) -> bool:
+    """判断路径第一层是否指向绑定的入口文件夹。"""
+    return segment.casefold() == root_folder.name.casefold()
+
+
+def 路径在入口范围内(root_folder: FileFolder | None, segments: tuple[str, ...]) -> bool:
+    """判断路径是否落在绑定入口文件夹范围内。"""
+    if root_folder is None:
+        return True
+    if not segments:
+        return True
+    return 入口名称匹配(root_folder, segments[0])
+
+
+async def 解析父目录(
+    db: AsyncSession,
+    segments: tuple[str, ...],
+    *,
+    root_folder: FileFolder | None = None,
+) -> UUID | None:
     """解析父目录 ID，任意父级缺失时抛出异常。"""
-    parent_id: UUID | None = None
-    for segment in segments:
+    if root_folder is None:
+        parent_id: UUID | None = None
+        rest_segments = segments
+    else:
+        if not segments or not 入口名称匹配(root_folder, segments[0]):
+            raise 父路径不存在("父路径不存在")
+        parent_id = root_folder.id
+        rest_segments = segments[1:]
+    for segment in rest_segments:
         folder = await 查找同级文件夹(db, parent_id, segment)
         if folder is None:
             raise 父路径不存在("父路径不存在")
@@ -145,12 +172,15 @@ async def 解析父目录(db: AsyncSession, segments: tuple[str, ...]) -> UUID |
     return parent_id
 
 
-async def 解析资源(db: AsyncSession, segments: tuple[str, ...]) -> WebDAV资源:
-    """解析 WebDAV 路径对应的文件或文件夹。"""
+async def _解析入口内片段(
+    db: AsyncSession,
+    segments: tuple[str, ...],
+    start_parent_id: UUID | None,
+) -> WebDAV资源:
+    """从指定父目录开始解析剩余路径片段。"""
     if not segments:
-        return WebDAV资源(folder=None, file=None, parent_id=None, exists=True, is_root=True)
-
-    parent_id: UUID | None = None
+        return WebDAV资源(folder=None, file=None, parent_id=start_parent_id, exists=True, is_root=True)
+    parent_id = start_parent_id
     last_index = len(segments) - 1
     for index, segment in enumerate(segments):
         folder = await 查找同级文件夹(db, parent_id, segment)
@@ -170,6 +200,32 @@ async def 解析资源(db: AsyncSession, segments: tuple[str, ...]) -> WebDAV资
             )
         return WebDAV资源(folder=None, file=None, parent_id=parent_id, exists=False)
     return WebDAV资源(folder=None, file=None, parent_id=parent_id, exists=False)
+
+
+async def 解析资源(
+    db: AsyncSession,
+    segments: tuple[str, ...],
+    *,
+    root_folder: FileFolder | None = None,
+) -> WebDAV资源:
+    """解析 WebDAV 路径对应的文件或文件夹。"""
+    if root_folder is None:
+        return await _解析入口内片段(db, segments, None)
+
+    if not segments:
+        return WebDAV资源(folder=None, file=None, parent_id=None, exists=True, is_root=True)
+    if not 入口名称匹配(root_folder, segments[0]):
+        return WebDAV资源(folder=None, file=None, parent_id=None, exists=False)
+    rest_segments = segments[1:]
+    if not rest_segments:
+        return WebDAV资源(
+            folder=root_folder,
+            file=None,
+            parent_id=root_folder.parent_id,
+            exists=True,
+            is_entry_root=True,
+        )
+    return await _解析入口内片段(db, rest_segments, root_folder.id)
 
 
 async def 列出目录子项(
@@ -214,6 +270,7 @@ async def 构建目录条目(
     segments: tuple[str, ...],
     resource: WebDAV资源,
     depth: str,
+    root_folder: FileFolder | None = None,
 ) -> list[WebDAV条目]:
     """构造 PROPFIND 响应中的条目列表。"""
     entries: list[WebDAV条目] = [
@@ -231,6 +288,18 @@ async def 构建目录条目(
     if normalized_depth == "0":
         return entries
 
+    # 绑定入口文件夹时，虚拟根目录下只展示这一个文件夹作为第一层。
+    if root_folder is not None and resource.is_root:
+        entry_segments = (root_folder.name,)
+        entries.append(WebDAV条目(segments=entry_segments, folder=root_folder, file=None))
+        if normalized_depth == "1":
+            return entries
+        return await _展开无限深度条目(
+            db,
+            entries=entries,
+            queue=[(root_folder.id, entry_segments)],
+        )
+
     target_folder_id = resource.folder.id if resource.folder is not None else None
     if normalized_depth == "1":
         folders, files = await 列出目录子项(db, target_folder_id)
@@ -240,7 +309,20 @@ async def 构建目录条目(
             entries.append(WebDAV条目(segments=(*segments, record.original_name), folder=None, file=record))
         return entries
 
-    # Depth: infinity，一次读取全部目录结构后广度优先展开。
+    return await _展开无限深度条目(
+        db,
+        entries=entries,
+        queue=[(target_folder_id, segments)],
+    )
+
+
+async def _展开无限深度条目(
+    db: AsyncSession,
+    *,
+    entries: list[WebDAV条目],
+    queue: list[tuple[UUID | None, tuple[str, ...]]],
+) -> list[WebDAV条目]:
+    """广度优先展开 Depth: infinity 的全部子项。"""
     folder_result = await db.execute(
         select(FileFolder)
         .where(FileFolder.is_deleted.is_(False))
@@ -262,15 +344,15 @@ async def 构建目录条目(
     for record in all_files:
         file_children.setdefault(record.folder_id, []).append(record)
 
-    queue: list[tuple[UUID | None, tuple[str, ...]]] = [(target_folder_id, segments)]
-    while queue:
-        current_folder_id, current_segments = queue.pop(0)
+    pending = list(queue)
+    while pending:
+        current_folder_id, current_segments = pending.pop(0)
         child_folders = folder_children.get(current_folder_id, [])
         folder_names = {folder.name.lower() for folder in child_folders}
         for folder in child_folders:
             child_segments = (*current_segments, folder.name)
             entries.append(WebDAV条目(segments=child_segments, folder=folder, file=None))
-            queue.append((folder.id, child_segments))
+            pending.append((folder.id, child_segments))
         seen_names: set[str] = set()
         for record in file_children.get(current_folder_id, []):
             key = record.original_name.lower()
@@ -472,17 +554,20 @@ async def 移动资源(
     source: WebDAV资源,
     destination: tuple[str, ...],
     overwrite: bool,
+    root_folder: FileFolder | None = None,
 ) -> bool:
     """移动文件或文件夹，返回是否覆盖了已有资源。"""
-    if source.is_root or not source.exists:
+    if source.is_root or source.is_entry_root or not source.exists:
         raise 父路径不存在("源资源不存在")
     _检查目标不在源目录内部(source_segments, destination)
 
-    if not destination:
+    if not destination or (root_folder is not None and len(destination) == 1):
         raise 非法移动("不能覆盖 WebDAV 根目录")
-    target_parent_id = await 解析父目录(db, destination[:-1])
+    if not 路径在入口范围内(root_folder, destination):
+        raise 非法移动("目标路径超出 WebDAV 访问范围")
+    target_parent_id = await 解析父目录(db, destination[:-1], root_folder=root_folder)
     target_name = destination[-1]
-    existing_target = await 解析资源(db, destination)
+    existing_target = await 解析资源(db, destination, root_folder=root_folder)
     same_resource = _是否为同一资源(source, existing_target)
     if existing_target.exists and not same_resource and not overwrite:
         raise 目标已存在("目标路径已存在资源")
@@ -589,17 +674,20 @@ async def 复制资源(
     destination: tuple[str, ...],
     overwrite: bool,
     depth: str,
+    root_folder: FileFolder | None = None,
 ) -> bool:
     """复制文件或文件夹，返回是否覆盖了已有资源。"""
-    if source.is_root or not source.exists:
+    if source.is_root or source.is_entry_root or not source.exists:
         raise 父路径不存在("源资源不存在")
     _检查目标不在源目录内部(source_segments, destination)
 
-    if not destination:
+    if not destination or (root_folder is not None and len(destination) == 1):
         raise 非法移动("不能覆盖 WebDAV 根目录")
-    target_parent_id = await 解析父目录(db, destination[:-1])
+    if not 路径在入口范围内(root_folder, destination):
+        raise 非法移动("目标路径超出 WebDAV 访问范围")
+    target_parent_id = await 解析父目录(db, destination[:-1], root_folder=root_folder)
     target_name = destination[-1]
-    existing_target = await 解析资源(db, destination)
+    existing_target = await 解析资源(db, destination, root_folder=root_folder)
     if _是否为同一资源(source, existing_target):
         raise 非法移动("源路径与目标路径相同")
     if existing_target.exists and not overwrite:
@@ -716,7 +804,7 @@ async def 复制资源(
 
 async def 删除资源(db: AsyncSession, user: 用户, resource: WebDAV资源) -> None:
     """删除路径对应资源（移入回收站）。"""
-    if resource.is_root or not resource.exists:
+    if resource.is_root or resource.is_entry_root or not resource.exists:
         raise 父路径不存在("资源不存在")
     await 移入回收站资源(db, user, resource, commit=True)
 
@@ -730,6 +818,7 @@ __all__ = [
     "复制资源",
     "接收上传临时文件",
     "移动资源",
+    "路径在入口范围内",
     "解析父目录",
     "解析资源",
     "保存WebDAV文件",
