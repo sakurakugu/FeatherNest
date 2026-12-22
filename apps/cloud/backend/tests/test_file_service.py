@@ -436,12 +436,12 @@ class 文件服务异步测试(unittest.IsolatedAsyncioTestCase):
         db = AsyncMock()
         db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: record)
 
-        with patch("app.modules.files.trash.尽力删除多个对象") as 删除对象:
+        with patch("app.modules.files.trash.安排对象清理", new_callable=AsyncMock) as 清理任务:
             await 彻底删除回收站文件(db, user, record.id)
 
         db.delete.assert_awaited_once_with(record)
         db.commit.assert_awaited_once()
-        删除对象.assert_called_once_with(["user/files/doc.txt"])
+        清理任务.assert_awaited_once_with(db, ["user/files/doc.txt"])
 
     async def test_重命名文章_avif_图片会自动纠正后缀(self) -> None:
         user = build_user()

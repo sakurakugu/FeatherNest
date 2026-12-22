@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.modules.files.locking import 锁定文件事务
-from app.modules.files.models import File, FileMultipartUpload, StorageCleanup
+from app.modules.files.models import File, FileMultipartUpload, StorageCleanup, S3ObjectVersion, FileCredential
 from app.shared.db.timestamps import utcnow
 from app.shared.kernel.logger import get_logger
 from app.shared.storage.client import 删除对象
@@ -41,6 +41,9 @@ async def 清理存储任务(db) -> None:
     """回收七天未完成的分片上传，重试清理超过一天的孤立对象。"""
     await 锁定文件事务(db)
     now = utcnow()
+    expired = list(await db.scalars(select(FileCredential).where(FileCredential.expires_at < now - timedelta(days=7))))
+    for credential in expired:
+        await db.delete(credential)
     uploads = list(await db.scalars(select(FileMultipartUpload)))
     protected = set()
     for upload in uploads:
@@ -64,7 +67,8 @@ async def 清理存储任务(db) -> None:
         referenced = await db.scalar(
             select(File.id).where(File.storage_key == task.storage_key).limit(1)
         )
-        if referenced is not None:
+        version_reference = await db.scalar(select(S3ObjectVersion.id).where(S3ObjectVersion.storage_key == task.storage_key).limit(1))
+        if referenced is not None or version_reference is not None:
             await db.delete(task)
             continue
         try:

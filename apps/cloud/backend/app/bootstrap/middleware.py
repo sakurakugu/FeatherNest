@@ -32,10 +32,40 @@ from app.shared.kernel.validation import 请求校验异常处理器
 })
 
 
+class 文件协议跨域中间件(CORSMiddleware):
+    """S3 由存储桶规则处理跨域，其余入口使用应用规则。"""
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if path == "/s3" or path.startswith("/s3/"):
+            return await self.app(scope, receive, send)
+        return await super().__call__(scope, receive, send)
+
+
+class S3虚拟主机中间件:
+    """识别专用 S3 域名并保留原始签名路径。"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        domain = settings.S3_VIRTUAL_HOST_DOMAIN.lower().strip(".")
+        if scope["type"] == "http" and domain:
+            headers = dict(scope["headers"])
+            host = headers.get(b"host", b"").decode("latin-1").split(":", 1)[0].lower().rstrip(".")
+            if host == domain or host.endswith("." + domain):
+                scope = dict(scope)
+                state = dict(scope.get("state", {}))
+                state["s3_virtual_bucket"] = host[: -(len(domain) + 1)] if host != domain else None
+                scope["state"] = state
+                scope["path"] = "/s3" + scope["path"]
+        await self.app(scope, receive, send)
+
+
 def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
     """注册中间件和异常处理器。"""
     app.add_middleware(
-        CORSMiddleware,
+        文件协议跨域中间件,
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["*"],
@@ -165,3 +195,5 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
             )
 
         return response
+
+    app.add_middleware(S3虚拟主机中间件)

@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.files.folders import get_folder_or_404, 列出用户文件夹, 构建文件夹完整路径
-from app.modules.files.models import FileCredential, FileSpace
+from app.modules.files.models import FileCredential, FileSpace, S3ObjectVersion
 from app.modules.files.locking import 锁定文件事务
 from app.modules.files.s3_auth import 加密秘密密钥
 from app.modules.users.models import 用户
@@ -33,16 +33,14 @@ logger = get_logger(__name__)
     "PutObject、CopyObject、DeleteObject、DeleteObjects",
     "Multipart Upload 创建、分片上传、列举、完成和中止",
     "自定义对象元数据、目录标记、只读凭证与回收站",
+    "虚拟主机式 Bucket、aws-chunked 流与尾部校验和",
+    "CRC32 / CRC32C / CRC64NVME / SHA1 / SHA256 校验和",
+    "UploadPartCopy、浏览器 POST 表单直传与标准分片校验和",
+    "版本控制、对象标签、ACL、Bucket Policy 与 STS 临时凭证",
+    "生命周期、事件通知、对象锁、SSE-S3 / SSE-C / SSE-KMS",
+    "任意 S3 对象键的精确索引与扁平投影",
 ]
-待实现S3能力 = [
-    "虚拟主机式 Bucket 地址，目前使用 path-style",
-    "aws-chunked 签名流与尾部校验和",
-    "CRC32C / CRC64NVME 校验和、非 STANDARD 存储类型",
-    "UploadPartCopy、浏览器 POST 表单直传",
-    "版本控制、对象标签、ACL、Bucket Policy、STS",
-    "生命周期、事件通知、对象锁与服务端加密参数",
-    "任意扁平 Key 组合，目前采用大小写敏感的目录树规则",
-]
+待实现S3能力: list[str] = []
 
 
 class SpaceCreate(BaseModel):
@@ -122,7 +120,7 @@ async def 获取文件协议设置(
     credentials = list(
         await db.scalars(
             select(FileCredential)
-            .where(FileCredential.revoked_at.is_(None))
+            .where(FileCredential.revoked_at.is_(None), FileCredential.parent_id.is_(None))
             .order_by(FileCredential.created_at)
         )
     )
@@ -179,6 +177,13 @@ async def 删除文件空间(
 ):
     """删除协议发布配置，并使该空间全部密钥失效。"""
     await 锁定文件事务(db)
+    space = await db.get(FileSpace, space_id)
+    if space is None:
+        raise HTTPException(404, "文件空间不存在")
+    await get_folder_or_404(db, user, space.root_folder_id)
+    version_count = await db.scalar(select(S3ObjectVersion.id).where(S3ObjectVersion.space_id == space_id).limit(1))
+    if version_count is not None:
+        raise HTTPException(409, "该存储桶仍有对象版本或删除标记，请先清空版本后再移除映射")
     await db.execute(delete(FileSpace).where(FileSpace.id == space_id))
     await db.commit()
     logger.info("已删除 S3 文件空间：space_id=%s", space_id)

@@ -126,16 +126,8 @@ def upload_bytes(*, storage_key: str, content: bytes, content_type: str) -> None
 
 def 获取对象字节(storage_key: str) -> tuple[bytes, str]:
     """读取对象存储中的文件内容与媒体类型。"""
-    client = _获取_minio_客户端()
-    response = client.get_object(settings.STORAGE_BUCKET, storage_key)
-
-    try:
-        content = response.read()
-        content_type = response.headers.get("Content-Type", "application/octet-stream")
-        return content, content_type
-    finally:
-        response.close()
-        response.release_conn()
+    stream = 打开对象流(storage_key)
+    return b"".join(stream.chunks), stream.content_type
 
 
 def _解析内容长度(value: str | None) -> int | None:
@@ -151,12 +143,18 @@ def _解析内容长度(value: str | None) -> int | None:
 def 上传文件路径(*, storage_key: str, file_path: str, content_type: str) -> None:
     """将本地临时文件上传到对象存储，支持大文件分片。"""
     client = _获取_minio_客户端()
-    client.fput_object(
-        settings.STORAGE_BUCKET,
-        storage_key,
-        file_path,
-        content_type=content_type,
-    )
+    from app.modules.files.s3_encryption import 加密临时内容
+    import os
+
+    upload_path, encrypted = 加密临时内容(file_path)
+    try:
+        client.fput_object(
+            settings.STORAGE_BUCKET, storage_key, upload_path, content_type=content_type,
+            metadata={"feathernest-encrypted": "1"} if encrypted else None,
+        )
+    finally:
+        if encrypted:
+            os.unlink(upload_path)
 
 
 def 复制对象(*, source_key: str, dest_key: str) -> None:
@@ -178,15 +176,20 @@ def 打开对象流(
 ) -> ObjectStream:
     """以流式方式读取对象存储中的文件内容，可按字节范围读取。"""
     client = _获取_minio_客户端()
+    response = client.get_object(settings.STORAGE_BUCKET, storage_key)
+    if response.headers.get("x-amz-meta-feathernest-encrypted") == "1":
+        from app.modules.files.s3_encryption import 解密对象响应
+
+        return 解密对象响应(response, offset=offset, length=length)
     if offset or length:
+        response.close()
+        response.release_conn()
         response = client.get_object(
             settings.STORAGE_BUCKET,
             storage_key,
             offset=offset,
             length=length,
         )
-    else:
-        response = client.get_object(settings.STORAGE_BUCKET, storage_key)
     content_type = response.headers.get("Content-Type", "application/octet-stream")
     content_length = _解析内容长度(response.headers.get("Content-Length"))
 

@@ -471,6 +471,9 @@ async def 保存文件内容(
         await db.refresh(existing)
         if not overwrite:
             raise 目标名称冲突("同级目录下已存在同名文件")
+    from app.modules.files.s3_objects import 记录节点覆盖前版本, 记录节点覆盖后版本
+
+    await 记录节点覆盖前版本(db, existing)
     校验写入条件(existing, if_match, if_none_match, if_unmodified_since)
     declared_mime_type = (mime_type or "").split(";", 1)[0].strip()
     content_type = 推断内容类型(规范化内容类型(declared_mime_type), name)
@@ -515,6 +518,7 @@ async def 保存文件内容(
         if old_storage_key:
             db.add(StorageCleanup(storage_key=old_storage_key))
         await 标记对象已发布(db, new_storage_key)
+        await 记录节点覆盖后版本(db, record)
         if commit:
             await db.commit()
         else:
@@ -672,6 +676,9 @@ async def 移动资源(
     根: 文件入口,
 ) -> bool:
     """移动文件或文件夹，返回是否覆盖了已有资源。"""
+    from app.modules.files.s3_objects import 同步全部空间
+
+    await 同步全部空间(db)
     try:
         parent_id, overwritten = await _准备写入目标(
             db,
@@ -692,6 +699,7 @@ async def 移动资源(
             source.folder.parent_id = parent_id
             source.folder.name = destination[-1]
             source.folder.updated_at = utcnow()
+        await 同步全部空间(db)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -848,9 +856,13 @@ async def 移动节点(
         exclude_file_id=node.id if isinstance(node, File) else None,
         exclude_folder_id=node.id if isinstance(node, FileFolder) else None,
     )
+    from app.modules.files.s3_objects import 同步全部空间
+
+    await 同步全部空间(db)
     node.parent_id = parent_id
     node.name = name
     node.updated_at = utcnow()
+    await 同步全部空间(db)
     if commit:
         await db.commit()
     else:

@@ -50,6 +50,10 @@ www.sakurakugu.com {
         reverse_proxy backend:8000
     }
 
+    # 如需虚拟主机式 Bucket，请为 S3_VIRTUAL_HOST_DOMAIN 单独增加站点块，
+    # 例如 s3-files.example.com。该域名需要独立 DNS/TLS，并原样转发 Host、路径与查询参数。
+    # 现有 s3.sakurakugu.com 仍然直连 MinIO，不能复用为文件协议域名。
+
     @mcp path /mcp /mcp/*
     handle @mcp {
         reverse_proxy backend:8000

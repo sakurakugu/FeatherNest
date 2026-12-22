@@ -6,7 +6,7 @@ import enum
 from datetime import date, datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Index, Integer, String, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +25,52 @@ class 友链状态(str, enum.Enum):
     pending = "pending"
     approved = "approved"
     rejected = "rejected"
+
+
+class 友链每日任务(Base):
+    """友链每日处理记录。"""
+
+    __tablename__ = "friend_link_daily_jobs"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
+class 友链通知渠道(Base):
+    """友链每日汇总选择的推送渠道。"""
+
+    __tablename__ = "friend_link_notification_channels"
+
+    channel_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("notification_channels.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    is_default: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("true"),
+        nullable=False,
+    )
+
+
+class 友链通知待发(Base):
+    """友链每日汇总待发送的通知。"""
+
+    __tablename__ = "friend_link_notification_outbox"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    channel_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("notification_channels.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    sent: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+    )
 
 
 class 友链(Base):

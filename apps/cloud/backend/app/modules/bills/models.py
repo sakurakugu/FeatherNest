@@ -6,7 +6,7 @@ import enum
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -160,6 +160,13 @@ class BillRecord(Base):
         Index("ix_bill_records_account_id_occurred_at", "account_id", "occurred_at"),
         Index("ix_bill_records_category_id_occurred_at", "category_id", "occurred_at"),
         Index("ix_bill_records_template_id_template_month", "template_id", "template_month"),
+        Index(
+            "uq_bill_records_template_id_template_month",
+            "template_id",
+            "template_month",
+            unique=True,
+            postgresql_where=text("template_id IS NOT NULL AND template_month IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)

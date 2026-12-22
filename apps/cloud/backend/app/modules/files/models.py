@@ -94,6 +94,7 @@ class FileSpace(Base):
     name: Mapped[str] = mapped_column(String(63), unique=True, nullable=False)
     root_folder_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_nodes.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    configuration: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
 
 
 class FileCredential(Base):
@@ -110,6 +111,10 @@ class FileCredential(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    parent_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_credentials.id", ondelete="CASCADE"))
+    session_token_hash: Mapped[str | None] = mapped_column(String(64))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    session_policy: Mapped[dict | None] = mapped_column(JSON)
 
 
 class FileMultipartUpload(Base):
@@ -124,6 +129,7 @@ class FileMultipartUpload(Base):
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     object_metadata: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     parts: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    options: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -133,4 +139,49 @@ class StorageCleanup(Base):
     __tablename__ = "file_storage_cleanup"
 
     storage_key: Mapped[str] = mapped_column(String(500), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class S3ObjectVersion(Base):
+    """原样保存 S3 对象键、不可变内容引用和各版本的独立属性。"""
+
+    __tablename__ = "file_s3_versions"
+    __table_args__ = (
+        Index("uq_file_s3_current", "space_id", "object_key", unique=True, postgresql_where=text("is_current")),
+        Index("uq_file_s3_version", "space_id", "object_key", "version_id", unique=True),
+        Index("ix_file_s3_storage_key", "storage_key"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
+    space_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_spaces.id", ondelete="CASCADE"), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(1024), nullable=False)
+    version_id: Mapped[str] = mapped_column(String(40), nullable=False, default="null")
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    delete_marker: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    node_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_nodes.id", ondelete="SET NULL"))
+    storage_key: Mapped[str | None] = mapped_column(String(500))
+    size: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), default="application/octet-stream", nullable=False)
+    etag: Mapped[str | None] = mapped_column(String(80))
+    object_metadata: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    options: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    @property
+    def updated_at(self):
+        """复用统一文件条件读取实现。"""
+        return self.created_at
+
+
+class S3Event(Base):
+    """与对象变更同事务落库、可重试投递的事件。"""
+
+    __tablename__ = "file_s3_events"
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
+    space_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_spaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    destination: Mapped[dict] = mapped_column(JSON, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    attempts: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

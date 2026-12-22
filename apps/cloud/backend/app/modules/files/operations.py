@@ -26,7 +26,7 @@ from app.modules.files.folders import (
     get_folder_or_404,
     列出用户文件夹,
 )
-from app.modules.files.models import File, FileFolder, FilePurpose
+from app.modules.files.models import File, FileFolder, FilePurpose, FileSpace
 from app.modules.files.presentation import 构建文章图片文件读取, 构建文件读取, 构建动态图片文件读取
 from app.modules.files.schemas import FileRead
 from app.modules.files.trash import 移入回收站文件记录, 移入回收站文件夹子树
@@ -200,6 +200,8 @@ async def 重命名文件夹(
 ) -> FileFolder:
     """重命名文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
+    if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
+        raise HTTPException(409, "S3 存储桶入口目录不能重命名")
     await 移动节点(db, folder, parent_id=folder.parent_id, name=name, commit=commit)
     return folder
 
@@ -214,6 +216,8 @@ async def 移动文件夹(
 ) -> FileFolder:
     """移动文件夹。"""
     folder = await get_folder_or_404(db, user, folder_id)
+    if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
+        raise HTTPException(409, "S3 存储桶入口目录不能移动")
     await 移动节点(db, folder, parent_id=parent_id, name=folder.name, commit=commit)
     return folder
 

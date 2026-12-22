@@ -36,3 +36,4 @@ croniter==7.0.0
 
 boto3==1.45.6
 cryptography==46.0.7
+awscrt==0.38.3

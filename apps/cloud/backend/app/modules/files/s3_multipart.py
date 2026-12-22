@@ -10,7 +10,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from app.modules.files.conditions import 文件记录ETag
-from app.modules.files.filesystem import 文件入口, 保存文件内容, 确保路径目录
+from app.modules.files.s3_objects import 发布对象, 读取复制源, 校验对象键
+from app.modules.files.s3_encryption import 加密上下文, 设置请求加密上下文, 校验客户读取密钥, 加密响应头
+from app.modules.files.s3_stream import 接收S3临时文件
 from app.modules.files.maintenance import 预登记上传对象, 安排对象清理
 from app.modules.files.models import FileMultipartUpload
 from app.modules.files.s3_auth import S3Error
@@ -21,11 +23,10 @@ from app.modules.files.s3_protocol import (
     添加,
     日期,
     整数参数,
-    对象路径,
     校验上传文件,
     读取XML请求,
 )
-from app.modules.files.uploads import 删除临时文件, 接收上传临时文件
+from app.modules.files.uploads import 删除临时文件
 from app.shared.kernel.config import settings
 from app.shared.kernel.logger import get_logger
 from app.shared.storage.client import 上传文件路径, 打开对象流
@@ -36,6 +37,8 @@ logger = get_logger(__name__)
 
 async def 读取上传(db, principal, key, upload_id):
     """绑定密钥、空间和对象路径，锁定上传会话以防完成与上传交错。"""
+    if principal.credential is None:
+        raise S3Error("AccessDenied", "分片上传需要签名凭证", 403)
     try:
         upload_uuid = UUID(upload_id)
     except (ValueError, TypeError) as exc:
@@ -55,11 +58,20 @@ async def 读取上传(db, principal, key, upload_id):
     return upload
 
 
-async def 创建分片上传(request, db, principal, key, metadata):
+async def 创建分片上传(request, db, principal, key, metadata, options):
     """创建上传会话。"""
-    对象路径(key)
-    if key.endswith("/"):
-        raise S3Error("InvalidRequest", "目录标记请使用普通 PutObject")
+    校验对象键(key)
+    if principal.credential is None:
+        raise S3Error("AccessDenied", "分片上传需要签名凭证", 403)
+    options = dict(options)
+    algorithm = request.headers.get("x-amz-checksum-algorithm")
+    if algorithm:
+        if algorithm not in {"CRC32", "CRC32C", "CRC64NVME", "SHA1", "SHA256"}:
+            raise S3Error("InvalidArgument", "校验和算法无效")
+        options["checksum_algorithm"] = algorithm
+        options["checksum_type"] = request.headers.get("x-amz-checksum-type", "FULL_OBJECT" if algorithm == "CRC64NVME" else "COMPOSITE")
+        if options["checksum_type"] not in {"FULL_OBJECT", "COMPOSITE"} or (algorithm == "CRC64NVME" and options["checksum_type"] != "FULL_OBJECT") or (algorithm.startswith("SHA") and options["checksum_type"] != "COMPOSITE"):
+            raise S3Error("InvalidRequest", "校验和类型与算法不匹配")
     upload = FileMultipartUpload(
         credential_id=principal.credential.id,
         space_id=principal.space.id,
@@ -67,6 +79,7 @@ async def 创建分片上传(request, db, principal, key, metadata):
         mime_type=request.headers.get("content-type", "application/octet-stream").split(";", 1)[0],
         object_metadata=metadata,
         parts={},
+        options=options,
     )
     db.add(upload)
     await db.commit()
@@ -77,7 +90,7 @@ async def 创建分片上传(request, db, principal, key, metadata):
     logger.info(
         "已创建 S3 分片上传：upload_id=%s bucket=%s key=%s", upload.id, principal.space.name, key
     )
-    return XML响应(root)
+    return XML响应(root, headers=加密响应头(options))
 
 
 async def 上传分片(request, db, principal, key, upload_id):
@@ -85,30 +98,106 @@ async def 上传分片(request, db, principal, key, upload_id):
     number = 整数参数(request.query_params, "partNumber", 0, 10001)
     if not 1 <= number <= 10000:
         raise S3Error("InvalidArgument", "分片编号必须介于 1 与 10000")
-    temp_path, size = await 接收上传临时文件(request, max_bytes=settings.FILE_MAX_UPLOAD_BYTES)
+    upload = await 读取上传(db, principal, key, upload_id)
+    token = 设置请求加密上下文(request, upload.options)
+    temp_path = None
     try:
+        校验客户读取密钥(upload.options)
+        temp_path, size = await 接收S3临时文件(request, max_bytes=settings.FILE_MAX_UPLOAD_BYTES)
         etag = await run_in_threadpool(校验上传文件, request, temp_path)
-        upload = await 读取上传(db, principal, key, upload_id)
-        storage_key = f"_multipart/{upload.id}/{number}/{generate_uuid7()}"
-        await 预登记上传对象(db, storage_key)
-        await run_in_threadpool(
-            functools.partial(
-                上传文件路径,
-                storage_key=storage_key,
-                file_path=temp_path,
-                content_type="application/octet-stream",
-            )
-        )
-        parts = dict(upload.parts)
-        previous = parts.get(str(number))
-        parts[str(number)] = {"storage_key": storage_key, "size": size, "etag": etag}
-        upload.parts = parts
-        if previous:
-            await 安排对象清理(db, [previous["storage_key"]])
-        await db.commit()
-        return Response(status_code=200, headers={"ETag": chr(34) + etag + chr(34)})
+        part = await 保存上传分片(db, upload, number, temp_path, size, etag, request.state.s3_checksums)
+        return Response(status_code=200, headers={"ETag": chr(34) + etag + chr(34), **part["checksums"], **加密响应头(upload.options)})
     finally:
-        删除临时文件(temp_path)
+        加密上下文.reset(token)
+        if temp_path:
+            删除临时文件(temp_path)
+
+
+async def 保存上传分片(db, upload, number, path, size, etag, checksums):
+    """原子替换分片引用，失败上传由预登记任务回收。"""
+    storage_key = f"_multipart/{upload.id}/{number}/{generate_uuid7()}"
+    await 预登记上传对象(db, storage_key)
+    await run_in_threadpool(functools.partial(上传文件路径, storage_key=storage_key, file_path=path, content_type="application/octet-stream"))
+    parts = dict(upload.parts)
+    previous = parts.get(str(number))
+    part = {"storage_key": storage_key, "size": size, "etag": etag, "checksums": checksums}
+    parts[str(number)] = part
+    upload.parts = parts
+    if previous:
+        await 安排对象清理(db, [previous["storage_key"]])
+    await db.commit()
+    return part
+
+
+def 复制分片内容(storage_key, path, offset, length):
+    """按源范围流式复制并计算分片摘要。"""
+    from types import SimpleNamespace
+    from app.modules.files.s3_protocol import 校验请求摘要
+
+    def chunks():
+        if storage_key:
+            yield from 打开对象流(storage_key, offset=offset, length=length).chunks
+    request = SimpleNamespace(headers={}, state=SimpleNamespace())
+    with open(path, "wb") as target:
+        def written():
+            for chunk in chunks():
+                target.write(chunk)
+                yield chunk
+        etag = 校验请求摘要(request, written())
+    return etag, request.state.s3_checksums
+
+
+async def 复制上传分片(request, db, principal, key, upload_id):
+    """支持 UploadPartCopy 的版本、条件和字节范围。"""
+    import re
+    from app.modules.files.s3_protocol import 日期
+
+    number = 整数参数(request.query_params, "partNumber", 0, 10001)
+    if not 1 <= number <= 10000:
+        raise S3Error("InvalidArgument", "分片编号必须介于 1 与 10000")
+    upload = await 读取上传(db, principal, key, upload_id)
+    source = await 读取复制源(request, db, principal)
+    offset, length = 0, source.size
+    supplied = request.headers.get("x-amz-copy-source-range")
+    if supplied:
+        match = re.fullmatch(r"bytes=(\d+)-(\d+)", supplied)
+        if not match:
+            raise S3Error("InvalidArgument", "复制范围必须使用 bytes=起点-终点")
+        offset, end = int(match[1]), int(match[2])
+        if offset > end or end >= source.size:
+            raise S3Error("InvalidRange", "复制范围超出源对象", 416)
+        length = end - offset + 1
+    if length > settings.FILE_MAX_UPLOAD_BYTES:
+        raise S3Error("EntityTooLarge", "复制分片超过大小限制", 413)
+    temp = tempfile.NamedTemporaryFile(prefix="s3-part-copy-", delete=False)
+    path = temp.name
+    temp.close()
+    try:
+        token = 设置请求加密上下文(request, source=True)
+        try:
+            校验客户读取密钥(source.options)
+            etag, checksums = await run_in_threadpool(复制分片内容, source.storage_key, path, offset, length)
+        finally:
+            加密上下文.reset(token)
+        token = 设置请求加密上下文(request, upload.options)
+        try:
+            校验客户读取密钥(upload.options)
+            await 保存上传分片(db, upload, number, path, length, etag, checksums)
+        finally:
+            加密上下文.reset(token)
+    finally:
+        删除临时文件(path)
+    from app.shared.db.timestamps import utcnow
+    root = 元素("CopyPartResult")
+    添加(root, "LastModified", 日期(utcnow()))
+    添加(root, "ETag", chr(34) + etag + chr(34))
+    algorithm = upload.options.get("checksum_algorithm")
+    if algorithm:
+        添加(root, "Checksum" + algorithm, checksums["x-amz-checksum-" + algorithm.lower()])
+    headers = 加密响应头(upload.options)
+    if source.version_id != "null":
+        headers["x-amz-copy-source-version-id"] = source.version_id
+    return XML响应(root, headers=headers)
 
 
 def 合并上传分片(parts, temp_path):
@@ -122,6 +211,7 @@ def 合并上传分片(parts, temp_path):
 
 async def 完成分片上传(request, db, principal, user, key, upload_id):
     """验证分片序列并原子发布文件，随后登记分片清理。"""
+    request.state.s3_xml_skip_checksums = True
     body = await 读取XML请求(request)
     upload = await 读取上传(db, principal, key, upload_id)
     parts = []
@@ -139,6 +229,13 @@ async def 完成分片上传(request, db, principal, user, key, upload_id):
         part = upload.parts.get(str(number))
         if part is None or XML子值(element, "ETag").strip(chr(34)) != part["etag"]:
             raise S3Error("InvalidPart", "分片不存在或 ETag 不匹配")
+        algorithm = upload.options.get("checksum_algorithm")
+        if algorithm:
+            supplied = XML子值(element, "Checksum" + algorithm)
+            if supplied != part.get("checksums", {}).get("x-amz-checksum-" + algorithm.lower()):
+                raise S3Error("InvalidPart", "分片校验和缺失或不匹配")
+            if number != len(parts) + 1:
+                raise S3Error("InvalidPartOrder", "使用附加校验和时分片编号必须从 1 连续递增")
         parts.append(part)
     if not parts:
         raise S3Error("InvalidPart", "至少需要一个有效分片")
@@ -157,29 +254,36 @@ async def 完成分片上传(request, db, principal, user, key, upload_id):
     temp = tempfile.NamedTemporaryFile(prefix="s3-complete-", delete=False)
     temp_path = temp.name
     temp.close()
+    token = 设置请求加密上下文(request, upload.options)
     try:
+        校验客户读取密钥(upload.options)
         await run_in_threadpool(合并上传分片, parts, temp_path)
-        segments = 对象路径(key)
-        root_scope = 文件入口(folder=principal.root, exposed=False)
-        parent_id = await 确保路径目录(db, segments[:-1], 根=root_scope)
-        record, _ = await 保存文件内容(
-            db,
-            user,
-            parent_id=parent_id,
-            name=segments[-1],
-            mime_type=upload.mime_type,
-            temp_path=temp_path,
-            size=size,
-            etag=etag,
-            object_metadata=upload.object_metadata,
-            if_match=request.headers.get("if-match"),
-            if_none_match=request.headers.get("if-none-match"),
-            commit=False,
-        )
+        options = dict(upload.options)
+        algorithm = options.get("checksum_algorithm")
+        if algorithm:
+            import base64
+            from types import SimpleNamespace
+            check_request = SimpleNamespace(headers={}, state=SimpleNamespace())
+            await run_in_threadpool(校验上传文件, check_request, temp_path)
+            header = "x-amz-checksum-" + algorithm.lower()
+            if options["checksum_type"] == "COMPOSITE":
+                combined = b"".join(base64.b64decode(part["checksums"][header]) for part in parts)
+                from app.modules.files.s3_protocol import 校验请求摘要
+                校验请求摘要(check_request, [combined])
+                checksum = check_request.state.s3_checksums[header] + "-" + str(len(parts))
+            else:
+                checksum = check_request.state.s3_checksums[header]
+            supplied = request.headers.get(header)
+            if supplied and supplied != checksum:
+                raise S3Error("BadDigest", "完整对象校验和不匹配")
+            options["checksums"] = {header: checksum}
+        request.state.s3_event_name = "ObjectCreated:CompleteMultipartUpload"
+        record = await 发布对象(db, principal, user, key, temp_path, size, etag, upload.object_metadata, options, mime_type=upload.mime_type, request=request, commit=False)
         await 安排对象清理(db, [part["storage_key"] for part in upload.parts.values()])
         await db.delete(upload)
         await db.commit()
     finally:
+        加密上下文.reset(token)
         删除临时文件(temp_path)
     root = 元素("CompleteMultipartUploadResult")
     添加(root, "Location", str(request.url).split("?", 1)[0])
@@ -187,7 +291,8 @@ async def 完成分片上传(request, db, principal, user, key, upload_id):
     添加(root, "Key", key)
     添加(root, "ETag", 文件记录ETag(record))
     logger.info("S3 分片上传已完成：upload_id=%s size=%s", upload_id, size)
-    return XML响应(root)
+    from app.modules.files.s3_api import 对象版本响应头
+    return XML响应(root, headers={**对象版本响应头(record), **record.options.get("checksums", {})})
 
 
 async def 中止分片上传(db, principal, key, upload_id):
@@ -222,11 +327,17 @@ async def 列出上传分片(request, db, principal, key, upload_id):
         添加(element, "LastModified", 日期(upload.created_at))
         添加(element, "ETag", chr(34) + part["etag"] + chr(34))
         添加(element, "Size", part["size"])
+        for algorithm in ("CRC32", "CRC32C", "CRC64NVME", "SHA1", "SHA256"):
+            value = part.get("checksums", {}).get("x-amz-checksum-" + algorithm.lower())
+            if value:
+                添加(element, "Checksum" + algorithm, value)
     return XML响应(root)
 
 
 async def 列出分片上传(request, db, principal):
     """按对象键及上传标识分页列出未完成会话。"""
+    if principal.credential is None:
+        raise S3Error("AccessDenied", "分片上传需要签名凭证", 403)
     query = request.query_params
     maximum = 整数参数(query, "max-uploads", 1000)
     prefix = query.get("prefix", "")
@@ -283,5 +394,5 @@ async def 列出分片上传(request, db, principal):
         添加(element, "Key", upload.object_key)
         添加(element, "UploadId", upload.id)
         添加(element, "Initiated", 日期(upload.created_at))
-        添加(element, "StorageClass", "STANDARD")
+        添加(element, "StorageClass", upload.options.get("storage_class", "STANDARD"))
     return XML响应(root)

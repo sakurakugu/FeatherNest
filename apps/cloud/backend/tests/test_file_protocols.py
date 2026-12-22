@@ -34,6 +34,7 @@ from app.modules.files.models import (
     FileFolder,
     FileSpace,
     FileMultipartUpload,
+    S3ObjectVersion,
     StorageCleanup,
 )
 from app.modules.files.protocols_api import router as protocols_router
@@ -97,6 +98,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         targets = {
             "app.modules.files.filesystem.上传文件路径": upload,
             "app.modules.files.s3_multipart.上传文件路径": upload,
+            "app.modules.files.s3_objects.上传文件路径": upload,
             "app.modules.files.responses.打开对象流": stream,
             "app.modules.files.s3_api.打开对象流": stream,
             "app.modules.files.s3_multipart.打开对象流": stream,
@@ -226,10 +228,10 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((await self.s3("GET", "copy.txt")).content, b"abcdef")
 
-    async def test_只读权限入口隔离吊销和未实现操作(self):
+    async def test_只读权限入口隔离吊销和版本配置(self):
         response = await self.s3("GET", bucket="other-bucket")
         self.assertEqual(response.status_code, 403)
-        self.assertEqual((await self.s3("GET", query="?versioning")).status_code, 501)
+        self.assertEqual((await self.s3("GET", query="?versioning")).status_code, 200)
         async with self.sessions() as db:
             credential = await db.get(FileCredential, self.credential.id)
             credential.read_only = True
@@ -281,12 +283,14 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 423, response.text)
 
-    async def test_校验和错误及跨类型同名冲突(self):
+    async def test_校验和错误及跨类型同名对象(self):
         response = await self.s3("PUT", "a.txt", content=b"x", headers={"Content-MD5": "invalid"})
         self.assertEqual(self.值(response, "Code"), "BadDigest")
         self.assertEqual((await self.s3("PUT", "a/")).status_code, 200)
         response = await self.s3("PUT", "a", content=b"x")
-        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await self.s3("GET", "a")).content, b"x")
+        self.assertEqual((await self.s3("GET", "a/")).content, b"")
 
     async def test_预签名URL上传和下载(self):
         client = boto3.client(
@@ -436,3 +440,62 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
             async with self.sessions() as db:
                 await 清理存储任务(db)
             remove.assert_called_once_with("retry")
+
+    async def test_版本历史删除标记和恢复(self):
+        async with self.sessions() as db:
+            space = await db.get(FileSpace, self.space.id)
+            space.configuration = {**space.configuration, "versioning": "Enabled"}
+            await db.commit()
+
+        first = await self.s3("PUT", "history.txt", content=b"one")
+        second = await self.s3("PUT", "history.txt", content=b"two")
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        async with self.sessions() as db:
+            stored_space = await db.get(FileSpace, self.space.id)
+            versions = list(await db.scalars(select(S3ObjectVersion).where(S3ObjectVersion.object_key == "history.txt").order_by(S3ObjectVersion.created_at)))
+            self.assertEqual(stored_space.configuration.get("versioning"), "Enabled")
+            self.assertEqual(len(versions), 2, versions)
+        first_version = first.headers["x-amz-version-id"]
+        second_version = second.headers["x-amz-version-id"]
+        self.assertNotEqual(first_version, second_version)
+        self.assertEqual((await self.s3("GET", "history.txt")).content, b"two")
+        self.assertEqual(
+            (await self.s3("GET", "history.txt", query=f"?versionId={first_version}")).content,
+            b"one",
+        )
+        deleted = await self.s3("DELETE", "history.txt")
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual((await self.s3("GET", "history.txt")).status_code, 404)
+        self.assertEqual(
+            (await self.s3("DELETE", "history.txt", query=f"?versionId={second_version}")).status_code,
+            204,
+        )
+        marker_version = deleted.headers["x-amz-version-id"]
+        self.assertEqual(
+            (await self.s3("DELETE", "history.txt", query=f"?versionId={marker_version}")).status_code,
+            204,
+        )
+        self.assertEqual((await self.s3("GET", "history.txt")).content, b"one")
+
+    async def test_存在版本时禁止移除存储桶映射(self):
+        response = await self.s3("PUT", "protected.txt", content=b"keep")
+        self.assertEqual(response.status_code, 200)
+        response = await self.client.delete(f"/api/v1/files/protocols/spaces/{self.space.id}")
+        self.assertEqual(response.status_code, 409, response.text)
+
+    async def test_浏览器预签名表单上传(self):
+        client = boto3.client(
+            "s3",
+            endpoint_url="http://test/s3",
+            aws_access_key_id="FNTEST",
+            aws_secret_access_key=self.secret,
+            region_name="us-east-1",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
+        form = client.generate_presigned_post("test-bucket", "form/upload.txt", ExpiresIn=60)
+        response = await self.client.post(
+            form["url"], data=form["fields"], files={"file": ("upload.txt", b"form-body", "text/plain")},
+        )
+        self.assertIn(response.status_code, {200, 201, 204}, response.text)
+        self.assertEqual((await self.s3("GET", "form/upload.txt")).content, b"form-body")

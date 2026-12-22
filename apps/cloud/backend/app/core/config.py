@@ -124,6 +124,12 @@ class Settings(BaseSettings):
 
     S3_REGION: str = "us-east-1"  # 对外 S3 入口区域
     S3_PUBLIC_URL: str = ""  # 对外 S3 地址，留空使用当前站点 /s3
+    S3_VIRTUAL_HOST_DOMAIN: str = ""  # 虚拟主机寻址域名，需要配置通配 DNS 和 TLS
+    S3_KMS_ENDPOINT: str = ""  # KMS 自定义端点，留空使用 AWS KMS
+    S3_KMS_KEY_ID: str = ""  # SSE-KMS 默认密钥，KMS 凭证由部署环境提供
+    S3_EVENT_SNS_ENDPOINT: str = ""  # SNS 自定义端点，留空使用 AWS
+    S3_EVENT_SQS_ENDPOINT: str = ""  # SQS 自定义端点，留空使用 AWS
+    S3_EVENT_LAMBDA_ENDPOINT: str = ""  # Lambda 自定义端点，留空使用 AWS
 
     # ── S3 兼容内容存储 ────────────────────────────────────────────
     STORAGE_ENDPOINT: str = "127.0.0.1:9000"  # S3 兼容服务端点，不含协议头

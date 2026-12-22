@@ -170,11 +170,11 @@ function 选定目录(value: { folderId: string | null; path: string }) {
                 <ElButton @click="复制(设置.endpoint)">复制</ElButton>
               </div>
               <p class="protocol-muted">
-                区域 {{ 设置.region }}，使用 Signature V4 和 path-style 寻址。R2
-                兼容客户端可按自定义 S3 服务连接。
+                区域 {{ 设置.region }}，支持 Signature V4、path-style 与虚拟主机式 Bucket 寻址。
+                R2 兼容客户端可按自定义 S3 服务连接。
               </p>
               <ElAlert
-                title="对象键区分大小写，采用目录树规则。删除进入文件回收站，七天未完成的分片上传会自动清理。"
+                title="对象键按原始 Key 精确保存，目录树可直接访问，冲突键使用扁平投影。删除进入文件回收站，七天未完成的分片上传会自动清理。"
                 type="info"
                 :closable="false"
               />
@@ -207,7 +207,7 @@ function 选定目录(value: { folderId: string | null; path: string }) {
                     </p>
                   </div>
                   <ElPopconfirm
-                    title="移除该映射并使其全部访问密钥失效？目录中的文件会保留。"
+                    title="移除该映射并使其全部访问密钥失效？存在对象历史版本时需要先清理版本，目录中的文件会保留。"
                     @confirm="删除配置('spaces', space.id)"
                   >
                     <template #reference
@@ -302,7 +302,7 @@ function 选定目录(value: { folderId: string | null; path: string }) {
                     <li v-for="item in 设置.supported" :key="item">{{ item }}</li>
                   </ul>
                 </ElCollapseItem>
-                <ElCollapseItem title="尚未实现的 S3 能力" name="pending">
+                <ElCollapseItem v-if="设置.pending.length" title="尚未实现的 S3 能力" name="pending">
                   <ul>
                     <li v-for="item in 设置.pending" :key="item">{{ item }}</li>
                   </ul>

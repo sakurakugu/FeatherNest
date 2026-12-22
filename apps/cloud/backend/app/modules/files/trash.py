@@ -14,12 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.users.models import 用户
 from app.modules.files.archive import 收集子孙文件夹ID
 from app.modules.files.folders import 构建文件夹完整路径
-from app.modules.files.models import File, FileFolder, FilePurpose, FileNode
+from app.modules.files.models import File, FileFolder, FilePurpose, FileNode, FileSpace
 from app.modules.files.locking import 锁定文件事务, 校验节点写权限
 from app.modules.files.maintenance import 安排对象清理, 清理存储任务
 from app.modules.files.schemas import FileTrashItemRead, FileTrashRead
 from app.shared.db.session import async_session_factory
-from app.shared.storage.client import 尽力删除多个对象
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +121,9 @@ async def 移入回收站文件记录(db: AsyncSession, user: 用户, file_id: U
 
     await 锁定文件事务(db)
     await 校验节点写权限(db, record.parent_id, record.name)
+    from app.modules.files.s3_objects import 记录节点移除
+
+    await 记录节点移除(db, [record])
     now = 当前UTC时间()
     应用文件删除状态(record, now=now)
     if commit:
@@ -142,12 +144,17 @@ async def 移入回收站文件夹子树(db: AsyncSession, user: 用户, folder_
     target = folder_map.get(folder_id)
     if target is None or target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在")
+    if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
+        raise HTTPException(status_code=409, detail="S3 存储桶入口目录不能移入回收站，请先移除存储桶映射")
 
     await 锁定文件事务(db)
     await 校验节点写权限(db, target.parent_id, target.name, recursive=True)
     subtree = _收集文件夹子树(folder_map, folder_id)
     subtree_ids = {folder.id for folder in subtree}
     files = await _读取文件夹子树普通文件(db, user, subtree_ids)
+    from app.modules.files.s3_objects import 记录节点移除
+
+    await 记录节点移除(db, [*subtree, *files])
     now = 当前UTC时间()
     for folder in subtree:
         应用文件夹删除状态(folder, now=now)
@@ -367,7 +374,6 @@ async def 彻底删除回收站文件(db: AsyncSession, user: 用户, file_id: U
     await db.delete(record)
     await db.commit()
     logger.info("文件已彻底删除：user_id=%s file_id=%s objects=%s", user.id, file_id, len(storage_keys))
-    尽力删除多个对象(storage_keys)
 
 
 async def 彻底删除回收站文件夹(db: AsyncSession, user: 用户, folder_id: UUID) -> None:
@@ -377,6 +383,8 @@ async def 彻底删除回收站文件夹(db: AsyncSession, user: 用户, folder_
     target = folder_map.get(folder_id)
     if target is None or not target.is_deleted:
         raise HTTPException(status_code=404, detail="文件夹不存在或未被删除")
+    if await db.scalar(select(FileSpace.id).where(FileSpace.root_folder_id == folder_id).limit(1)):
+        raise HTTPException(status_code=409, detail="S3 存储桶入口目录不能彻底删除，请先移除存储桶映射")
 
     await 锁定文件事务(db)
     await 校验节点写权限(db, target.parent_id, target.name, recursive=True)
@@ -399,7 +407,6 @@ async def 彻底删除回收站文件夹(db: AsyncSession, user: 用户, folder_
         len(files),
         len(storage_keys),
     )
-    尽力删除多个对象(storage_keys)
 
 
 async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None = None, limit: int = 500) -> dict[str, int]:
@@ -474,7 +481,6 @@ async def 清理过期回收站文件(db: AsyncSession, *, now: datetime | None 
         len(expired_folder_ids),
         len(storage_keys),
     )
-    尽力删除多个对象(storage_keys)
     return {
         "users": 1,
         "files": len(file_map),
