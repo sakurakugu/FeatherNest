@@ -18,7 +18,14 @@ def 组合环境变量参数() -> list[str]:
 
 
 def 组合Compose命令(*args: str) -> list[str]:
-    return ["docker", "compose", "--file", str(COMPOSE_FILE), *组合环境变量参数(), *args]
+    from .cloud_ingress import 读取入口模式, 获取服务器编排文件
+
+    模式配置 = COMPOSE_FILE.with_name(f"docker-compose.{读取入口模式()}.yml")
+    文件参数 = ["--file", str(COMPOSE_FILE), "--file", str(模式配置)]
+    服务器配置 = 获取服务器编排文件()
+    if 服务器配置:
+        文件参数.extend(["--file", str(服务器配置)])
+    return ["docker", "compose", *文件参数, *组合环境变量参数(), *args]
 
 
 def 清理Docker构建缓存(*, 保留时长: str = "168h") -> None:

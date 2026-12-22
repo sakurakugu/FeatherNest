@@ -62,6 +62,7 @@ from shared.process_manager import (
     等待二次确认中断,
 )
 from shared.terminal import echo, 保持终端标题
+from shared.cloud_ingress import 配置生产入口
 
 SCRIPT_NAME = Path(__file__).name
 TERMINAL_TITLE = "云端"
@@ -546,7 +547,7 @@ def 构建并启动后端() -> None:
     等待DockerCompose服务就绪("backend", timeout=120)
 
 
-def 启动生产版() -> None:
+def 启动生产版(入口模式: str = "auto") -> None:
     os.chdir(ROOT_DIR)
     from shared.process_manager import 查找命令 as _查找命令
     _查找命令("docker")
@@ -561,16 +562,16 @@ def 启动生产版() -> None:
 
     echo("构建并启动后端")
     构建并启动后端()
-    echo("确保 Caddy 在线以更新 upstream 解析")
-    subprocess.run(组合Compose命令("up", "-d", "caddy"), check=True, cwd=ROOT_DIR)
+    echo("配置生产入口")
+    配置生产入口(入口模式)
     echo("构建前端与静态生成服务镜像")
     # frontend 与 ssg 共用同一个构建阶段的 Playwright 层，一次构建避免重复拉取浏览器
     subprocess.run(组合Compose命令("build", "frontend", "ssg"), check=True, cwd=ROOT_DIR)
     echo("启动生产容器")
     subprocess.run(组合Compose命令("up", "-d", "--no-build"), check=True, cwd=ROOT_DIR)
     清理Docker构建缓存(保留时长="168h")
-    echo("重启 Caddy 以更新 upstream 解析")
-    subprocess.run(组合Compose命令("restart", "caddy"), check=False, cwd=ROOT_DIR)
+    echo("重载生产入口")
+    配置生产入口(入口模式)
 
     echo("等待服务启动")
     time.sleep(10)
@@ -581,7 +582,7 @@ def 启动生产版() -> None:
     if 检查API健康():
         echo("API 健康检查通过")
     else:
-        echo("API 健康检查失败，请检查容器日志")
+        raise RuntimeError("API 健康检查失败，请检查容器日志")
 
     print("")
     print("生产环境已启动:")
@@ -620,6 +621,8 @@ def 打印帮助() -> None:
     print("  --status:      查看云端开发环境状态")
     print("  --db-upgrade:  执行数据库迁移")
     print("  --prod:        使用生产配置")
+    print("  --ingress:     入口模式 auto（默认）、external 或 standalone")
+    print("  --configure-ingress: 仅配置生产入口，复用现有业务容器")
     print("  --venv:        使用后端虚拟环境")
     print("  --verify-images: 验证 docker-compose.yml 中的镜像")
     print("")
@@ -640,9 +643,11 @@ def 解析参数() -> argparse.Namespace:
     group.add_argument("--restart", action="store_true", help="重启环境（默认）")
     group.add_argument("--status", action="store_true", help="查看环境状态")
     group.add_argument("--db-upgrade", action="store_true", help="更新数据库到最新迁移")
+    group.add_argument("--configure-ingress", action="store_true", help="仅配置生产入口")
     group.add_argument("--verify-images", metavar="COMPOSE_FILE", help="验证 compose 文件中的镜像")
     parser.add_argument("action", nargs="?", help=argparse.SUPPRESS)
     parser.add_argument("--prod", action="store_true", help="使用生产模式")
+    parser.add_argument("--ingress", choices=["auto", "external", "standalone"], default="auto", help="生产入口模式")
     parser.add_argument("--venv", action="store_true", help="使用 Python 虚拟环境")
     parser.add_argument("-h", "--help", action="store_true", help="显示帮助信息")
     return parser.parse_args()
@@ -670,6 +675,11 @@ def main() -> int:
                 return 1
 
         try:
+            if args.configure_ingress:
+                if not args.prod:
+                    raise RuntimeError("--configure-ingress 需要同时指定 --prod")
+                配置生产入口(args.ingress)
+                return 0
             if args.start:
                 action = "start"
             elif args.stop:
@@ -685,12 +695,12 @@ def main() -> int:
 
             if args.prod:
                 if action == "start":
-                    启动生产版()
+                    启动生产版(args.ingress)
                 elif action == "stop":
                     停止生产版()
                 elif action == "restart":
                     停止生产版()
-                    启动生产版()
+                    启动生产版(args.ingress)
                 elif action == "status":
                     显示生产状态()
                 elif action == "db-upgrade":

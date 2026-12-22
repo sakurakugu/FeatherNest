@@ -1,0 +1,8 @@
+# 宿主机入口负责 HTTPS，应用入口只发布本机 HTTP 端口。
+services:
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.external", "--adapter", "caddyfile"]
+    environment:
+      FEATHERNEST_SITE_SCHEME: http
+    ports:
+      - "127.0.0.1:18080:80"

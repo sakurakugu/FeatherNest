@@ -138,21 +138,13 @@ services:
   caddy:
     image: caddy:2.11.7-alpine
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - caddydata:/data
       - caddyconfig:/config
     depends_on:
       - backend
       - frontend
-    networks:
-      - default
-      - couchdb_proxy
-      - qinglong_proxy
 
 volumes:
   pgdata:
@@ -162,9 +154,3 @@ volumes:
   caddyconfig:
   scheduledtasks:
   ssgdata:
-
-networks:
-  couchdb_proxy:
-    external: true
-  qinglong_proxy:
-    external: true

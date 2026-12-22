@@ -1,0 +1,108 @@
+# 主域名统一使用 .com；裸域与 .top 全部永久跳转到 www.sakurakugu.com，避免多域名分裂。
+{$FEATHERNEST_SITE_SCHEME:https}://sakurakugu.com {
+	redir https://www.sakurakugu.com{uri} permanent
+}
+
+{$FEATHERNEST_SITE_SCHEME:https}://sakurakugu.top {
+	redir https://www.sakurakugu.com{uri} permanent
+}
+
+{$FEATHERNEST_SITE_SCHEME:https}://www.sakurakugu.top {
+	redir https://www.sakurakugu.com{uri} permanent
+}
+
+# 博客与后台前端（主入口）。
+{$FEATHERNEST_SITE_SCHEME:https}://www.sakurakugu.com {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /rss.xml {
+		rewrite * /api/v1/rss.xml
+		reverse_proxy backend:8000
+	}
+
+	handle /atom.xml {
+		rewrite * /api/v1/atom.xml
+		reverse_proxy backend:8000
+	}
+
+	handle /files/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /dav {
+		reverse_proxy backend:8000
+	}
+
+	handle /dav/* {
+		reverse_proxy backend:8000
+	}
+
+	@s3 path /s3 /s3/*
+	handle @s3 {
+		reverse_proxy backend:8000
+	}
+
+	# S3_VIRTUAL_HOST_DOMAIN 配置为 s3.sakurakugu.com 后，该域名可作为 path-style S3 入口；
+	# 如需虚拟主机式 Bucket（bucket.s3.sakurakugu.com），还需为该通配子域准备 DNS 和 TLS 证书，
+	# 并让反向代理保留原始 Host、路径与查询参数。
+
+	@mcp path /mcp /mcp/*
+	handle @mcp {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
+
+# API 服务。
+# .top 保留为镜像直连，兼容仍指向旧域名的客户端与历史文件地址。
+{$FEATHERNEST_SITE_SCHEME:https}://api.sakurakugu.com, {$FEATHERNEST_SITE_SCHEME:https}://api.sakurakugu.top {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+
+	handle /v1 {
+		rewrite * /api/v1
+		reverse_proxy backend:8000
+	}
+
+	handle /v1/* {
+		uri replace /v1/ /api/v1/
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy backend:8000
+	}
+}
+
+# WebDAV 同步入口
+# 客户端直接使用 https://dav.sakurakugu.com/，由 Caddy 转发到后端 /dav。
+{$FEATHERNEST_SITE_SCHEME:https}://dav.sakurakugu.com {
+	encode zstd gzip
+	request_body {
+		max_size 5GB
+	}
+
+	handle {
+		rewrite * /dav{uri}
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-Prefix /
+		}
+	}
+}
+
+# S3 专用入口域名：后端通过 S3_VIRTUAL_HOST_DOMAIN 识别 Host 并映射到 /s3，
+# 保留原始 Host 与路径，SigV4 签名才能通过。
+{$FEATHERNEST_SITE_SCHEME:https}://s3.sakurakugu.com {
+	reverse_proxy backend:8000 {
+		header_up Host {host}
+	}
+}
