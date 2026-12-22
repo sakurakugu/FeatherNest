@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type {
   FileExplorerData,
   FileFolderItem,
@@ -86,10 +86,15 @@ export function 使用文件页面选择(options: {
       ?? null
   }
 
+  const 文件索引 = computed(() => {
+    const index = new Map<string, 文件展示项>()
+    for (const file of options.获取原始文件列表()) index.set(file.id, file)
+    for (const file of options.获取当前展示文件列表()) index.set(file.id, file)
+    return index
+  })
+
   function 查找文件展示项(id: string) {
-    return options.获取当前展示文件列表().find((item) => item.id === id)
-      ?? options.获取原始文件列表().find((item) => item.id === id)
-      ?? null
+    return 文件索引.value.get(id) ?? null
   }
 
   function 是否资源支持移动(resource: 资源标识) {

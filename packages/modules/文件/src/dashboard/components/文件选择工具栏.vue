@@ -4,6 +4,7 @@ import { ElButton } from 'element-plus'
 defineProps<{
   已选资源总数: number
   是否已全选当前页: boolean
+  正在全选: boolean
   当前选择可移动: boolean
   当前选择可编辑: boolean
   当前选择可下载: boolean
@@ -30,7 +31,7 @@ const emit = defineEmits<{
       <span>已选择 {{ 已选资源总数 }} 项</span>
     </div>
     <div class="selection-toolbar__actions">
-      <ElButton @click="emit('toggle-select-page')">
+      <ElButton :loading="正在全选" @click="emit('toggle-select-page')">
         {{ 是否已全选当前页 ? '取消全选' : '全选' }}
       </ElButton>
       <ElButton @click="emit('clear-selection')">退出选择</ElButton>

@@ -27,8 +27,6 @@ import type {
 } from '../../types'
 import {
   从目录树节点构建文件夹,
-  排序文件列表,
-  排序文件夹列表,
   排序资源列表,
   排序选项,
   搜索范围选项,
@@ -136,6 +134,13 @@ const 是否全局搜索模式 = computed(
 )
 const {
   资源数据,
+  文件总数,
+  文件夹总数,
+  还有下一页,
+  正在加载分页,
+  分页失败,
+  加载更多资源,
+  加载全部资源,
   首次加载中,
   刷新中,
   全局搜索中,
@@ -146,6 +151,8 @@ const {
   拉取回收站,
   刷新当前视图,
 } = 使用文件页面数据({
+  当前排序,
+  当前资源视图,
   搜索关键词,
   搜索范围值,
   是否全局搜索模式,
@@ -178,27 +185,7 @@ const 导航栏列表 = computed<FileBreadcrumbItem[]>(() =>
           : (资源数据.value?.breadcrumbs ?? [{ id: null, name: 根目录名称 }]),
 )
 const 原始子文件夹列表 = computed<FileFolderItem[]>(() => 资源数据.value?.folders ?? [])
-const 全部普通文件列表 = computed<FileItem[]>(() =>
-  (资源数据.value?.files ?? []).filter((file) => file.purpose === 'file'),
-)
-const 全部文章图片列表 = computed<FileItem[]>(() =>
-  (资源数据.value?.files ?? []).filter((file) => file.purpose === 'article_image'),
-)
-const 全部动态图片列表 = computed<FileItem[]>(() =>
-  (资源数据.value?.files ?? []).filter((file) => file.purpose === 'moment_image'),
-)
-const 全部文娱图片列表 = computed<FileItem[]>(() =>
-  (资源数据.value?.files ?? []).filter((file) => file.purpose === 'media_asset'),
-)
-const 原始文件列表 = computed<FileItem[]>(() =>
-  当前是文章图片视图.value
-    ? 全部文章图片列表.value
-    : 当前是动态图片视图.value
-      ? 全部动态图片列表.value
-      : 当前是文娱图片视图.value
-        ? 全部文娱图片列表.value
-        : 全部普通文件列表.value,
-)
+const 原始文件列表 = computed<FileItem[]>(() => 资源数据.value?.files ?? [])
 const 当前目录名称 = computed(() =>
   当前是文章图片视图.value
     ? 文章图片标签
@@ -304,22 +291,6 @@ const 目录树数据 = computed<目录树节点[]>(() => [
   },
 ])
 
-const 子文件夹列表 = computed<FileFolderItem[]>(() =>
-  当前是内容图片视图.value || 当前是回收站视图.value
-    ? []
-    : 排序文件夹列表(
-        原始子文件夹列表.value.filter((folder) =>
-          是否匹配搜索关键词(folder.name, 搜索关键词.value),
-        ),
-        当前排序.value,
-      ),
-)
-const 文件列表 = computed<FileItem[]>(() =>
-  排序文件列表(
-    原始文件列表.value.filter((file) => 是否匹配搜索关键词(file.original_name, 搜索关键词.value)),
-    当前排序.value,
-  ),
-)
 const 回收站列表 = computed<FileTrashItem[]>(() =>
   回收站数据.value.items.filter((item) => 是否匹配搜索关键词(item.name, 搜索关键词.value)),
 )
@@ -328,10 +299,10 @@ const 当前展示文件夹列表 = computed<文件夹展示项[]>(() =>
     ? []
     : 是否全局搜索模式.value
       ? 全局搜索文件夹结果.value
-      : 子文件夹列表.value,
+      : 原始子文件夹列表.value,
 )
 const 当前展示文件列表 = computed<文件展示项[]>(() =>
-  当前是回收站视图.value ? [] : 是否全局搜索模式.value ? 全局搜索文件结果.value : 文件列表.value,
+  当前是回收站视图.value ? [] : 是否全局搜索模式.value ? 全局搜索文件结果.value : 原始文件列表.value,
 )
 const 当前展示资源列表 = computed<资源展示项[]>(() => {
   if (当前是回收站视图.value) {
@@ -341,27 +312,12 @@ const 当前展示资源列表 = computed<资源展示项[]>(() => {
   return 右侧新建文件夹资源.value ? [右侧新建文件夹资源.value, ...list] : list
 })
 const 页面视口 = 使用文件页面视口({
-  当前展示资源列表,
-  当前排序,
   关闭右键菜单,
   初始化加载: () => 拉取资源(),
 })
-const {
-  正在拖动分隔线,
-  当前渲染资源列表,
-  当前页资源总数,
-  当前已渲染资源总数,
-  是否还有更多资源待渲染,
-  剩余待渲染资源数,
-  浏览器布局样式,
-  获取增量渲染资源数量,
-  加载更多资源,
-  开始拖动分隔线,
-} = 页面视口
-const 当前目录文件夹总数 = computed(() =>
-  当前是内容图片视图.value ? 0 : 原始子文件夹列表.value.length,
-)
-const 当前目录文件总数 = computed(() => 原始文件列表.value.length)
+const { 正在拖动分隔线, 浏览器布局样式, 开始拖动分隔线 } = 页面视口
+const 当前页资源总数 = computed(() => 是否全局搜索模式.value || 当前是回收站视图.value
+  ? 当前展示资源列表.value.length : 文件夹总数.value + 文件总数.value)
 const 已选资源总数 = computed(() => 已选文件夹.value.size + 已选文件.value.size)
 const 显示多选复选框 = computed(() => 多选模式.value || 已选资源总数.value > 0)
 watch(已选资源总数, (count) => {
@@ -436,7 +392,7 @@ const 当前页已选文件数 = computed(
 )
 const 是否已全选当前页 = computed(
   () =>
-    当前页资源总数.value > 0 &&
+    !还有下一页.value && 当前页资源总数.value > 0 &&
     当前页已选文件夹数.value === 当前展示文件夹列表.value.length &&
     当前页已选文件数.value === 当前展示文件列表.value.length,
 )
@@ -500,36 +456,36 @@ const 搜索统计文案 = computed(() => {
     return `共找到 ${全局搜索文件夹结果.value.length} 个文件夹、${全局搜索文件结果.value.length} 个文件`
   }
   if (当前是文章图片视图.value) {
-    return `当前显示 ${文件列表.value.length} 个文章图片`
+    return `当前显示 ${文件总数.value} 个文章图片`
   }
   if (当前是动态图片视图.value) {
-    return `当前显示 ${文件列表.value.length} 个动态图片`
+    return `当前显示 ${文件总数.value} 个动态图片`
   }
   if (当前是文娱图片视图.value) {
-    return `当前显示 ${文件列表.value.length} 个文娱图片`
+    return `当前显示 ${文件总数.value} 个文娱图片`
   }
   if (当前是回收站视图.value) {
     return `当前显示 ${回收站列表.value.length} 项回收站资源`
   }
-  return `当前显示 ${子文件夹列表.value.length} 个文件夹、${文件列表.value.length} 个文件`
+  return `当前显示 ${文件夹总数.value} 个文件夹、${文件总数.value} 个文件`
 })
 const 主区域描述 = computed(() => {
   if (是否全局搜索模式.value) {
     return `关键词“${搜索关键词.value.trim()}”共匹配 ${全局搜索结果总数.value} 项资源。`
   }
   if (当前是文章图片视图.value) {
-    return `这里汇总文章编辑器上传的 ${当前目录文件总数.value} 个图片资源。`
+    return `这里汇总文章编辑器上传的 ${文件总数.value} 个图片资源。`
   }
   if (当前是动态图片视图.value) {
-    return `这里汇总动态编辑器上传的 ${当前目录文件总数.value} 个图片资源。`
+    return `这里汇总动态编辑器上传的 ${文件总数.value} 个图片资源。`
   }
   if (当前是文娱图片视图.value) {
-    return `这里只读展示作品推荐中保存的 ${当前目录文件总数.value} 个图片资源。`
+    return `这里只读展示作品推荐中保存的 ${文件总数.value} 个图片资源。`
   }
   if (当前是回收站视图.value) {
     return `回收站包含 ${回收站数据.value.items.length} 项资源，普通文件和文件夹将在 30 天后自动删除。`
   }
-  return `当前目录包含 ${当前目录文件夹总数.value} 个文件夹、${当前目录文件总数.value} 个文件。`
+  return `当前目录包含 ${文件夹总数.value} 个文件夹、${文件总数.value} 个文件。`
 })
 const 底部状态文案 = computed(() => (是否搜索中.value ? 搜索统计文案.value : 主区域描述.value))
 const 右键菜单文件 = computed<文件展示项 | null>(() => {
@@ -666,8 +622,12 @@ const {
   下载资源,
 } = 页面动作
 
-function 打开媒体预览(file: 文件展示项) {
+let 预览请求序号 = 0
+async function 打开媒体预览(file: 文件展示项) {
   关闭右键菜单()
+  const requestId = ++预览请求序号
+  if (还有下一页.value && !await 加载全部资源()) return
+  if (requestId !== 预览请求序号) return
   if (是否图片(file)) {
     void 打开图片预览(file, 可预览图片文件列表.value)
     return
@@ -737,15 +697,28 @@ onBeforeUnmount(() => {
   关闭图片预览()
 })
 
+const 正在全选 = ref(false)
 const 页面桥接 = 使用文件页面桥接({
   搜索范围值,
   当前排序,
   是否已全选当前页,
-  切换当前页全选动作,
+  async 切换当前页全选动作(selectedAll) {
+    if (正在全选.value || 刷新中.value) return
+    正在全选.value = true
+    const initialSelection = 已选文件.value
+    const initialFolders = 已选文件夹.value
+    try {
+      if (!selectedAll && !await 加载全部资源()) return
+      if (initialSelection === 已选文件.value && initialFolders === 已选文件夹.value) {
+        切换当前页全选动作(selectedAll)
+      }
+    } finally {
+      正在全选.value = false
+    }
+  },
   文件上传输入框,
   目录上传输入框,
   浏览器布局容器: 页面视口.浏览器布局容器,
-  资源列表底部哨兵: 页面视口.资源列表底部哨兵,
   设置文件夹选中,
   是否选中文件夹,
   设置文件选中,
@@ -759,7 +732,6 @@ const {
   切换当前页全选,
   设置文件上传输入框引用,
   设置目录上传输入框引用,
-  设置资源列表底部哨兵引用,
   设置浏览器布局容器引用,
   切换右键菜单文件夹选中,
   切换右键菜单文件选中,
@@ -846,25 +818,23 @@ const {
 
         <FilesResourceListSection
           :显示多选="显示多选复选框"
-          :当前页资源总数="当前页资源总数"
+          :key="[当前资源视图, 当前目录ID, 当前排序, 搜索范围值, 搜索关键词].join('/')"
           :当前空状态描述="当前空状态描述"
-          :当前渲染资源列表="当前渲染资源列表"
+          :资源列表="当前展示资源列表"
           :是否全局搜索模式="是否全局搜索模式"
           :右侧新建文件夹名称="右侧新建文件夹名称"
           :列表重命名名称="列表重命名名称"
           :正在提交右侧新建文件夹="正在提交右侧新建文件夹"
           :正在提交列表重命名="正在提交列表重命名"
-          :是否还有更多资源待渲染="是否还有更多资源待渲染"
-          :当前已渲染资源总数="当前已渲染资源总数"
-          :剩余待渲染资源数="剩余待渲染资源数"
-          :获取增量渲染资源数量="获取增量渲染资源数量"
+          :还有下一页="还有下一页"
+          :正在加载="正在加载分页 || 刷新中"
+          :加载失败="分页失败"
           :是否资源已选中="是否资源已选中"
           :是否资源处于右侧编辑态="是否资源处于右侧编辑态"
           :是否资源是右侧新建文件夹草稿="是否资源是右侧新建文件夹草稿"
           :是否资源正在右侧重命名="是否资源正在右侧重命名"
           :设置右侧新建文件夹输入框引用="设置右侧新建文件夹输入框引用"
           :设置列表重命名输入框引用="设置列表重命名输入框引用"
-          :设置加载更多哨兵引用="设置资源列表底部哨兵引用"
           @select-change="设置资源选中($event.resource, $event.selected)"
           @long-press="进入多选"
           @folder-click="进入文件夹"
@@ -882,12 +852,12 @@ const {
           @creating-blur="处理右侧新建文件夹输入框失焦"
           @renaming-keydown="处理右侧重命名键盘事件"
           @renaming-blur="处理右侧重命名输入框失焦"
-          @load-more="加载更多资源"
+          @load-more="加载更多资源()"
         />
       </FilesExplorerMainSection>
 
       <template #footer>
-        <FilesExplorerFooter :状态文案="底部状态文案" :刷新中="刷新中" />
+        <FilesExplorerFooter :状态文案="底部状态文案" :刷新中="刷新中 || 正在加载分页" />
       </template>
     </FilesExplorerShell>
 
@@ -895,6 +865,7 @@ const {
       v-if="!当前是回收站视图"
       :已选资源总数="已选资源总数"
       :是否已全选当前页="是否已全选当前页"
+      :正在全选="正在全选"
       :当前选择可移动="当前选择可移动"
       :当前选择可编辑="当前选择可编辑"
       :当前选择可下载="当前选择可下载"

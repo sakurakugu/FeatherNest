@@ -10,6 +10,7 @@
   "dependencies": {
     "@feathernest/api": "*",
     "@feathernest/ui": "*",
+    "@tanstack/vue-virtual": "^3.14.4",
     "p-limit": "^3.1.0"
   },
   "peerDependencies": {

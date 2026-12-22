@@ -5,6 +5,8 @@ from __future__ import annotations
 import functools
 import os
 import tempfile
+from collections import deque
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -23,6 +25,7 @@ from app.shared.kernel.logger import get_logger
 from app.shared.storage.client import (
     上传文件路径,
     尽力删除对象,
+    尽力删除多个对象,
     复制对象,
     构建存储键,
 )
@@ -268,40 +271,46 @@ async def 解析资源(
     return await _解析入口内片段(db, segments, 根.folder.id)
 
 
-async def 列出目录子项(
-    db: AsyncSession,
-    folder_id: UUID | None,
-) -> tuple[list[FileFolder], list[File]]:
-    """读取目录下的文件夹和普通文件，跳过与文件夹同名的文件。"""
-    folder_query = (
-        select(FileFolder)
-        .where(FileFolder.is_deleted.is_(False))
-        .where(_目录条件(FileFolder, folder_id))
-        .order_by(func.lower(FileFolder.name), FileFolder.created_at.asc())
-    )
-    folder_result = await db.execute(folder_query)
-    folders = list(folder_result.scalars().all())
+def _目录查询(folder_id: UUID | None, *, recursive: bool):
+    """生成同级或可见子树内的目录和普通文件查询。"""
+    folder_query = select(FileFolder).where(FileFolder.is_deleted.is_(False))
+    file_query = select(File).where(File.purpose == FilePurpose.file, File.is_deleted.is_(False))
+    if not recursive:
+        folder_query = folder_query.where(_目录条件(FileFolder, folder_id))
+        file_query = file_query.where(File.folder_id == folder_id)
+    elif folder_id is not None:
+        subtree = (
+            select(FileFolder.id)
+            .where(FileFolder.id == folder_id, FileFolder.is_deleted.is_(False))
+            .cte("dav_folders", recursive=True)
+        )
+        subtree = subtree.union_all(
+            select(FileFolder.id)
+            .join(subtree, FileFolder.parent_id == subtree.c.id)
+            .where(FileFolder.is_deleted.is_(False), FileFolder.id != folder_id)
+        )
+        folder_query = folder_query.join(subtree, FileFolder.id == subtree.c.id).where(FileFolder.id != folder_id)
+        file_query = file_query.join(subtree, File.folder_id == subtree.c.id)
 
-    file_query = (
-        select(File)
-        .where(File.purpose == FilePurpose.file)
-        .where(File.is_deleted.is_(False))
-        .where(File.folder_id.is_(None) if folder_id is None else File.folder_id == folder_id)
-        .order_by(func.lower(File.original_name), File.updated_at.desc(), File.created_at.desc())
+    return (
+        folder_query.order_by(func.lower(FileFolder.name), FileFolder.created_at.asc()),
+        file_query.order_by(File.folder_id.asc().nullsfirst(), func.lower(File.original_name), File.updated_at.desc(), File.created_at.desc()),
     )
-    file_result = await db.execute(file_query)
-    files = list(file_result.scalars().all())
 
-    folder_name_set = {folder.name.lower() for folder in folders}
-    seen_file_names: set[str] = set()
-    filtered_files: list[File] = []
+
+async def _读取目录内容(db: AsyncSession, folder_id: UUID, *, recursive: bool):
+    """按父目录分组读取复制源。"""
+    folder_query, file_query = _目录查询(folder_id, recursive=recursive)
+    folders = await db.scalars(folder_query)
+    folder_children: dict[UUID | None, list[FileFolder]] = {}
+    for folder in folders:
+        folder_children.setdefault(folder.parent_id, []).append(folder)
+
+    files = await db.scalars(file_query)
+    file_children: dict[UUID | None, list[File]] = {}
     for record in files:
-        key = record.original_name.lower()
-        if key in folder_name_set or key in seen_file_names:
-            continue
-        seen_file_names.add(key)
-        filtered_files.append(record)
-    return folders, filtered_files
+        file_children.setdefault(record.folder_id, []).append(record)
+    return folder_children, file_children
 
 
 async def 构建目录条目(
@@ -311,102 +320,51 @@ async def 构建目录条目(
     resource: WebDAV资源,
     depth: str,
     根: WebDAV根,
-) -> list[WebDAV条目]:
-    """构造 PROPFIND 响应中的条目列表。"""
-    entries: list[WebDAV条目] = [
-        WebDAV条目(
-            segments=segments,
-            folder=resource.folder,
-            file=resource.file,
-            is_root=resource.is_root,
-        )
-    ]
-    if not resource.exists or not resource.is_collection:
-        return entries
-
-    normalized_depth = depth.strip().lower()
-    if normalized_depth == "0":
-        return entries
-
-    # 暴露入口文件夹时，虚拟根目录下只展示这一个文件夹作为第一层。
+) -> AsyncIterator[WebDAV条目]:
+    """先返回目录路径，再通过数据库游标分批输出文件。"""
+    yield WebDAV条目(segments, resource.folder, resource.file, is_root=resource.is_root)
+    if not resource.exists or not resource.is_collection or depth == "0":
+        return
+    recursive = depth == "infinity"
     if 根.folder is not None and 根.exposed and resource.is_root:
-        entry_segments = (根.folder.name,)
-        entries.append(WebDAV条目(segments=entry_segments, folder=根.folder, file=None))
-        if normalized_depth == "1":
-            return entries
-        return await _展开无限深度条目(
-            db,
-            entries=entries,
-            queue=[(根.folder.id, entry_segments)],
-        )
+        segments = (根.folder.name,)
+        yield WebDAV条目(segments, 根.folder, None)
+        if not recursive:
+            return
+        target_folder_id = 根.folder.id
+    else:
+        target_folder_id = resource.folder.id if resource.folder is not None else None
 
-    target_folder_id = resource.folder.id if resource.folder is not None else None
-    if normalized_depth == "1":
-        folders, files = await 列出目录子项(db, target_folder_id)
-        for folder in folders:
-            entries.append(WebDAV条目(segments=(*segments, folder.name), folder=folder, file=None))
-        for record in files:
-            entries.append(WebDAV条目(segments=(*segments, record.original_name), folder=None, file=record))
-        return entries
-
-    return await _展开无限深度条目(
-        db,
-        entries=entries,
-        queue=[(target_folder_id, segments)],
-    )
-
-
-async def _展开无限深度条目(
-    db: AsyncSession,
-    *,
-    entries: list[WebDAV条目],
-    queue: list[tuple[UUID | None, tuple[str, ...]]],
-) -> list[WebDAV条目]:
-    """广度优先展开 Depth: infinity 的全部子项。"""
-    folder_result = await db.execute(
-        select(FileFolder)
-        .where(FileFolder.is_deleted.is_(False))
-        .order_by(func.lower(FileFolder.name), FileFolder.created_at.asc())
-    )
-    all_folders = list(folder_result.scalars().all())
-    folder_children: dict[UUID | None, list[FileFolder]] = {}
-    for folder in all_folders:
-        folder_children.setdefault(folder.parent_id, []).append(folder)
-
-    file_result = await db.execute(
-        select(File)
-        .where(File.purpose == FilePurpose.file)
-        .where(File.is_deleted.is_(False))
-        .order_by(func.lower(File.original_name), File.updated_at.desc(), File.created_at.desc())
-    )
-    all_files = list(file_result.scalars().all())
-    file_children: dict[UUID | None, list[File]] = {}
-    for record in all_files:
-        file_children.setdefault(record.folder_id, []).append(record)
-
-    pending = list(queue)
+    folder_query, file_query = _目录查询(target_folder_id, recursive=recursive)
+    children: dict[UUID | None, list[FileFolder]] = {}
+    for folder in await db.scalars(folder_query):
+        children.setdefault(folder.parent_id, []).append(folder)
+    paths = {target_folder_id: segments}
+    folder_names = set()
+    pending = deque([target_folder_id])
     while pending:
-        current_folder_id, current_segments = pending.pop(0)
-        child_folders = folder_children.get(current_folder_id, [])
-        folder_names = {folder.name.lower() for folder in child_folders}
-        for folder in child_folders:
-            child_segments = (*current_segments, folder.name)
-            entries.append(WebDAV条目(segments=child_segments, folder=folder, file=None))
-            pending.append((folder.id, child_segments))
-        seen_names: set[str] = set()
-        for record in file_children.get(current_folder_id, []):
-            key = record.original_name.lower()
-            if key in folder_names or key in seen_names:
+        parent_id = pending.popleft()
+        for folder in children.pop(parent_id, []):
+            folder_names.add((parent_id, folder.name.lower()))
+            path = (*paths[parent_id], folder.name)
+            yield WebDAV条目(path, folder, None)
+            if recursive:
+                paths[folder.id] = path
+                pending.append(folder.id)
+
+    # 同一目录下同名文件相邻，按更新时间保留最新记录。
+    previous = None
+    files = await db.stream_scalars(file_query.execution_options(yield_per=256))
+    try:
+        async for record in files:
+            parent = paths.get(record.folder_id)
+            key = (record.folder_id, record.original_name.lower())
+            if parent is None or key in folder_names or key == previous:
                 continue
-            seen_names.add(key)
-            entries.append(
-                WebDAV条目(
-                    segments=(*current_segments, record.original_name),
-                    folder=None,
-                    file=record,
-                )
-            )
-    return entries
+            previous = key
+            yield WebDAV条目((*parent, record.original_name), None, record)
+    finally:
+        await files.close()
 
 
 async def 接收上传临时文件(request, *, max_bytes: int) -> tuple[str, int]:
@@ -507,7 +465,6 @@ async def 保存WebDAV文件(
             db.add(record)
             created = True
         await db.commit()
-        await db.refresh(record)
     except Exception:
         await db.rollback()
         await run_in_threadpool(尽力删除对象, new_storage_key)
@@ -578,12 +535,62 @@ def _是否为同一资源(source: WebDAV资源, target: WebDAV资源) -> bool:
     return False
 
 
-def _检查目标不在源目录内部(source_segments: tuple[str, ...], destination: tuple[str, ...]) -> None:
-    """禁止把资源移动到/复制到自身或自身子路径。"""
+async def _准备写入目标(
+    db: AsyncSession,
+    user: 用户,
+    *,
+    source_segments: tuple[str, ...],
+    source: WebDAV资源,
+    destination: tuple[str, ...],
+    overwrite: bool,
+    根: WebDAV根,
+    is_move: bool,
+) -> tuple[UUID | None, bool]:
+    """在同一事务内校验目标并将被覆盖的资源移入回收站。"""
+    if source.is_root or source.is_entry_root or not source.exists:
+        raise 父路径不存在("源资源不存在")
+    if 根.是根路径(destination):
+        raise 非法移动("不能覆盖 WebDAV 根目录")
+    if not 路径在入口范围内(根, destination):
+        raise 非法移动("目标路径超出 WebDAV 访问范围")
     if source_segments == destination:
         raise 非法移动("源路径与目标路径相同")
-    if len(destination) >= len(source_segments) and destination[: len(source_segments)] == source_segments:
+
+    # 暴露的入口已按绑定文件夹匹配，其余各级按同级名称查询规则比较。
+    offset = 1 if 根.folder is not None and 根.exposed else 0
+    src = tuple(part.lower() for part in source_segments[offset:])
+    dest = tuple(part.lower() for part in destination[offset:])
+    if len(dest) > len(src) and dest[:len(src)] == src:
         raise 非法移动("目标路径位于源路径内部")
+    if len(dest) < len(src) and src[:len(dest)] == dest:
+        raise 非法移动("目标路径是源路径的上级目录")
+
+    name = destination[-1]
+    if source.folder is not None and len(name) > 文件夹最大名称长度:
+        raise 目标名称冲突("文件夹名称过长")
+    if source.file is not None and len(name) > 文件最大名称长度:
+        raise 目标名称冲突("文件名称过长")
+    parent_id = await 解析父目录(db, destination[:-1], 根=根)
+    target = await _解析入口内片段(db, (name,), parent_id)
+    same = _是否为同一资源(source, target)
+    if same and not is_move:
+        raise 非法移动("源路径与目标路径相同")
+    overwritten = target.exists and not same
+    if overwritten:
+        if not overwrite:
+            raise 目标已存在("目标路径已存在资源")
+        await 移入回收站资源(db, user, target, commit=False)
+
+    # 覆盖或仅变更大小写时，原名称下可能还存在被遮挡的同名记录。
+    if target.exists:
+        await _校验目标父目录下的名称(
+            db,
+            parent_id=parent_id,
+            name=name,
+            exclude_file_id=source.file.id if same and source.file is not None else None,
+            exclude_folder_id=source.folder.id if same and source.folder is not None else None,
+        )
+    return parent_id, overwritten
 
 
 async def 移动资源(
@@ -597,73 +604,21 @@ async def 移动资源(
     根: WebDAV根,
 ) -> bool:
     """移动文件或文件夹，返回是否覆盖了已有资源。"""
-    if source.is_root or source.is_entry_root or not source.exists:
-        raise 父路径不存在("源资源不存在")
-    _检查目标不在源目录内部(source_segments, destination)
-
-    if 根.是根路径(destination):
-        raise 非法移动("不能覆盖 WebDAV 根目录")
-    if not 路径在入口范围内(根, destination):
-        raise 非法移动("目标路径超出 WebDAV 访问范围")
-    target_parent_id = await 解析父目录(db, destination[:-1], 根=根)
-    target_name = destination[-1]
-    existing_target = await 解析资源(db, destination, 根=根)
-    same_resource = _是否为同一资源(source, existing_target)
-    if existing_target.exists and not same_resource and not overwrite:
-        raise 目标已存在("目标路径已存在资源")
-    overwritten = existing_target.exists and not same_resource
-
-    # 目标路径是源路径的祖先时，覆盖目标会连带删除源资源。
-    if len(destination) < len(source_segments) and source_segments[: len(destination)] == destination:
-        raise 非法移动("目标路径是源路径的上级目录")
-
-    if overwritten:
-        await 移入回收站资源(db, user, existing_target, commit=False)
-
     try:
+        parent_id, overwritten = await _准备写入目标(
+            db, user, source_segments=source_segments, source=source, destination=destination,
+            overwrite=overwrite, 根=根, is_move=True,
+        )
         if source.file is not None:
-            _校验目标父目录下的名称(
-                db,
-                parent_id=target_parent_id,
-                name=target_name,
-                exclude_file_id=source.file.id,
-            )
-            source.file.folder_id = target_parent_id
-            source.file.original_name = target_name
+            source.file.folder_id = parent_id
+            source.file.original_name = destination[-1]
             source.file.updated_at = utcnow()
-            await db.flush()
-            await db.commit()
-            await db.refresh(source.file)
         else:
             assert source.folder is not None
-            folder_id = source.folder.id
-            all_folders_result = await db.execute(
-                select(FileFolder).where(FileFolder.is_deleted.is_(False))
-            )
-            all_folders = list(all_folders_result.scalars().all())
-            folder_map = {item.id: item for item in all_folders}
-            cursor = folder_map.get(target_parent_id) if target_parent_id is not None else None
-            visited: set[UUID] = set()
-            while cursor is not None and cursor.id not in visited:
-                visited.add(cursor.id)
-                if cursor.id == folder_id:
-                    raise 非法移动("文件夹不能移动到自身子目录中")
-                cursor = folder_map.get(cursor.parent_id) if cursor.parent_id is not None else None
-            if target_parent_id == folder_id:
-                raise 非法移动("文件夹不能移动到自身子目录中")
-
-            _校验目标父目录下的名称(
-                db,
-                parent_id=target_parent_id,
-                name=target_name,
-                exclude_folder_id=folder_id,
-            )
-            source.folder.parent_id = target_parent_id
-            source.folder.name = target_name
+            source.folder.parent_id = parent_id
+            source.folder.name = destination[-1]
             source.folder.updated_at = utcnow()
-            await db.flush()
-            await db.commit()
-            await db.refresh(source.folder)
+        await db.commit()
     except Exception:
         await db.rollback()
         raise
@@ -701,7 +656,6 @@ async def _复制单个文件(
         updated_at=now,
     )
     db.add(record)
-    await db.flush()
     return record
 
 
@@ -717,33 +671,14 @@ async def 复制资源(
     根: WebDAV根,
 ) -> bool:
     """复制文件或文件夹，返回是否覆盖了已有资源。"""
-    if source.is_root or source.is_entry_root or not source.exists:
-        raise 父路径不存在("源资源不存在")
-    _检查目标不在源目录内部(source_segments, destination)
-
-    if 根.是根路径(destination):
-        raise 非法移动("不能覆盖 WebDAV 根目录")
-    if not 路径在入口范围内(根, destination):
-        raise 非法移动("目标路径超出 WebDAV 访问范围")
-    target_parent_id = await 解析父目录(db, destination[:-1], 根=根)
-    target_name = destination[-1]
-    existing_target = await 解析资源(db, destination, 根=根)
-    if _是否为同一资源(source, existing_target):
-        raise 非法移动("源路径与目标路径相同")
-    if existing_target.exists and not overwrite:
-        raise 目标已存在("目标路径已存在资源")
-    overwritten = existing_target.exists
-    if overwritten:
-        await 移入回收站资源(db, user, existing_target, commit=False)
-
     created_keys: list[str] = []
     try:
+        target_parent_id, overwritten = await _准备写入目标(
+            db, user, source_segments=source_segments, source=source, destination=destination,
+            overwrite=overwrite, 根=根, is_move=False,
+        )
+        target_name = destination[-1]
         if source.file is not None:
-            _校验目标父目录下的名称(
-                db,
-                parent_id=target_parent_id,
-                name=target_name,
-            )
             await _复制单个文件(
                 db,
                 user,
@@ -756,62 +691,17 @@ async def 复制资源(
             return overwritten
 
         assert source.folder is not None
-        source_folder_id = source.folder.id
-
-        # 收集源目录子树。
-        folder_result = await db.execute(
-            select(FileFolder)
-            .where(FileFolder.is_deleted.is_(False))
-            .order_by(func.lower(FileFolder.name), FileFolder.created_at.asc())
-        )
-        all_folders = list(folder_result.scalars().all())
-        folder_children: dict[UUID | None, list[FileFolder]] = {}
-        for folder in all_folders:
-            folder_children.setdefault(folder.parent_id, []).append(folder)
-
-        file_result = await db.execute(
-            select(File)
-            .where(File.purpose == FilePurpose.file)
-            .where(File.is_deleted.is_(False))
-            .order_by(func.lower(File.original_name), File.updated_at.desc())
-        )
-        all_files = list(file_result.scalars().all())
-        file_children: dict[UUID | None, list[File]] = {}
-        for record in all_files:
-            file_children.setdefault(record.folder_id, []).append(record)
-
-        _校验目标父目录下的名称(
-            db,
-            parent_id=target_parent_id,
-            name=target_name,
-            exclude_folder_id=source_folder_id,
-        )
-
-        if depth.strip().lower() == "0":
-            new_folder = FileFolder(
-                parent_id=target_parent_id,
-                name=target_name,
-                created_at=utcnow(),
-                updated_at=utcnow(),
-            )
-            db.add(new_folder)
-            await db.flush()
+        new_root = FileFolder(parent_id=target_parent_id, name=target_name)
+        db.add(new_root)
+        if depth.strip() == "0":
             await db.commit()
             return overwritten
 
-        new_root = FileFolder(
-            parent_id=target_parent_id,
-            name=target_name,
-            created_at=utcnow(),
-            updated_at=utcnow(),
-        )
-        db.add(new_root)
         await db.flush()
-        folder_id_map: dict[UUID, UUID] = {source_folder_id: new_root.id}
-        queue: list[UUID] = [source_folder_id]
+        folder_children, file_children = await _读取目录内容(db, source.folder.id, recursive=True)
+        queue = deque([(source.folder.id, new_root.id)])
         while queue:
-            current_source_id = queue.pop(0)
-            current_target_id = folder_id_map[current_source_id]
+            current_source_id, current_target_id = queue.popleft()
             for child_folder in folder_children.get(current_source_id, []):
                 now = utcnow()
                 new_child = FileFolder(
@@ -822,8 +712,7 @@ async def 复制资源(
                 )
                 db.add(new_child)
                 await db.flush()
-                folder_id_map[child_folder.id] = new_child.id
-                queue.append(child_folder.id)
+                queue.append((child_folder.id, new_child.id))
             for record in file_children.get(current_source_id, []):
                 await _复制单个文件(
                     db,
@@ -838,7 +727,8 @@ async def 复制资源(
     except Exception:
         await db.rollback()
         if created_keys:
-            await run_in_threadpool(尽力删除对象, created_keys)
+            logger.warning("WebDAV 复制回滚，清理已复制对象：count=%s", len(created_keys))
+            await run_in_threadpool(尽力删除多个对象, created_keys)
         raise
 
 

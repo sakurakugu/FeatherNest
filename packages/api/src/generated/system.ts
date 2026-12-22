@@ -1344,6 +1344,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/files/explorer/page': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u8D44\u6E90\u5206\u9875_api_v1_files_explorer_page_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/files/search': {
     parameters: {
       query?: never
@@ -3160,6 +3176,12 @@ export interface components {
     }
     FileMove: {
       folder_id?: string | null
+    }
+    FilePageRead: {
+      folders: components['schemas']['FileFolderRead'][]
+      files: components['schemas']['FileRead'][]
+      folder_count: number
+      file_count: number
     }
     FileRead: {
       id: string
@@ -7848,6 +7870,7 @@ export interface operations {
     parameters: {
       query?: {
         folder_id?: string | null
+        folders_only?: boolean
       }
       header?: never
       path?: never
@@ -7861,6 +7884,40 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['FileExplorerRead']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u8D44\u6E90\u5206\u9875_api_v1_files_explorer_page_get': {
+    parameters: {
+      query?: {
+        view?: 'files' | 'article-images' | 'moment-images' | 'media-assets'
+        sort?: 'name-asc' | 'name-desc' | 'time-asc' | 'time-desc' | 'size-asc' | 'size-desc'
+        folder_id?: string | null
+        keyword?: string
+        offset?: number
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FilePageRead']
         }
       }
       422: {

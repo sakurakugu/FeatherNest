@@ -65,14 +65,18 @@ def 确保归档路径唯一(used_paths: set[str], candidate: str) -> str:
 
 def 收集子孙文件夹ID(folder_map: dict[UUID, FileFolder], folder_ids: set[UUID]) -> set[UUID]:
     """收集选中文件夹下的全部后代文件夹。"""
+    children: dict[UUID, list[UUID]] = {}
+    for folder in folder_map.values():
+        if folder.parent_id is not None:
+            children.setdefault(folder.parent_id, []).append(folder.id)
+
     descendants = set(folder_ids)
-    changed = True
-    while changed:
-        changed = False
-        for folder in folder_map.values():
-            if folder.parent_id in descendants and folder.id not in descendants:
-                descendants.add(folder.id)
-                changed = True
+    pending = list(folder_ids)
+    while pending:
+        for child_id in children.get(pending.pop(), []):
+            if child_id not in descendants:
+                descendants.add(child_id)
+                pending.append(child_id)
     return descendants
 
 

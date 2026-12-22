@@ -5,7 +5,7 @@ import type { FileExplorerData, FileFolderItem, FileItem, FileSearchData } from 
 
 export async function 获取文件浏览器数据(folderId?: string | null): Promise<FileExplorerData> {
   const { data } = await api.get<FileExplorerData>('/files/explorer', {
-    params: folderId ? { folder_id: folderId } : undefined,
+    params: { folder_id: folderId, folders_only: true },
   })
   return data
 }

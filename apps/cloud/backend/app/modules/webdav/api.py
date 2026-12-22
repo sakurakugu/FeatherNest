@@ -5,6 +5,8 @@ from __future__ import annotations
 import functools
 import html
 import xml.etree.ElementTree as ET
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from email.utils import format_datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -50,6 +52,7 @@ from app.modules.webdav.service import (
     解析父目录,
     解析资源,
     路径在入口范围内,
+    WebDAV条目,
     WebDAV根,
     保存WebDAV文件,
     构建目录条目,
@@ -179,61 +182,50 @@ async def 处理PROPFIND(
     if not resource.exists:
         return 文本响应(status.HTTP_404_NOT_FOUND, "资源不存在")
 
-    entries = await 构建目录条目(
+    entries = 构建目录条目(
         db,
         segments=segments,
         resource=resource,
         depth=depth,
         根=根,
     )
-    response_items: list[ET.Element] = []
-    for entry in entries:
-        is_collection = entry.is_collection
-        href = 构建Href(request, entry.segments, is_collection=is_collection)
-        locked = bool(全局锁管理器.覆盖路径的锁(构造锁路径(entry.segments, 根.folder)))
-        if entry.is_root:
-            response_items.append(
-                构建资源响应(
-                    href,
-                    displayname=entry.name,
-                    is_collection=True,
-                    locked=locked,
-                    propname_only=mode == "propname",
-                )
-            )
-        elif entry.folder is not None:
-            response_items.append(
-                构建资源响应(
-                    href,
-                    displayname=entry.folder.name,
-                    is_collection=True,
-                    updated_at=entry.folder.updated_at or entry.folder.created_at,
-                    created_at=entry.folder.created_at,
-                    locked=locked,
-                    propname_only=mode == "propname",
-                )
-            )
-        elif entry.file is not None:
-            record = entry.file
-            response_items.append(
-                构建资源响应(
-                    href,
-                    displayname=record.original_name,
-                    is_collection=False,
-                    size=record.size,
-                    mime_type=record.mime_type,
-                    updated_at=record.updated_at or record.created_at,
-                    created_at=record.created_at,
-                    etag=文件记录ETag(record),
-                    locked=locked,
-                    propname_only=mode == "propname",
-                )
-            )
-    return XML响应(
-        status.HTTP_207_MULTI_STATUS,
-        构建多状态响应(response_items),
-        headers={"DAV": "1, 2"},
+    return StreamingResponse(
+        输出目录响应(request, entries, 根=根, propname_only=mode == "propname"),
+        status_code=status.HTTP_207_MULTI_STATUS,
+        headers={"DAV": "1, 2", "Content-Type": "application/xml; charset=utf-8"},
     )
+
+
+async def 输出目录响应(
+    request: Request, entries: AsyncIterator[WebDAV条目], *, 根: WebDAV根, propname_only: bool,
+) -> AsyncIterator[bytes]:
+    """首条资源立即发送，其余响应合并到约 64 KiB 后发送。"""
+    buffer = bytearray(b'<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">')
+    count = 0
+    async with aclosing(entries):
+        async for entry in entries:
+            record = None if entry.is_root else entry.folder or entry.file
+            path = 构造锁路径(entry.segments, 根.folder)
+            item = 构建资源响应(
+                构建Href(request, entry.segments, is_collection=entry.is_collection),
+                displayname=entry.name,
+                is_collection=entry.is_collection,
+                created_at=record.created_at if record else None,
+                updated_at=(record.updated_at or record.created_at) if record else None,
+                size=entry.file.size if entry.file else None,
+                mime_type=entry.file.mime_type if entry.file else None,
+                etag=文件记录ETag(entry.file) if entry.file and not propname_only else None,
+                locked=bool(全局锁管理器.覆盖路径的锁(path)),
+                propname_only=propname_only,
+            )
+            buffer.extend(ET.tostring(item, encoding="utf-8"))
+            count += 1
+            if count == 1 or len(buffer) >= 65536:
+                yield bytes(buffer)
+                buffer.clear()
+    buffer.extend(b"</D:multistatus>")
+    logger.debug("WebDAV 目录响应完成：entries=%s", count)
+    yield bytes(buffer)
 
 
 def 格式化文件大小(size: int | None) -> str:
@@ -268,14 +260,14 @@ async def 处理目录浏览(
     根: WebDAV根,
 ) -> Response:
     """为浏览器直接打开目录提供简单的 HTML 文件列表。"""
-    entries = await 构建目录条目(
+    entries = 构建目录条目(
         db,
         segments=segments,
         resource=resource,
         depth="1",
         根=根,
     )
-    children = [entry for entry in entries if entry.segments != segments]
+    children = [entry async for entry in entries if entry.segments != segments]
     path_text = "/" + "/".join(segments) if segments else "/"
     parent_href = 构建Href(request, segments[:-1], is_collection=True) if segments else None
 

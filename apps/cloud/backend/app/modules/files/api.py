@@ -11,6 +11,7 @@ from starlette.responses import Response
 
 from app.modules.users.models import 用户
 from app.modules.files.explorer import (
+    读取资源分页,
     获取资源管理器数据 as 获取资源管理器数据_service,
     搜索资源 as 搜索资源_service,
 )
@@ -28,6 +29,9 @@ from app.modules.files.operations import (
 from app.modules.files.schemas import (
     FileArchiveRequest,
     FileExplorerRead,
+    FilePageRead,
+    文件视图,
+    文件排序,
     FileFolderCreate,
     FileFolderMove,
     FileFolderRead,
@@ -54,11 +58,29 @@ router = APIRouter(prefix="/files", tags=["files"])
 @router.get("/explorer", response_model=FileExplorerRead)
 async def 获取资源管理器数据(
     folder_id: UUID | None = Query(default=None),
+    folders_only: bool = False,
     user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ):
     """获取资源管理器目录树与当前目录内容。"""
-    return await 获取资源管理器数据_service(db, user, folder_id=folder_id)
+    return await 获取资源管理器数据_service(db, user, folder_id=folder_id, folders_only=folders_only)
+
+
+@router.get("/explorer/page", response_model=FilePageRead)
+async def 获取资源分页(
+    view: 文件视图 = "files",
+    sort: 文件排序 = "name-asc",
+    folder_id: UUID | None = None,
+    keyword: str = "",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    user: 用户 = Depends(获取当前用户),
+    db: AsyncSession = Depends(get_db),
+):
+    """按当前目录和视图统一排序文件夹与文件，分批生成访问链接。"""
+    return await 读取资源分页(
+        db, user, view=view, folder_id=folder_id, sort=sort, keyword=keyword, offset=offset, limit=limit,
+    )
 
 
 @router.get("/search", response_model=FileSearchRead)

@@ -69,10 +69,6 @@ export interface 列表重命名草稿 {
   originalName: string
 }
 
-export interface 拉取资源选项 {
-  静默?: boolean
-}
-
 export const 根目录节点键 = '__root__'
 export const 文章图片节点键 = '__article_images__'
 export const 动态图片节点键 = '__moment_images__'
@@ -88,10 +84,6 @@ export const 文章图片标签 = '文章图片'
 export const 动态图片标签 = '动态图片'
 export const 文娱图片标签 = '文娱图片'
 export const 回收站标签 = '回收站'
-export const 桌面端初始渲染资源数量 = 80
-export const 桌面端增量渲染资源数量 = 60
-export const 移动端初始渲染资源数量 = 32
-export const 移动端增量渲染资源数量 = 24
 export const 新建目录临时节点键 = '__creating_folder__'
 export const 右侧新建文件夹临时资源键 = '__creating_folder_in_list__'
 export const 排序选项 = [
@@ -115,8 +107,10 @@ export function 是否匹配搜索关键词(name: string, keyword: string) {
   return name.toLowerCase().includes(normalizedKeyword)
 }
 
+const 名称排序器 = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+
 export function 比较文本(a: string, b: string) {
-  return a.localeCompare(b, 'zh-CN', { numeric: true, sensitivity: 'base' })
+  return 名称排序器.compare(a, b)
 }
 
 export function 比较时间(a: string, b: string) {

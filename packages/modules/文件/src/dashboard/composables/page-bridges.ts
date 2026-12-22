@@ -16,7 +16,6 @@ export function 使用文件页面桥接(options: {
   文件上传输入框: Ref<globalThis.HTMLInputElement | null>
   目录上传输入框: Ref<globalThis.HTMLInputElement | null>
   浏览器布局容器: Ref<globalThis.HTMLElement | null>
-  资源列表底部哨兵: Ref<globalThis.HTMLDivElement | null>
   设置文件夹选中: (folderId: string, selected: boolean) => void
   是否选中文件夹: (folderId: string) => boolean
   设置文件选中: (fileId: string, selected: boolean) => void
@@ -43,10 +42,6 @@ export function 使用文件页面桥接(options: {
     options.目录上传输入框.value = element instanceof globalThis.HTMLInputElement ? element : null
   }
 
-  function 设置资源列表底部哨兵引用(element: globalThis.Element | ComponentPublicInstance | null) {
-    options.资源列表底部哨兵.value = element instanceof globalThis.HTMLDivElement ? element : null
-  }
-
   function 设置浏览器布局容器引用(element: globalThis.Element | ComponentPublicInstance | null) {
     options.浏览器布局容器.value = element instanceof globalThis.HTMLElement ? element : null
   }
@@ -67,7 +62,6 @@ export function 使用文件页面桥接(options: {
     切换当前页全选,
     设置文件上传输入框引用,
     设置目录上传输入框引用,
-    设置资源列表底部哨兵引用,
     设置浏览器布局容器引用,
     切换右键菜单文件夹选中,
     切换右键菜单文件选中,

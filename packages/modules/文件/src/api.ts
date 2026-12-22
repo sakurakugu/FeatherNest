@@ -1,3 +1,4 @@
+import type { components, paths } from '@feathernest/api/generated/system'
 import axios from 'axios'
 import api, { 解析当前API基地址 } from '@feathernest/api'
 import { 解析管理文件URL地址 } from './managedFile'
@@ -5,7 +6,17 @@ import type { FileExplorerData, FileFolderItem, FileItem, FileSearchData, FileTr
 
 export async function 获取文件浏览器数据(folderId?: string | null): Promise<FileExplorerData> {
   const { data } = await api.get<FileExplorerData>('/files/explorer', {
-    params: folderId ? { folder_id: folderId } : undefined,
+    params: { folder_id: folderId, folders_only: true },
+  })
+  return data
+}
+
+type 资源分页参数 = NonNullable<paths['/files/explorer/page']['get']['parameters']['query']>
+
+export async function 获取资源分页(params: 资源分页参数, signal: AbortSignal) {
+  const { data } = await api.get<components['schemas']['FilePageRead']>('/files/explorer/page', {
+    params,
+    signal,
   })
   return data
 }

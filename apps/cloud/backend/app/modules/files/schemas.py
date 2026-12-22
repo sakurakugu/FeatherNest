@@ -103,6 +103,19 @@ class FileExplorerRead(文件响应):
     files: list[FileRead]
 
 
+文件视图 = Literal["files", "article-images", "moment-images", "media-assets"]
+文件排序 = Literal["name-asc", "name-desc", "time-asc", "time-desc", "size-asc", "size-desc"]
+
+
+class FilePageRead(文件响应):
+    """当前视图的一页资源，含匹配的文件和文件夹总数。"""
+
+    folders: list[FileFolderRead]
+    files: list[FileRead]
+    folder_count: int
+    file_count: int
+
+
 class FileFolderSearchRead(文件响应):
     """文件夹搜索结果。"""
 
