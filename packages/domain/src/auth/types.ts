@@ -72,6 +72,8 @@ export interface WebDAVCredentialInfo {
   root_folder_id: string | null
   root_folder_name: string | null
   root_folder_path: string | null
+  /** 是否在 WebDAV 根目录下暴露入口文件夹这一层 */
+  root_folder_exposed: boolean
   created_at: string
   last_used_at: string
   last_ip: string | null
@@ -82,6 +84,12 @@ export interface WebDAVCredentialInfo {
 export interface WebDAVCredentialCreatePayload {
   username: string
   root_folder_id: string
+  root_folder_exposed: boolean
+}
+
+export interface WebDAVCredentialUpdatePayload {
+  root_folder_id: string
+  root_folder_exposed: boolean
 }
 
 export interface WebDAVCredentialCreateResponse {

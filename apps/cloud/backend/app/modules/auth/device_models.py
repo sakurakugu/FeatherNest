@@ -6,7 +6,7 @@ import enum
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,6 +68,13 @@ class 用户设备会话(Base):
     webdav_root_folder_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("file_folders.id", ondelete="SET NULL"),
+    )
+    # 为 True 时入口文件夹作为 WebDAV 根目录下的第一层显示；为 False 时入口文件夹本身就是根目录。
+    webdav_expose_root_folder: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
     )
     last_ip: Mapped[str | None] = mapped_column(String(64))
     last_user_agent: Mapped[str | None] = mapped_column(String(500))

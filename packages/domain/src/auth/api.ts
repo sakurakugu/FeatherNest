@@ -9,6 +9,7 @@ import type {
   WebDAVCredentialCreatePayload,
   WebDAVCredentialCreateResponse,
   WebDAVCredentialInfo,
+  WebDAVCredentialUpdatePayload,
 } from './types'
 
 export async function 登录(payload: LoginPayload): Promise<void> {
@@ -47,6 +48,17 @@ export async function 创建WebDAV凭证(
 ): Promise<WebDAVCredentialCreateResponse> {
   const { data } = await api.post<WebDAVCredentialCreateResponse>(
     '/auth/webdav/credentials',
+    payload,
+  )
+  return data
+}
+
+export async function 更新WebDAV凭证(
+  id: string,
+  payload: WebDAVCredentialUpdatePayload,
+): Promise<WebDAVCredentialInfo> {
+  const { data } = await api.patch<WebDAVCredentialInfo>(
+    `/auth/webdav/credentials/${id}`,
     payload,
   )
   return data

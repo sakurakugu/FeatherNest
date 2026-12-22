@@ -205,7 +205,7 @@ export interface paths {
     delete: operations['\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__delete']
     options?: never
     head?: never
-    patch?: never
+    patch: operations['\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__patch']
     trace?: never
   }
   '/ai/chat': {
@@ -3330,15 +3330,16 @@ export interface components {
     }
     WebDAV____: {
       id: string
-      device_name: string
+      username: string
+      root_folder_id?: string | null
+      root_folder_name?: string | null
+      root_folder_path?: string | null
+      root_folder_exposed?: boolean
       created_at: string
       last_used_at: string
       last_ip?: string | null
       expires_at: string
       revoked_at?: string | null
-    }
-    'WebDAV______-Input': {
-      device_name?: string
     }
     'WebDAV______-Output': {
       token: string
@@ -3750,6 +3751,15 @@ export interface components {
     app__modules__auth__schemas______: {
       username: string
       password: string
+    }
+    app__modules__auth__webdav_api__WebDAV________1: {
+      username: string
+      root_folder_id: string
+      root_folder_exposed?: boolean
+    }
+    app__modules__auth__webdav_api__WebDAV________2: {
+      root_folder_id: string
+      root_folder_exposed?: boolean
     }
     'app__modules__comments__schemas______-Input': {
       path: string
@@ -4988,7 +4998,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['WebDAV______-Input']
+        'application/json': components['schemas']['app__modules__auth__webdav_api__WebDAV________1']
       }
     }
     responses: {
@@ -5026,6 +5036,39 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        session_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__auth__webdav_api__WebDAV________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WebDAV____']
+        }
       }
       422: {
         headers: {

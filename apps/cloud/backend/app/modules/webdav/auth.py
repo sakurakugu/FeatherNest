@@ -20,6 +20,7 @@ from app.modules.auth.device_service import (
     获取设备会话用户,
 )
 from app.modules.files.models import FileFolder
+from app.modules.webdav.service import WebDAV根
 from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.db.session import get_db
@@ -32,7 +33,7 @@ class WebDAV认证主体:
     """WebDAV 请求的认证结果与访问范围。"""
 
     user: 用户
-    root_folder: FileFolder | None = None
+    根: WebDAV根
     credential_id: object | None = None
 
 WebDAV认证域 = 'Basic realm="FeatherNest WebDAV", charset="UTF-8"'
@@ -158,7 +159,10 @@ async def 获取WebDAV用户(
             raise 构建未认证异常() from exc
         return WebDAV认证主体(
             user=user,
-            root_folder=root_folder,
+            根=WebDAV根(
+                folder=root_folder,
+                exposed=bool(getattr(session, "webdav_expose_root_folder", True)),
+            ),
             credential_id=session.id,
         )
 
@@ -190,7 +194,7 @@ async def 获取WebDAV用户(
         raise 构建未认证异常()
 
     await 清除登录失败(client_address)
-    return WebDAV认证主体(user=user, root_folder=None)
+    return WebDAV认证主体(user=user, 根=WebDAV根())
 
 
 __all__ = [

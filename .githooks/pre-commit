@@ -1,0 +1,65 @@
+#!/bin/sh
+
+# 提交前检查：校验 Alembic 迁移脚本的文件名与 revision 是否合规。
+
+fail=0
+
+# 仅检查本次暂存区中新增、复制、修改或重命名的迁移脚本。
+files=$(git diff --cached --name-only --diff-filter=ACMR -- 'apps/cloud/backend/alembic/versions/*.py')
+
+for file in $files; do
+    [ -n "$file" ] || continue
+    name=$(basename -- "$file")
+
+    # 文件名格式：YYYYMMDD_NN_小写蛇形描述.py
+    if ! printf '%s\n' "$name" | grep -Eq '^[0-9]{8}_[0-9]{2}_[a-z0-9]+(_[a-z0-9]+)*\.py$'; then
+        echo "❌ Alembic 迁移脚本文件名不合规：$file"
+        echo "   期望格式：YYYYMMDD_NN_小写蛇形描述.py"
+        echo "   例如：20261222_04_webdav_expose_root_folder.py"
+        fail=1
+        continue
+    fi
+
+    date_part=${name%%_*}
+    rest=${name#*_}
+    seq_part=${rest%%_*}
+
+    # 日期部分必须是有效日期。
+    if ! date -d "$date_part" +%Y%m%d >/dev/null 2>&1; then
+        echo "❌ Alembic 迁移脚本日期不合法：$file"
+        echo "   日期部分应为 YYYYMMDD 格式的有效日期，例如 20261222"
+        fail=1
+        continue
+    fi
+
+    # 迁移日期不能晚于提交当天，避免写成未来的日期。
+    today=$(date +%Y%m%d)
+    if [ "$date_part" -gt "$today" ]; then
+        echo "❌ Alembic 迁移脚本日期不能晚于今天：$file"
+        echo "   脚本日期：$date_part，今天：$today"
+        fail=1
+        continue
+    fi
+
+    # revision 必须与文件名前缀 YYYYMMDD_NN 一致，避免改名后遗漏同步。
+    expected_revision="${date_part}_${seq_part}"
+    actual_revision=$(
+        git show ":$file" 2>/dev/null \
+            | sed -nE "s/^revision[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" \
+            | head -n 1
+    )
+    if [ -z "$actual_revision" ]; then
+        echo "❌ Alembic 迁移脚本缺少 revision 定义：$file"
+        fail=1
+        continue
+    fi
+    if [ "$actual_revision" != "$expected_revision" ]; then
+        echo "❌ Alembic 迁移脚本 revision 与文件名不一致：$file"
+        echo "   文件名前缀：$expected_revision"
+        echo "   脚本 revision：$actual_revision"
+        fail=1
+        continue
+    fi
+done
+
+exit "$fail"
