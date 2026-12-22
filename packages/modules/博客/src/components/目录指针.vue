@@ -41,6 +41,8 @@ const props = defineProps<{
   toc: TocItem[]
   /** 目录内容容器，指针会绝对定位在它的坐标体系里 */
   container: HTMLElement | null
+  /** 目录所在的滚动容器，留空表示跟随窗口滚动 */
+  scrollRoot?: HTMLElement | null
 }>()
 
 const emit = defineEmits<{
@@ -175,6 +177,27 @@ let watchedContent: HTMLElement | null = null
 /** 已经通知给父组件的已走过节点数 */
 let reportedCovered = -1
 
+function 获取徽章相对位置(badge: HTMLElement, container: HTMLElement) {
+  // 使用 offset 链路计算相对坐标，避免面板入场缩放动画让测量的导轨坐标偏小。
+  let x = 0
+  let y = 0
+  let current: HTMLElement | null = badge
+  while (current && current !== container) {
+    x += current.offsetLeft
+    y += current.offsetTop
+    current = current.offsetParent instanceof HTMLElement ? current.offsetParent : null
+  }
+  if (current === container) {
+    return { x: x + badge.offsetWidth / 2, y: y + badge.offsetHeight / 2 }
+  }
+  const rect = badge.getBoundingClientRect()
+  const base = container.getBoundingClientRect()
+  return {
+    x: rect.left + rect.width / 2 - base.left,
+    y: rect.top + rect.height / 2 - base.top,
+  }
+}
+
 function measure() {
   const container = props.container
   if (!container || !container.offsetParent) return
@@ -182,16 +205,16 @@ function measure() {
   const badges = Array.from(container.querySelectorAll<HTMLElement>('.toc-badge'))
   if (!badges.length || badges.length !== props.toc.length) return
 
-  const base = container.getBoundingClientRect()
   const nodes = badges.map((badge) => {
-    const rect = badge.getBoundingClientRect()
+    const center = 获取徽章相对位置(badge, container)
     const numbered = badge.classList.contains('toc-badge-index')
+    const style = getComputedStyle(badge)
     return {
-      x: rect.left + rect.width / 2 - base.left,
-      y: rect.top + rect.height / 2 - base.top,
-      numberWidth: numbered ? rect.width : 0,
-      numberHeight: numbered ? rect.height : 0,
-      numberRadius: numbered ? Number.parseFloat(getComputedStyle(badge).borderTopLeftRadius) || 0 : 0,
+      x: center.x,
+      y: center.y,
+      numberWidth: numbered ? Number.parseFloat(style.width) || badge.offsetWidth : 0,
+      numberHeight: numbered ? Number.parseFloat(style.height) || badge.offsetHeight : 0,
+      numberRadius: numbered ? Number.parseFloat(style.borderTopLeftRadius) || 0 : 0,
     }
   })
 
@@ -305,6 +328,24 @@ function kick() {
   raf = requestAnimationFrame(tick)
 }
 
+function 获取滚动状态() {
+  const root = props.scrollRoot
+  if (root) {
+    return {
+      scrollTop: root.scrollTop,
+      viewportHeight: root.clientHeight,
+      maxScrollRemaining: root.scrollHeight - root.scrollTop - root.clientHeight,
+      topOffset: root.getBoundingClientRect().top,
+    }
+  }
+  return {
+    scrollTop: window.scrollY,
+    viewportHeight: window.innerHeight,
+    maxScrollRemaining: document.documentElement.scrollHeight - window.innerHeight - window.scrollY,
+    topOffset: 0,
+  }
+}
+
 function sync() {
   const current = geometry.value
   const container = props.container
@@ -317,15 +358,16 @@ function sync() {
     return
   }
 
-  const scrollY = window.scrollY
-  const viewportHeight = window.innerHeight
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - viewportHeight - scrollY)
+  const 滚动状态 = 获取滚动状态()
+  const scrollY = 滚动状态.scrollTop
+  const viewportHeight = 滚动状态.viewportHeight
+  const maxScroll = Math.max(0, 滚动状态.maxScrollRemaining)
   const readingLine = Math.min(READING_OFFSET, scrollY) + readHeaderHeight()
   const threshold = readingLine + Math.max(0, viewportHeight - readingLine - maxScroll)
 
   const tops = props.toc.map((item) => {
     const element = document.getElementById(item.id)
-    return element ? element.getBoundingClientRect().top : Number.POSITIVE_INFINITY
+    return element ? element.getBoundingClientRect().top - 滚动状态.topOffset : Number.POSITIVE_INFINITY
   })
 
   let currentIndex = -1
@@ -382,21 +424,26 @@ function handleResize() {
   sync()
 }
 
+let 已绑定滚动目标: HTMLElement | Window = window
+
 function bindEvents() {
-  window.addEventListener('scroll', handleScroll, { passive: true })
-  window.addEventListener('wheel', markUserScrolled, { passive: true })
-  window.addEventListener('touchstart', markUserScrolled, { passive: true })
-  window.addEventListener('pointerdown', markUserScrolled)
-  window.addEventListener('keydown', markUserScrolled)
+  已绑定滚动目标 = props.scrollRoot ?? window
+  const target = 已绑定滚动目标 as EventTarget
+  target.addEventListener('scroll', handleScroll as EventListener, { passive: true })
+  target.addEventListener('wheel', markUserScrolled as EventListener, { passive: true })
+  target.addEventListener('touchstart', markUserScrolled as EventListener, { passive: true })
+  target.addEventListener('pointerdown', markUserScrolled as EventListener)
+  target.addEventListener('keydown', markUserScrolled as EventListener)
   window.addEventListener('resize', handleResize)
 }
 
 function unbindEvents() {
-  window.removeEventListener('scroll', handleScroll)
-  window.removeEventListener('wheel', markUserScrolled)
-  window.removeEventListener('touchstart', markUserScrolled)
-  window.removeEventListener('pointerdown', markUserScrolled)
-  window.removeEventListener('keydown', markUserScrolled)
+  const target = 已绑定滚动目标 as EventTarget
+  target.removeEventListener('scroll', handleScroll as EventListener)
+  target.removeEventListener('wheel', markUserScrolled as EventListener)
+  target.removeEventListener('touchstart', markUserScrolled as EventListener)
+  target.removeEventListener('pointerdown', markUserScrolled as EventListener)
+  target.removeEventListener('keydown', markUserScrolled as EventListener)
   window.removeEventListener('resize', handleResize)
 }
 
@@ -437,6 +484,20 @@ watch(
   { flush: 'post' },
 )
 
+watch(
+  () => props.scrollRoot,
+  () => {
+    unbindEvents()
+    bindEvents()
+    placed = false
+    pinned = null
+    reportedCovered = -1
+    measure()
+    sync()
+  },
+  { flush: 'post' },
+)
+
 watch(geometry, () => {
   if (!geometry.value) return
   nextTick(() => {
@@ -467,7 +528,12 @@ onBeforeUnmount(() => {
   }
 })
 
-defineExpose({ scrollToIndex })
+function refresh() {
+  measure()
+  sync()
+}
+
+defineExpose({ scrollToIndex, refresh })
 </script>
 
 <template>

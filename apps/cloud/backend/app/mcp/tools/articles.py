@@ -94,7 +94,9 @@ class 文章列表参数(BaseModel):
     category_filter: str = Field(default="all", description="分类 ID，all 为全部，uncategorized 为未分类")
     organization_state: Literal["inbox", "organized", "archived"] | None = None
     status: Literal["private", "login_required", "public", "pending"] | None = None
-    tag_id: UUID | None = None
+    tag_ids: list[UUID] | None = Field(
+        default=None, description="文章标签 ID 列表，至少匹配其中一个标签即命中"
+    )
     search: str | None = Field(default=None, max_length=200)
     sort_by: Literal["title", "status", "organization_state", "category", "tags", "word_count", "last_edited_at"] = "last_edited_at"
     sort_order: Literal["asc", "desc"] = "desc"
@@ -261,7 +263,9 @@ def _元信息更新载荷(args: dict[str, Any]) -> 文章更新:
 async def articles_list(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
     """查询当前用户自己的文章列表。"""
     body = 文章列表参数.model_validate(args)
-    response = await 列出我的文章(_获取MCP会话(context), user=context.user, **body.model_dump())
+    response = await 列出我的文章(
+        _获取MCP会话(context), user=context.user, **body.model_dump()
+    )
     return {
         "items": [item.model_dump(mode="json") for item in response.items],
         "total": response.total,

@@ -3,8 +3,6 @@ import { ref, watch } from 'vue'
 import {
   ElAlert,
   ElButton,
-  ElCollapse,
-  ElCollapseItem,
   ElDialog,
   ElEmpty,
   ElInput,
@@ -296,18 +294,6 @@ function 选定目录(value: { folderId: string | null; path: string }) {
                   <ElButton size="small" @click="复制(新密钥.secret_access_key)">复制</ElButton>
                 </div>
               </ElAlert>
-              <ElCollapse>
-                <ElCollapseItem title="已实现的 S3 能力" name="supported">
-                  <ul>
-                    <li v-for="item in 设置.supported" :key="item">{{ item }}</li>
-                  </ul>
-                </ElCollapseItem>
-                <ElCollapseItem v-if="设置.pending.length" title="尚未实现的 S3 能力" name="pending">
-                  <ul>
-                    <li v-for="item in 设置.pending" :key="item">{{ item }}</li>
-                  </ul>
-                </ElCollapseItem>
-              </ElCollapse>
             </template>
           </div>
         </div>

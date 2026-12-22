@@ -81,12 +81,10 @@ async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
 }
 
 /* 文章内音频链接：保留原链接跳转，仅在链接前增加一个独立的播放按钮。 */
+/* 只让播放圆钮参与行内排版，链接文字保持与普通链接相同的基线，避免整段下移。 */
 .post-content-wrap :deep(.article-audio-link) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.32em;
-  max-width: 100%;
-  vertical-align: -0.3em;
+  display: inline;
+  vertical-align: baseline;
 }
 
 .post-content-wrap :deep(.article-audio-button) {
@@ -96,8 +94,10 @@ async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
   place-items: center;
   width: 1.55em;
   height: 1.55em;
-  margin: 0;
+  margin: 0 0.32em 0 0;
   padding: 0;
+  /* 圆钮底边与链接下划线对齐，文字仍保持普通链接基线。 */
+  vertical-align: baseline;
   border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
   border-radius: 50%;
   color: var(--primary);

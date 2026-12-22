@@ -2,6 +2,7 @@
 /* global HTMLElement, IntersectionObserver, MouseEvent */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BlogTocPointer from './目录指针.vue';
+import { 使用目录指针设置 } from '../composables/使用目录指针设置'
 
 const props = defineProps<{
   toc: Array<{ id: string; text: string; level: number }>
@@ -11,6 +12,7 @@ const emit = defineEmits<{
   (e: 'item-click', id: string): void
 }>()
 
+const { 已启用: 目录箭头已启用 } = 使用目录指针设置(true)
 const tocContentRef = ref<HTMLElement | null>(null)
 const tocScrollRef = ref<HTMLElement | null>(null)
 const indicatorRef = ref<HTMLElement | null>(null)
@@ -196,6 +198,7 @@ onBeforeUnmount(cleanup)
     <div ref="tocScrollRef" class="toc-scroll-container">
       <div ref="tocContentRef" class="toc-content">
         <BlogTocPointer
+          v-if="目录箭头已启用"
           ref="pointerRef"
           :toc="toc"
           :container="tocContentRef"

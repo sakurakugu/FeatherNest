@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, watch } from 'vue'
 import { BlogHomeMainContent, 使用博客首页 } from '@feathernest/module-blog/home'
-import { MusicPlayerWidget, 使用音乐播放器 } from '@feathernest/module-music'
 import AppFooter from '../../../app/components/应用页脚.vue'
 import BlogBanner from '../components/博客横幅.vue'
 import BlogHomeMobileWidgets from '../components/首页移动端组件.vue'
 import BlogHomeSidebarLeft from '../components/首页左侧栏.vue'
 import BlogHomeSidebarRight from '../components/首页右侧栏.vue'
 import { 使用视口 } from '../../../shared/composables/使用视口'
+import { 使用浮动文章目录存储 } from '../../../app/stores/浮动文章目录'
 
-const FloatingToc = defineAsyncComponent(() => import('../components/浮动目录.vue'))
 const AboutView = defineAsyncComponent(() => import('../components/关于页面.vue'))
 const FriendLinksView = defineAsyncComponent(() => import('../components/友链组件.vue'))
 const GalleryView = defineAsyncComponent(() => import('../components/相册视图.vue'))
@@ -26,10 +25,7 @@ const DynamicView = defineAsyncComponent(() => import('../components/动态视�
 const { width, isMobileViewport } = 使用视口()
 const shouldRenderLeftSidebar = computed(() => width.value >= 768)
 const shouldRenderRightSidebar = computed(() => width.value >= 1280)
-const { state: 音乐播放器状态 } = 使用音乐播放器()
-const 显示移动端悬浮音乐播放器 = computed(
-  () => !shouldRenderLeftSidebar.value && 音乐播放器状态.value.playlist.length > 0,
-)
+
 const extraViews = {
   friends: FriendLinksView,
   about: AboutView,
@@ -81,6 +77,14 @@ const {
   toggleFilterBar,
   switchFeedType,
 } = 使用博客首页()
+
+const 浮动文章目录 = 使用浮动文章目录存储()
+watch(
+  articleToc,
+  (items) => 浮动文章目录.设置目录(items),
+  { immediate: true },
+)
+onBeforeUnmount(() => 浮动文章目录.清空目录())
 </script>
 
 <template>
@@ -167,13 +171,6 @@ const {
       </div>
     </div>
 
-    <!-- 浮动文章目录 -->
-    <FloatingToc v-if="articleSlug && articleToc.length" :toc="articleToc" />
-
-    <!-- 手机端没有左侧栏，播放文章音频时在左下角保留悬浮播放器。 -->
-    <div v-if="显示移动端悬浮音乐播放器" class="mobile-music-dock">
-      <MusicPlayerWidget />
-    </div>
   </div>
 </template>
 
@@ -243,14 +240,6 @@ const {
 .dark .blog-home.is-overlay-mode {
   --card-bg: rgba(15, 23, 42, var(--overlay-card-opacity-strong));
   --card-bg-transparent: rgba(15, 23, 42, var(--overlay-card-opacity));
-}
-
-.mobile-music-dock {
-  position: fixed;
-  left: 0.75rem;
-  bottom: calc(0.75rem + var(--app-safe-area-bottom, 0px));
-  z-index: 1100;
-  width: min(19rem, calc(100vw - 5.5rem));
 }
 
 /* Main Panel */

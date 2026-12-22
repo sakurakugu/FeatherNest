@@ -2,16 +2,22 @@
 import { RefreshLeft } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
+import { 使用目录指针设置 } from '@feathernest/module-blog'
 import { GlassRangeSlider, ThemeHuePanel } from '@feathernest/ui'
 import { ElIcon, ElSwitch } from 'element-plus'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { 使用主题存储 } from '../../../shared/stores/theme'
 import { 判断是否控制台路由 } from '../../router/route-meta'
+import { 使用视口 } from '../../../shared/composables/使用视口'
 
 const route = useRoute()
 const theme = 使用主题存储()
 const blogAppearance = 使用博客外观存储()
+const { isMobileViewport } = 使用视口()
+const { 已启用: 目录箭头已启用, 设置启用: 设置目录箭头 } = 使用目录指针设置(
+  () => !isMobileViewport.value,
+)
 
 const defaultHue = theme.defaultHue
 const supportsBlogWallpaperSettings = computed(() => !判断是否控制台路由(route))
@@ -392,6 +398,15 @@ function setGridLayout() {
           </svg>
           <span class="layout-label">网格</span>
         </button>
+      </div>
+      <div class="setting-switch-row toc-pointer-row">
+        <Icon icon="material-symbols:near-me-rounded" class="row-icon" />
+        <span class="setting-switch-label">目录箭头</span>
+        <ElSwitch
+          :model-value="目录箭头已启用"
+          aria-label="目录箭头"
+          @update:model-value="设置目录箭头"
+        />
       </div>
     </div>
   </div>

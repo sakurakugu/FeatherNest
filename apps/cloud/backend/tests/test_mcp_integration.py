@@ -147,6 +147,18 @@ class MCP接入基础测试(unittest.TestCase):
         self.assertNotIn("content", list_schema.get("properties", {}))
         self.assertNotIn("content", summary_schema.get("properties", {}))
 
+    def test_文章列表工具支持多个标签筛选(self) -> None:
+        """MCP 文章列表使用 tag_ids 数组，与站内文章列表的筛选能力一致。"""
+        tools = {item["function"]["name"]: item["function"] for item in 构建OpenAI工具定义()}
+        properties = tools["articles__list"]["parameters"].get("properties", {})
+
+        self.assertNotIn("tag_id", properties)
+        tag_ids = properties["tag_ids"]
+        array_schema = tag_ids if tag_ids.get("type") == "array" else next(
+            option for option in tag_ids.get("anyOf", []) if option.get("type") == "array"
+        )
+        self.assertEqual(array_schema["items"]["format"], "uuid")
+
     def test_文章大纲包含片段哈希且不返回正文(self) -> None:
         """Markdown 大纲只返回定位信息和哈希。"""
         content = "# 标题\n正文\n## 小节\n内容\n# 第二章\n结尾\n"
