@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { MomentComposeCard, 获取已发布动态, type PublishedMoment } from '@feathernest/module-moments'
-import { BlogMomentCard, BlogPagination } from '@feathernest/module-blog'
+import { BlogMomentCard, ContentPagination } from '@feathernest/module-blog'
 import '../styles/页面公共.css'
 
 const 每页数量 = 10
@@ -213,7 +213,7 @@ onMounted(() => {
         />
       </div>
       <div class="ff-pagination-wrap">
-        <BlogPagination
+        <ContentPagination
           :current-page="当前页"
           :total-pages="总页数"
           @update:current-page="切换页"

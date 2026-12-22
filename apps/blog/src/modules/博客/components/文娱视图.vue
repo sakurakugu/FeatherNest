@@ -14,8 +14,9 @@ import {
   type MediaStatus,
   type MediaType,
 } from '@feathernest/module-media'
+import { ContentPagination } from '@feathernest/module-blog'
 import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
-import { ContentPagination, ContentTabs, type ContentTabItem } from '@feathernest/ui'
+import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

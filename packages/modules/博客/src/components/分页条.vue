@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { 注册浮动分页, 更新浮动分页, 注销浮动分页 } from '../floatingPagination'
+import { computed, nextTick, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
     currentPage: number
     totalPages: number
     ariaLabel?: string
-    /** 原分页器不在视口时，是否允许在底部浮动展示。 */
-    floating?: boolean
   }>(),
-  { ariaLabel: '分页导航', floating: true },
+  { ariaLabel: '分页导航' },
 )
 
 const emit = defineEmits<{
@@ -34,7 +31,7 @@ function 生成页码(current: number, total: number): (number | '...')[] {
 }
 
 const 页码列表 = computed(() => 生成页码(props.currentPage, props.totalPages))
-const 分页根元素 = ref<globalThis.HTMLElement | null>(null)
+const 根元素 = ref<globalThis.HTMLElement | null>(null)
 const 跳转模式 = ref(false)
 const 展开的省略号索引 = ref<number | null>(null)
 const 跳转值 = ref('')
@@ -43,7 +40,7 @@ const 最大页码位数 = computed(() => String(Math.max(1, props.totalPages)).
 function 聚焦输入框() {
   void nextTick(() => {
     // 省略号输入框在 v-for 中，直接取 ref 会得到数组；通过组件根节点查找唯一的当前输入框。
-    const 输入框 = 分页根元素.value?.querySelector<globalThis.HTMLInputElement>('.jump-input')
+    const 输入框 = 根元素.value?.querySelector<globalThis.HTMLInputElement>('.jump-input')
     if (!输入框) return
     输入框.focus()
     输入框.select()
@@ -98,107 +95,10 @@ watch(
     if (跳转模式.value) 关闭跳转()
   },
 )
-
-let 浮动分页标识: symbol | null = null
-let 分页观察器: IntersectionObserver | null = null
-let 布局观察器: ResizeObserver | null = null
-
-function 计算中心X(element: globalThis.HTMLElement): number {
-  const rect = element.getBoundingClientRect()
-  return rect.left + rect.width / 2
-}
-
-function 判断在视口内(element: globalThis.HTMLElement): boolean {
-  const rect = element.getBoundingClientRect()
-  return (
-    rect.bottom > 0 &&
-    rect.top < globalThis.innerHeight &&
-    rect.right > 0 &&
-    rect.left < globalThis.innerWidth
-  )
-}
-
-function 停止浮动跟踪() {
-  分页观察器?.disconnect()
-  分页观察器 = null
-  布局观察器?.disconnect()
-  布局观察器 = null
-  if (浮动分页标识) {
-    注销浮动分页(浮动分页标识)
-    浮动分页标识 = null
-  }
-}
-
-function 启动浮动跟踪() {
-  停止浮动跟踪()
-  if (!props.floating || props.totalPages <= 1) return
-  const 元素 = 分页根元素.value
-  if (!元素) return
-  浮动分页标识 = 注册浮动分页({
-    当前页: props.currentPage,
-    总页数: props.totalPages,
-    标签: props.ariaLabel,
-    原始元素: 元素,
-    中心X: 计算中心X(元素),
-    在视口内: 判断在视口内(元素),
-    转到: 跳转,
-  })
-  if (typeof ResizeObserver !== 'undefined' && 元素.parentElement) {
-    // 侧栏展开/收起或窗口尺寸变化时，原分页器的水平中心也可能变化。
-    布局观察器 = new ResizeObserver(() => {
-      if (!浮动分页标识) return
-      更新浮动分页(浮动分页标识, {
-        中心X: 计算中心X(元素),
-        在视口内: 判断在视口内(元素),
-      })
-    })
-    布局观察器.observe(元素.parentElement)
-  }
-  if (typeof IntersectionObserver === 'undefined') return
-  分页观察器 = new IntersectionObserver(
-    (entries) => {
-      const 最新 = entries[entries.length - 1]
-      if (!最新 || !浮动分页标识) return
-      更新浮动分页(浮动分页标识, { 在视口内: 最新.isIntersecting })
-    },
-    { threshold: 0 },
-  )
-  分页观察器.observe(元素)
-}
-
-watch(
-  [() => props.totalPages, () => props.floating],
-  () => {
-    停止浮动跟踪()
-    if (props.floating && props.totalPages > 1) 启动浮动跟踪()
-  },
-  { flush: 'post' },
-)
-
-watch([() => props.currentPage, () => props.ariaLabel], () => {
-  if (浮动分页标识) {
-    更新浮动分页(浮动分页标识, {
-      当前页: props.currentPage,
-      总页数: props.totalPages,
-      标签: props.ariaLabel,
-    })
-  }
-})
-
-onMounted(() => {
-  if (props.floating && props.totalPages > 1) 启动浮动跟踪()
-})
-
-onBeforeUnmount(停止浮动跟踪)
 </script>
 
 <template>
-  <nav
-    v-if="props.totalPages > 1"
-    ref="分页根元素"
-    class="firefly-pagination"
-    :aria-label="props.ariaLabel"
-  >
+  <nav ref="根元素" class="firefly-pagination" :aria-label="props.ariaLabel">
     <!-- 移动端简化为上一页 / 当前页 / 总页数 / 下一页，当前页可点击输入跳转。 -->
     <div class="mobile-pagination">
       <button

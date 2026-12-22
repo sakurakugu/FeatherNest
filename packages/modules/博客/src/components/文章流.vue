@@ -10,7 +10,7 @@ import type { BlogFeedType } from '../view'
 import { 使用博客外观存储 } from '../store'
 import AnnouncementList from './公告轮播.vue'
 import MomentFeedCard from './动态卡片.vue'
-import ArchivePagination from './归档分页.vue'
+import ContentPagination from './ContentPagination.vue'
 import ArticleFeedCard from '@feathernest/module-articles/components/文章卡片.vue'
 
 const props = defineProps<{
@@ -239,7 +239,7 @@ defineExpose({
         </ElSkeleton>
 
         <div v-if="totalPages > 1" class="pagination">
-          <ArchivePagination
+          <ContentPagination
             :current-page="currentPage"
             :total-pages="totalPages"
             @update:current-page="handlePageChange"
@@ -317,7 +317,7 @@ defineExpose({
         </ElSkeleton>
 
         <div v-if="totalPages > 1" class="pagination">
-          <ArchivePagination
+          <ContentPagination
             :current-page="currentPage"
             :total-pages="totalPages"
             @update:current-page="handlePageChange"

@@ -4,7 +4,7 @@ import { Icon } from '@iconify/vue'
 import { 获取API错误消息 } from '@feathernest/api'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import type { CommentVisibilityMode } from '@feathernest/domain/system'
-import { ContentPagination, UniversalAvatar, 格式化完整时间, 格式化相对时间 } from '@feathernest/ui'
+import { UniversalAvatar, 格式化完整时间, 格式化相对时间 } from '@feathernest/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { ElButton, ElIcon, ElMessage, ElSkeleton } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -16,6 +16,7 @@ import type {
   CommentView,
 } from '../comments/types'
 import CommentEditor from './评论编辑器.vue'
+import ContentPagination from './ContentPagination.vue'
 
 /**
  * 博客评论面板：玻璃卡片外观 + 两级回复 + 点赞 + 表情 + 分页 + 排序。
