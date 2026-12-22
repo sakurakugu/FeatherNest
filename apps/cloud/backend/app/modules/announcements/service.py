@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.announcements.models import Announcement
 from app.modules.announcements.schemas import (
     AnnouncementCreate,
@@ -78,7 +79,7 @@ async def 列出公告(
     total = count_result.scalar() or 0
 
     排序列 = {
-        "title": Announcement.title,
+        "title": 中文自然排序(Announcement.title),
         "created_at": Announcement.created_at,
         "updated_at": Announcement.updated_at,
         "deleted_at": Announcement.deleted_at,

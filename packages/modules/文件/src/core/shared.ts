@@ -1,3 +1,5 @@
+import { 比较中文自然顺序 as 比较文本 } from '@feathernest/ui'
+
 import type {
   FileFolderItem,
   FileItem,
@@ -5,6 +7,8 @@ import type {
   FileSearchFolderItem,
   FileTreeNode,
 } from '../types'
+
+export { 比较文本 }
 
 export type 资源类型 = 'folder' | 'file'
 export type 右键菜单范围 = 'blank' | 'folder' | 'file'
@@ -105,12 +109,6 @@ export function 是否匹配搜索关键词(name: string, keyword: string) {
     return true
   }
   return name.toLowerCase().includes(normalizedKeyword)
-}
-
-const 名称排序器 = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-
-export function 比较文本(a: string, b: string) {
-  return 名称排序器.compare(a, b)
 }
 
 export function 比较时间(a: string, b: string) {

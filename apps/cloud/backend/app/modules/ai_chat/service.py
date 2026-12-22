@@ -38,6 +38,7 @@ from app.modules.ai_chat.schemas import (
     AI测试响应,
 )
 from app.modules.users.models import 用户
+from app.shared.db.sorting import 中文自然排序
 from app.shared.db.session import async_session_factory
 from app.shared.kernel.config import settings
 from app.shared.kernel.logger import get_logger
@@ -486,6 +487,8 @@ async def 列出AI调用日志(
         filters.append(AI调用日志.source == source)
     total = int(await db.scalar(select(func.count()).select_from(AI调用日志).where(*filters)) or 0)
     column = getattr(AI调用日志, sort_by)
+    if sort_by == "model":
+        column = 中文自然排序(column)
     order = column.asc().nulls_last() if sort_order == "asc" else column.desc().nulls_last()
     records = await db.scalars(
         select(AI调用日志)

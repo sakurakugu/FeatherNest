@@ -38,6 +38,7 @@ import {
   PencilEditIcon,
   RefreshButton,
   SortDirectionIcon,
+  比较中文自然顺序 as 比较文本,
   补足刷新时长,
 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
@@ -235,10 +236,6 @@ function 重置当前排序() {
   void 刷新历史().catch(报错)
 }
 
-function 比较文本(left: string, right: string) {
-  return left.localeCompare(right, 'zh-CN')
-}
-
 function 比较时间(left: string | null, right: string | null, direction: 1 | -1) {
   if (!left && !right) return 0
   if (!left) return 1
@@ -294,7 +291,7 @@ const 排序任务列表 = computed(() => {
       case 'next_run_at':
         return 比较时间(left.next_run_at, right.next_run_at, direction)
     }
-    return result * direction || 比较文本(left.name, right.name)
+    return result * direction || 比较文本(left.name, right.name) || left.id.localeCompare(right.id)
   })
 })
 

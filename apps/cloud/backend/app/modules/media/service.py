@@ -9,10 +9,11 @@ from typing import cast as type_cast
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import String, case, cast as sql_cast, func, or_, select
+from sqlalchemy import String, case, cast as sql_cast, func, or_, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.media.models import 文娱资源, 文娱外部来源, 文娱条目
 from app.modules.media.schemas import (
     允许的文娱主分类,
@@ -379,7 +380,7 @@ async def 列出文娱(
         "updated_at": 文娱条目.updated_at,
         "created_at": 文娱条目.created_at,
         "deleted_at": 文娱条目.deleted_at,
-        "title": 文娱条目.title,
+        "title": 中文自然排序(文娱条目.title),
         # 分类与状态按管理页选项顺序排列，避免内部英文值影响显示顺序。
         "media_type": case(
             {值: 序号 for 序号, 值 in enumerate(("game", "novel", "book", "anime", "comic", "movie", "tv", "music", "other"))},
@@ -390,10 +391,11 @@ async def 列出文娱(
             value=文娱条目.status,
         ),
         "rating": 文娱条目.rating,
-        "creator": func.nullif(文娱条目.creator, ""),
-        "genres": 文娱条目.genres,
-        "tags": 文娱条目.tags,
-        "personal_tags": 文娱条目.personal_tags,
+        "creator": 中文自然排序(func.nullif(文娱条目.creator, "")),
+        # 仅调整 SQLAlchemy 的排序表达式类型，数据库仍逐项比较原数组。
+        "genres": 中文自然排序(type_coerce(文娱条目.genres, String)),
+        "tags": 中文自然排序(type_coerce(文娱条目.tags, String)),
+        "personal_tags": 中文自然排序(type_coerce(文娱条目.personal_tags, String)),
         "is_visible": 文娱条目.is_visible,
         "release_date": 文娱条目.release_date,
     }

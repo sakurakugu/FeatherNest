@@ -11,6 +11,8 @@ from sqlalchemy import case, func, literal, or_, select, union_all
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
+from app.shared.kernel.logger import get_logger
 from app.modules.articles.models import 文章, 文章图片, 文章标签, 文章状态, 分类, 标签, 博客发布
 from app.modules.articles.permissions import (
     构建博客可见文章条件,
@@ -42,6 +44,8 @@ from app.shared.engagement import (
     移除集合成员,
 )
 from app.shared.kernel.pagination import PaginatedResponse
+
+logger = get_logger(__name__)
 
 全部文章分类筛选值 = "all"
 未分类文章分类筛选值 = "uncategorized"
@@ -298,6 +302,7 @@ async def 列出我的文章(
     is_deleted: bool = False,
 ) -> PaginatedResponse:
     """获取当前用户的文章列表，筛选与排序在分页前执行。"""
+    logger.debug("查询文章管理列表：排序字段=%s，方向=%s，页码=%s", sort_by, sort_order, page)
     query = 文章查询()
     query = query.where(文章.is_deleted.is_(is_deleted))
     发布状态 = func.coalesce(
@@ -324,16 +329,16 @@ async def 列出我的文章(
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     分类名 = select(分类.name).where(分类.id == 文章.category_id).scalar_subquery()
     标签名 = (
-        select(func.string_agg(标签.name, aggregate_order_by(literal(","), 标签.name.asc())))
+        select(func.string_agg(标签.name, aggregate_order_by(literal(","), 中文自然排序(标签.name).asc(), 标签.id.asc())))
         .select_from(文章标签).join(标签, 标签.id == 文章标签.tag_id)
         .where(文章标签.article_id == 文章.id).scalar_subquery()
     )
     排序列 = {
-        "title": 文章.title,
+        "title": 中文自然排序(文章.title),
         "status": case((发布状态 == "private", 0), (发布状态 == "login_required", 1), else_=2),
         "organization_state": 文章.organization_state,
-        "category": func.coalesce(分类名, ""),
-        "tags": func.coalesce(标签名, ""),
+        "category": 中文自然排序(func.coalesce(分类名, "")),
+        "tags": 中文自然排序(func.coalesce(标签名, "")),
         "word_count": 文章.word_count,
         "last_edited_at": 文章.last_edited_at,
     }[sort_by]

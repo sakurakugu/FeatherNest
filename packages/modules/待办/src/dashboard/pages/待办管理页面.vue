@@ -20,6 +20,7 @@ import {
   RefreshButton,
   SortDirectionIcon,
   TagInlineInput,
+  比较中文自然顺序,
   使用路由搜索同步,
   补足刷新时长,
 } from '@feathernest/ui'
@@ -291,7 +292,7 @@ const 普通视图列表 = computed(() => {
     }
     let 结果: number
     if (field === 'title') {
-      结果 = 左.title.localeCompare(右.title, 'zh-CN')
+      结果 = 比较中文自然顺序(左.title, 右.title)
     } else if (field === 'end_date') {
       结果 = 时间戳(左.end_date) - 时间戳(右.end_date)
     } else if (field === 'status') {
@@ -304,7 +305,7 @@ const 普通视图列表 = computed(() => {
       结果 = 左.created_at.localeCompare(右.created_at)
     }
     if (结果 === 0) {
-      return 左.created_at.localeCompare(右.created_at)
+      return 左.created_at.localeCompare(右.created_at) || 左.id.localeCompare(右.id)
     }
     return 结果 * 方向
   })

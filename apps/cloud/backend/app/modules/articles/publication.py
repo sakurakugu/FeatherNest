@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.articles.models import 文章, 博客发布
 from app.modules.articles.queries import 获取我的文章
 from app.modules.articles.schemas import 分类信息, 标签信息, 博客发布请求
@@ -113,7 +114,7 @@ async def 列出博客管理(
     可排序列 = {
         "updated_at": 文章.last_edited_at,
         "published_at": 发布更新列,
-        "title": 文章.title,
+        "title": 中文自然排序(文章.title),
         "status": 发布状态列,
         "visibility": case((可见性列 == "public", 0), (可见性列 == "login_required", 1), else_=None),
         "word_count": 文章.word_count,

@@ -9,6 +9,7 @@ from sqlalchemy import func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.users.models import 用户
 from app.modules.files.folders import (
     get_folder_or_404,
@@ -116,7 +117,7 @@ async def 读取资源分页(
     else:
         items = files.subquery()
     columns = items.c
-    title = columns.name.collate("file_name_zh")
+    title = 中文自然排序(columns.name)
     folder_first = columns.folder.desc()
     if sort.startswith("size"):
         order = [folder_first, columns.size.desc() if sort == "size-desc" else columns.size, title]

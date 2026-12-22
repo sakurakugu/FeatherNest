@@ -14,7 +14,7 @@ import {
   获取WebDAV凭证,
   获取全部登录会话,
 } from '@feathernest/domain/auth'
-import { AppIconButton, RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
+import { AppIconButton, RefreshButton, SortDirectionIcon, 比较中文自然顺序 as 比较会话文本, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import {
   ElAlert,
@@ -127,10 +127,6 @@ function 会话排序图标(field: SessionSortField) {
     return ''
   }
   return 会话排序方向.value
-}
-
-function 比较会话文本(left: string, right: string) {
-  return left.localeCompare(right, 'zh-CN')
 }
 
 function 比较会话时间(left: string, right: string) {

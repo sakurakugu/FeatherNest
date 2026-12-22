@@ -10,6 +10,7 @@ from sqlalchemy import asc, delete as sql_delete, desc, func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.users.models import 用户
 from app.modules.todos.models import RecurrenceType, Todo, TodoCompletionEvent, TodoStatus, TodoTag, TodoTagRelation
 from app.modules.todos.schemas import TodoCreate, TodoTagRead, TodoUpdate
@@ -409,10 +410,12 @@ async def list_todos(
         query = query.where(Todo.is_pinned == is_pinned)
 
     sort_column = getattr(Todo, sort_by, Todo.created_at)
+    if sort_by == "title":
+        sort_column = 中文自然排序(sort_column)
     if sort_desc:
-        query = query.order_by(desc(Todo.is_pinned), desc(sort_column), desc(Todo.created_at))
+        query = query.order_by(desc(Todo.is_pinned), desc(sort_column), desc(Todo.created_at), Todo.id.asc())
     else:
-        query = query.order_by(desc(Todo.is_pinned), asc(sort_column), asc(Todo.created_at))
+        query = query.order_by(desc(Todo.is_pinned), asc(sort_column), asc(Todo.created_at), Todo.id.asc())
 
     result = await db.execute(query)
     todos = list(result.scalars().all())

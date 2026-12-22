@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.scheduled_tasks import service
 from app.modules.scheduled_tasks.models import 定时任务, 任务运行
 from app.modules.scheduled_tasks.runner import 查找运行时
@@ -256,7 +257,7 @@ async def 运行历史(
         query = query.where(任务运行.status == status)
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
     sort_columns = {
-        "task_name": 任务运行.task_name,
+        "task_name": 中文自然排序(任务运行.task_name),
         "trigger": 任务运行.trigger,
         "status": 任务运行.status,
         "started_at": func.coalesce(任务运行.started_at, 任务运行.created_at),
@@ -271,7 +272,7 @@ async def 运行历史(
     runs = (
         (
             await db.execute(
-                query.order_by(order, 任务运行.created_at.desc())
+                query.order_by(order, 任务运行.created_at.desc(), 任务运行.id.asc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )

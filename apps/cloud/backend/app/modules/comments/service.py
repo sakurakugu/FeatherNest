@@ -20,6 +20,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.comments.models import 评论, 评论状态
 from app.modules.comments.schemas import (
     评论信息,
@@ -539,8 +540,8 @@ async def 列出管理评论(
     排序列映射 = {
         "created_at": 评论.created_at,
         "like_count": 评论.like_count,
-        "nickname": 评论.nickname,
-        "target_title": 评论.target_title,
+        "nickname": 中文自然排序(评论.nickname),
+        "target_title": 中文自然排序(评论.target_title),
     }
     排序列 = 排序列映射[sort_by]
     排序方向 = 排序列.asc() if sort_order == "asc" else 排序列.desc()

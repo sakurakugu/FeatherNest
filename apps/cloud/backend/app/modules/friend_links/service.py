@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.friend_links.models import 友链, 友链状态
 from app.modules.friend_links.schemas import (
     友链创建,
@@ -99,6 +100,8 @@ async def 列出友链(
         query = query.where(友链.is_auto_exchange.is_(is_auto_exchange))
 
     sort_column = getattr(友链, sort_by or ("deleted_at" if is_deleted else "created_at"))
+    if sort_by in {"name", "category", "contact_name"}:
+        sort_column = 中文自然排序(sort_column)
     order = sort_column.asc() if sort_order == "asc" else sort_column.desc()
     id_order = 友链.id.asc() if sort_order == "asc" else 友链.id.desc()
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0

@@ -11,6 +11,8 @@ from sqlalchemy import func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.shared.db.sorting import 中文自然排序
+from app.shared.kernel.logger import get_logger
 from app.modules.files.models import File, FilePurpose
 from app.modules.files.presentation import 构建文件读取
 from app.modules.files.schemas import FileRead
@@ -18,6 +20,8 @@ from app.modules.materials.models import 资料, 资料标签, 资料标签关�
 from app.modules.materials.schemas import 资料创建, 资料信息, 资料批量状态更新, 资料更新, 资料标签信息, 资料资产信息, 资料资产输入
 from app.modules.users.models import 用户
 from app.shared.kernel.pagination import PaginatedResponse
+
+logger = get_logger(__name__)
 
 
 def utcnow() -> datetime:
@@ -227,7 +231,7 @@ def _构建资料排序表达式(sort_by: str | None):
     if not sort_by:
         return None
     if sort_by == "title":
-        return func.coalesce(资料.title, "")
+        return 中文自然排序(func.coalesce(资料.title, ""))
     if sort_by == "content":
         return func.length(func.coalesce(资料.content_text, ""))
     if sort_by == "type":
@@ -235,7 +239,7 @@ def _构建资料排序表达式(sort_by: str | None):
     if sort_by == "tag":
         # 按资料名下最小的标签名排序，无标签的资料排到最后
         return (
-            select(func.min(资料标签.name))
+            select(func.min(中文自然排序(资料标签.name)))
             .select_from(资料标签)
             .join(资料标签关联, 资料标签关联.tag_id == 资料标签.id, isouter=False)
             .where(资料标签关联.material_id == 资料.id)
@@ -290,6 +294,7 @@ async def 列出资料(
     sort_order: str = "desc",
 ) -> PaginatedResponse:
     """获取当前用户的资料库列表。"""
+    logger.debug("查询资料库列表：排序字段=%s，方向=%s，页码=%s", sort_by, sort_order, page)
     query = select(资料).where(资料.is_deleted == is_deleted)
 
     if status:
@@ -315,7 +320,7 @@ async def 列出资料(
             selectinload(资料.assets).selectinload(资料资产.file),
             selectinload(资料.material_tags),
         )
-        .order_by(主排序, 资料.created_at.desc())
+        .order_by(主排序, 资料.created_at.desc(), 资料.id.asc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

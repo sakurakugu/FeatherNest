@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.shared.db.sorting import 中文自然排序
 from app.modules.users.models import 用户
 from app.modules.bills.common import (
     账单记录查询,
@@ -184,9 +185,11 @@ async def list_bill_records(
         "merchant": func.coalesce(BillRecord.merchant, BillRecord.note, ""),
     }
     sort_column = sort_columns[sort_by]
+    if sort_by in {"account", "category", "merchant"}:
+        sort_column = 中文自然排序(sort_column)
     order = sort_column.asc().nulls_last() if sort_order == "asc" else sort_column.desc().nulls_last()
     result = await db.execute(
-        query.order_by(order, BillRecord.occurred_at.desc(), BillRecord.created_at.desc())
+        query.order_by(order, BillRecord.occurred_at.desc(), BillRecord.created_at.desc(), BillRecord.id.asc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

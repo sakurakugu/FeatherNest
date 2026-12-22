@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Delete, Filter, Plus, RefreshLeft, Search, VideoPlay } from '@element-plus/icons-vue'
 import { 解析当前API基地址 } from '@feathernest/api'
-import { PencilEditIcon, SortDirectionIcon, 补足刷新时长 } from '@feathernest/ui'
+import { PencilEditIcon, SortDirectionIcon, 比较中文自然顺序, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import {
   ElButton,
@@ -171,7 +171,7 @@ const filteredChannels = computed(() => {
   return [...筛选结果].sort((left, right) => {
     let 结果: number
     if (sortField.value === 'name') {
-      结果 = left.name.localeCompare(right.name, 'zh-CN')
+      结果 = 比较中文自然顺序(left.name, right.name)
     } else if (sortField.value === 'provider') {
       结果 = providerLabel(left.provider).localeCompare(providerLabel(right.provider), 'zh-CN')
     } else if (sortField.value === 'id') {
@@ -200,7 +200,7 @@ const filteredTokens = computed(() => {
   return [...筛选结果].sort((left, right) => {
     let 结果: number
     if (tokenSortField.value === 'name') {
-      结果 = left.name.localeCompare(right.name, 'zh-CN')
+      结果 = 比较中文自然顺序(left.name, right.name)
     } else if (tokenSortField.value === 'channel_count') {
       结果 = left.channel_ids.length - right.channel_ids.length
     } else if (tokenSortField.value === 'default_channel_count') {
