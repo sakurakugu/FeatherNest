@@ -350,7 +350,7 @@ def 启动开发版(use_venv: bool) -> None:
     postgres_db = env_map.get("POSTGRES_DB", "blogdb")
     minio_key = env_map.get("STORAGE_ACCESS_KEY", "minioadmin")
     minio_secret = env_map.get("STORAGE_SECRET_KEY", "minioadmin")
-    minio_bucket = env_map.get("STORAGE_BUCKET", "blog-uploads")
+    minio_bucket = env_map.get("STORAGE_BUCKET", "feathernest-files")
     database_url = f"postgresql+asyncpg://{postgres_user}:{postgres_password}@127.0.0.1:15432/{postgres_db}"
 
     compose_path = COMPOSE_FILE

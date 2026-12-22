@@ -45,13 +45,12 @@ services:
       # 仅 TLS 端口使用证书；明文 9000 继续服务内部 backend
       MINIO_SKIP_TLS_PLAINTEXT: "on"
       MINIO_PUBLIC_IPS: "127.0.0.1"
-      MINIO_BROWSER_REDIRECT_URL: "https://s3.sakurakugu.com/console"
     volumes:
       - miniodata:/data
       - ./minio-certs:/certs:ro
     ports:
       - "127.0.0.1:9000:9000" # MinIO API 端口（明文，供内部 backend 使用）
-      - "127.0.0.1:9002:9002" # MinIO API 端口（TLS，供 magpie 同步使用）
+      - "127.0.0.1:9002:9002" # MinIO API 端口（TLS，供后端内容存储使用）
       - "127.0.0.1:9001:9001" # MinIO 控制台端口
     healthcheck:
       test: ["CMD", "curl", "-fk", "https://localhost:9002/minio/health/live"]

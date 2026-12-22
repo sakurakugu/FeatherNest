@@ -52,7 +52,6 @@ www.sakurakugu.com {
 
     # 如需虚拟主机式 Bucket，请为 S3_VIRTUAL_HOST_DOMAIN 单独增加站点块，
     # 例如 s3-files.example.com。该域名需要独立 DNS/TLS，并原样转发 Host、路径与查询参数。
-    # 现有 s3.sakurakugu.com 仍然直连 MinIO，不能复用为文件协议域名。
 
     @mcp path /mcp /mcp/*
     handle @mcp {
@@ -115,14 +114,8 @@ qinglong.sakurakugu.com, qinglong.sakurakugu.top {
     reverse_proxy qinglong:5700
 }
 
-# Magpie 配置同步的 S3 端点（MinIO TLS，9002）
-# 保留 Host 头并直连 https://minio:9002，SigV4 签名才能通过
+# 统一跳转到文件服务的 S3 入口。
+# 客户端需使用主域 Endpoint（https://www.sakurakugu.com/s3）重新签名，直接跟随跳转会因签名地址不一致而失败。
 s3.sakurakugu.com {
-    reverse_proxy https://minio:9002 {
-        header_up Host {host}
-        transport http {
-            tls
-            tls_insecure_skip_verify
-        }
-    }
+    redir https://www.sakurakugu.com/s3{uri} permanent
 }

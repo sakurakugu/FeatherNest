@@ -135,7 +135,7 @@ class Settings(BaseSettings):
     STORAGE_ENDPOINT: str = "127.0.0.1:9000"  # S3 兼容服务端点，不含协议头
     STORAGE_ACCESS_KEY: str = "minioadmin"  # 对象存储访问密钥
     STORAGE_SECRET_KEY: str = "minioadmin"  # 对象存储秘密密钥
-    STORAGE_BUCKET: str = "blog-uploads"  # 文件存储桶名称
+    STORAGE_BUCKET: str = "feathernest-files"  # 文件存储桶名称
     STORAGE_USE_SSL: bool = False  # 是否使用 TLS 连接内容存储
     STORAGE_REGION: str = ""  # AWS 填实际区域，R2 填 auto，MinIO 可留空
     STORAGE_CA_CERT: str = ""  # 自签名内容存储的 CA 文件路径，留空使用公共 CA
