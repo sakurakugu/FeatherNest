@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { Icon } from '@iconify/vue'
 import {
   ElButton,
   ElDatePicker,
-  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElIcon,
   ElInput,
   ElInputNumber,
   ElMessage,
-  ElMessageBox,
+  ElPopconfirm,
   ElSwitch,
-  ElTable,
-  ElTableColumn,
-  ElTag,
 } from 'element-plus'
-import { Delete, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Delete, Plus, Upload } from '@element-plus/icons-vue'
+import {
+  BaseDialog,
+  PencilEditIcon,
+  RefreshButton,
+  UniversalAvatar,
+  格式化相对时间,
+} from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import { 获取API错误消息 } from '@feathernest/api'
 import { 获取文件浏览器数据, 上传文件 } from '@feathernest/module-files'
@@ -28,9 +35,19 @@ import type { 赞赏公开数据, 赞赏方式, 赞赏记录 } from '../sponsor/
 import type { components } from '@feathernest/api/generated/system'
 
 type FileTreeItem = components['schemas']['FileFolderTreeNodeRead']
+type 页签 = 'methods' | 'records' | 'settings'
 
 const 加载中 = ref(true)
-const 保存中 = ref(false)
+const 当前页签 = ref<页签>('methods')
+const 赞赏方式列表 = ref<赞赏方式[]>([])
+const 打赏列表 = ref<赞赏记录[]>([])
+
+const 启用方式数量 = computed(() => 赞赏方式列表.value.filter((method) => method.enabled).length)
+const 记录网格列 = 'minmax(180px, 1.6fr) 112px 120px 80px 104px'
+
+/* ==========================================================================
+   页面设置（标题、描述、开关）
+   ========================================================================== */
 const 设置表单 = ref({
   title: '',
   description: '',
@@ -38,11 +55,40 @@ const 设置表单 = ref({
   show_sponsors_list: true,
   show_button_in_post: true,
 })
-const 赞赏方式列表 = ref<赞赏方式[]>([])
-const 打赏列表 = ref<赞赏记录[]>([])
+/** 最近一次成功保存到后端的设置，修改赞赏方式时用它作为提交底座 */
+const 已保存设置 = ref({ ...设置表单.value })
+const 已保存快照 = ref('')
+const 设置保存中 = ref(false)
+const 有未保存修改 = computed(
+  () => 已保存快照.value !== '' && JSON.stringify(设置表单.value) !== 已保存快照.value,
+)
 
-const 启用方式数量 = computed(() => 赞赏方式列表.value.filter((method) => method.enabled).length)
+function 同步设置快照() {
+  已保存快照.value = JSON.stringify(设置表单.value)
+}
 
+async function 保存设置() {
+  if (设置保存中.value) return
+  设置保存中.value = true
+  try {
+    await 更新赞赏设置({
+      ...设置表单.value,
+      methods: 赞赏方式列表.value.map(复制赞赏方式),
+      updated_at: null,
+    })
+    ElMessage.success('赞赏设置已保存')
+    console.info('[赞赏管理] 赞赏设置已保存', { 方式数量: 赞赏方式列表.value.length })
+    await 加载数据()
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '保存赞赏设置失败'))
+  } finally {
+    设置保存中.value = false
+  }
+}
+
+/* ==========================================================================
+   赞赏方式
+   ========================================================================== */
 function 空白赞赏方式(): 赞赏方式 {
   return { name: '', icon: '', qr_code: '', link: '', description: '', enabled: true }
 }
@@ -58,69 +104,101 @@ function 复制赞赏方式(method: 赞赏方式): 赞赏方式 {
   }
 }
 
-function 应用公开数据(data: 赞赏公开数据) {
-  设置表单.value = {
-    title: data.title,
-    description: data.description,
-    usage: data.usage,
-    show_sponsors_list: data.show_sponsors_list,
-    show_button_in_post: data.show_button_in_post,
-  }
-  赞赏方式列表.value = data.methods.map(复制赞赏方式)
-  打赏列表.value = data.sponsors
+/** 取名称首字作为无图时的占位标记 */
+function 方式标记(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase() || '?'
 }
 
-async function 加载数据() {
-  加载中.value = true
-  try {
-    const data = await 获取赞赏公开数据()
-    应用公开数据(data)
-    console.info('[赞赏管理] 数据已加载', {
-      方式数量: data.methods.length,
-      打赏数量: data.sponsors.length,
-    })
-  } catch (error) {
-    ElMessage.error(获取API错误消息(error, '加载赞赏数据失败'))
-  } finally {
-    加载中.value = false
-  }
-}
+const 方式保存中 = ref(false)
 
-function 添加赞赏方式() {
-  赞赏方式列表.value.push(空白赞赏方式())
-}
-
-function 移除赞赏方式(index: number) {
-  赞赏方式列表.value.splice(index, 1)
-}
-
-async function 保存设置() {
-  if (保存中.value) return
-  if (赞赏方式列表.value.some((method) => !method.name.trim())) {
-    ElMessage.warning('请填写每个赞赏方式的名称')
-    return
-  }
-  保存中.value = true
+async function 提交方式列表(新列表: 赞赏方式[], 成功提示: string): Promise<boolean> {
+  if (方式保存中.value) return false
+  方式保存中.value = true
   try {
     await 更新赞赏设置({
-      ...设置表单.value,
-      methods: 赞赏方式列表.value.map(复制赞赏方式),
+      ...已保存设置.value,
+      methods: 新列表.map(复制赞赏方式),
       updated_at: null,
     })
-    ElMessage.success('赞赏设置已保存')
-    await 加载数据()
+    赞赏方式列表.value = 新列表.map(复制赞赏方式)
+    ElMessage.success(成功提示)
+    console.info('[赞赏管理] 赞赏方式已更新', {
+      数量: 新列表.length,
+      启用: 新列表.filter((item) => item.enabled).length,
+    })
+    return true
   } catch (error) {
-    ElMessage.error(获取API错误消息(error, '保存赞赏设置失败'))
+    ElMessage.error(获取API错误消息(error, '保存赞赏方式失败'))
+    return false
   } finally {
-    保存中.value = false
+    方式保存中.value = false
   }
 }
 
-// ---------------------------------------------------------------------------
+function 当前方式副本(): 赞赏方式[] {
+  return 赞赏方式列表.value.map(复制赞赏方式)
+}
+
+function 切换方式启用(index: number, enabled: boolean) {
+  const 新列表 = 当前方式副本()
+  if (!新列表[index]) return
+  新列表[index].enabled = enabled
+  void 提交方式列表(新列表, enabled ? '赞赏方式已启用' : '赞赏方式已停用')
+}
+
+function 移动方式(index: number, 偏移: -1 | 1) {
+  const 目标 = index + 偏移
+  if (目标 < 0 || 目标 >= 赞赏方式列表.value.length) return
+  const 新列表 = 当前方式副本()
+  ;[新列表[index], 新列表[目标]] = [新列表[目标], 新列表[index]]
+  void 提交方式列表(新列表, '展示顺序已更新')
+}
+
+async function 删除方式(index: number) {
+  if (!赞赏方式列表.value[index]) return
+  const 新列表 = 当前方式副本()
+  新列表.splice(index, 1)
+  await 提交方式列表(新列表, '赞赏方式已删除')
+}
+
+// 赞赏方式编辑弹窗
+const 方式对话框可见 = ref(false)
+const 正在编辑方式索引 = ref<number | null>(null)
+const 方式表单 = ref<赞赏方式>(空白赞赏方式())
+
+function 打开新增方式() {
+  正在编辑方式索引.value = null
+  方式表单.value = 空白赞赏方式()
+  方式对话框可见.value = true
+}
+
+function 打开编辑方式(index: number) {
+  const method = 赞赏方式列表.value[index]
+  if (!method) return
+  正在编辑方式索引.value = index
+  方式表单.value = 复制赞赏方式(method)
+  方式对话框可见.value = true
+}
+
+async function 提交方式() {
+  if (方式保存中.value) return
+  const 名称 = 方式表单.value.name.trim()
+  if (!名称) {
+    ElMessage.warning('请填写赞赏方式名称')
+    return
+  }
+  const 新列表 = 当前方式副本()
+  const 整理后: 赞赏方式 = { ...复制赞赏方式(方式表单.value), name: 名称 }
+  const 是否编辑 = 正在编辑方式索引.value !== null
+  if (是否编辑) 新列表[正在编辑方式索引.value as number] = 整理后
+  else 新列表.push(整理后)
+  const 成功 = await 提交方式列表(新列表, 是否编辑 ? '赞赏方式已更新' : '赞赏方式已添加')
+  if (成功) 方式对话框可见.value = false
+}
+
 // 二维码图片上传：复用文件管理中的「其他图片」分类，上传后自动填入公开地址。
-// ---------------------------------------------------------------------------
 const 二维码输入框 = ref<globalThis.HTMLInputElement | null>(null)
-const 上传目标索引 = ref<number | null>(null)
+const 二维码上传中 = ref(false)
 
 function 查找系统文件夹(nodes: FileTreeItem[], systemKey: string): FileTreeItem | null {
   for (const node of nodes) {
@@ -131,17 +209,17 @@ function 查找系统文件夹(nodes: FileTreeItem[], systemKey: string): FileTr
   return null
 }
 
-function 触发二维码上传(index: number) {
-  上传目标索引.value = index
+function 触发二维码上传() {
+  if (二维码上传中.value) return
   二维码输入框.value?.click()
 }
 
 async function 处理二维码文件(event: Event) {
   const input = event.target as globalThis.HTMLInputElement
   const file = input.files?.[0]
-  const index = 上传目标索引.value
   input.value = ''
-  if (!file || index === null || !赞赏方式列表.value[index]) return
+  if (!file) return
+  二维码上传中.value = true
   try {
     const explorer = await 获取文件浏览器数据()
     const folder = 查找系统文件夹(explorer.tree, 'other_images')
@@ -149,16 +227,18 @@ async function 处理二维码文件(event: Event) {
       throw new Error('未找到「其他图片」分类文件夹')
     }
     const uploaded = await 上传文件(file, folder.id)
-    赞赏方式列表.value[index].qr_code = uploaded.url
+    方式表单.value.qr_code = uploaded.url
     ElMessage.success('二维码已上传到「其他图片」并填入地址')
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '上传二维码失败'))
+  } finally {
+    二维码上传中.value = false
   }
 }
 
-// ---------------------------------------------------------------------------
-// 打赏记录管理
-// ---------------------------------------------------------------------------
+/* ==========================================================================
+   打赏记录
+   ========================================================================== */
 const 记录对话框可见 = ref(false)
 const 正在编辑记录 = ref<赞赏记录 | null>(null)
 const 记录表单 = ref({
@@ -208,6 +288,7 @@ async function 提交记录() {
       await 创建打赏记录(payload)
       ElMessage.success('打赏记录已添加')
     }
+    console.info('[赞赏管理] 打赏记录已保存', { 记录ID: 正在编辑记录.value?.id ?? '新增' })
     记录对话框可见.value = false
     await 加载数据()
   } catch (error) {
@@ -217,22 +298,46 @@ async function 提交记录() {
   }
 }
 
-async function 确认删除记录(record: 赞赏记录) {
-  try {
-    await ElMessageBox.confirm(
-      `确定删除「${record.name}」的打赏记录？此操作不可恢复。`,
-      '删除打赏记录',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
-    )
-  } catch {
-    return
-  }
+async function 删除记录(record: 赞赏记录) {
   try {
     await 删除打赏记录(record.id)
     ElMessage.success('打赏记录已删除')
     await 加载数据()
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '删除打赏记录失败'))
+  }
+}
+
+/* ==========================================================================
+   数据加载
+   ========================================================================== */
+function 应用公开数据(data: 赞赏公开数据) {
+  设置表单.value = {
+    title: data.title,
+    description: data.description,
+    usage: data.usage,
+    show_sponsors_list: data.show_sponsors_list,
+    show_button_in_post: data.show_button_in_post,
+  }
+  已保存设置.value = { ...设置表单.value }
+  赞赏方式列表.value = data.methods.map(复制赞赏方式)
+  打赏列表.value = data.sponsors
+  同步设置快照()
+}
+
+async function 加载数据() {
+  加载中.value = true
+  try {
+    const data = await 获取赞赏公开数据()
+    应用公开数据(data)
+    console.info('[赞赏管理] 数据已加载', {
+      方式数量: data.methods.length,
+      打赏数量: data.sponsors.length,
+    })
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '加载赞赏数据失败'))
+  } finally {
+    加载中.value = false
   }
 }
 
@@ -251,167 +356,426 @@ onMounted(() => {
           条打赏记录
         </p>
       </div>
+      <div class="manager-head-actions">
+        <RefreshButton
+          :loading="加载中"
+          :disabled="方式保存中 || 设置保存中 || 记录保存中"
+          label="刷新"
+          @click="加载数据"
+        />
+        <ElButton
+          v-if="当前页签 === 'methods'"
+          type="primary"
+          class="manager-create"
+          :disabled="加载中"
+          @click="打开新增方式"
+        >
+          <ElIcon><Plus /></ElIcon>
+          <span>新增赞赏方式</span>
+        </ElButton>
+        <ElButton
+          v-else-if="当前页签 === 'records'"
+          type="primary"
+          class="manager-create"
+          :disabled="加载中"
+          @click="打开新增记录"
+        >
+          <ElIcon><Plus /></ElIcon>
+          <span>添加打赏记录</span>
+        </ElButton>
+        <template v-else>
+          <span v-if="!加载中" class="manager-muted">
+            {{ 有未保存修改 ? '有未保存的修改' : '已保存' }}
+          </span>
+          <ElButton
+            type="primary"
+            class="manager-create"
+            :loading="设置保存中"
+            :disabled="加载中 || !有未保存修改"
+            @click="保存设置"
+          >
+            保存设置
+          </ElButton>
+        </template>
+      </div>
     </header>
 
-    <section class="sponsor-card">
-      <div class="sponsor-card__header">
-        <div>
-          <h2>赞赏页面设置</h2>
-          <p>修改后立即在博客「赞助支持」页面生效，无需再改代码配置。</p>
-        </div>
-        <ElButton type="primary" :loading="保存中" :disabled="加载中" @click="保存设置">
-          保存赞赏设置
-        </ElButton>
-      </div>
-
-      <div class="sponsor-form">
-        <label class="sponsor-field">
-          <span>标题</span>
-          <ElInput v-model="设置表单.title" placeholder="留空显示默认标题：赞助支持" />
-        </label>
-        <label class="sponsor-field sponsor-field--wide">
-          <span>描述</span>
-          <ElInput
-            v-model="设置表单.description"
-            type="textarea"
-            :rows="2"
-            placeholder="留空显示默认描述"
-          />
-        </label>
-        <label class="sponsor-field sponsor-field--wide">
-          <span>用途说明</span>
-          <ElInput
-            v-model="设置表单.usage"
-            type="textarea"
-            :rows="2"
-            placeholder="例如：您的赞助将用于服务器维护、内容创作和功能开发"
-          />
-        </label>
-        <div class="sponsor-switches">
-          <label class="sponsor-switch">
-            <ElSwitch v-model="设置表单.show_sponsors_list" />
-            <span>显示赞助者列表</span>
-          </label>
-          <label class="sponsor-switch">
-            <ElSwitch v-model="设置表单.show_button_in_post" />
-            <span>文章页显示赞赏按钮</span>
-          </label>
-        </div>
-      </div>
-    </section>
-
-    <section class="sponsor-card">
-      <div class="sponsor-card__header">
-        <div>
-          <h2>赞赏方式</h2>
-          <p>可自由增删支付宝、微信等赞赏方式，并填写二维码图片或外部链接。</p>
-        </div>
-        <ElButton :icon="Plus" @click="添加赞赏方式">新增赞赏方式</ElButton>
-      </div>
-
-      <div v-if="赞赏方式列表.length === 0" class="sponsor-empty">
-        还没有赞赏方式，点击右上角「新增赞赏方式」开始添加。
-      </div>
-
-      <div v-else class="sponsor-method-list">
-        <div
-          v-for="(method, index) in 赞赏方式列表"
-          :key="index"
-          class="sponsor-method"
-          :class="{ 'is-disabled': !method.enabled }"
+    <div class="manager-tabs-row">
+      <nav class="manager-tabs" aria-label="赞赏管理分类">
+        <button
+          type="button"
+          class="manager-tab"
+          :class="{ 'is-active': 当前页签 === 'methods' }"
+          :aria-pressed="当前页签 === 'methods'"
+          @click="当前页签 = 'methods'"
         >
-          <div class="sponsor-method__header">
-            <strong>方式 {{ index + 1 }}</strong>
-            <div class="sponsor-method__actions">
-              <label class="sponsor-switch">
-                <ElSwitch v-model="method.enabled" />
-                <span>启用</span>
-              </label>
-              <ElButton :icon="Delete" text type="danger" @click="移除赞赏方式(index)">删除</ElButton>
-            </div>
-          </div>
+          赞赏方式
+          <small>{{ 赞赏方式列表.length }}</small>
+        </button>
+        <button
+          type="button"
+          class="manager-tab"
+          :class="{ 'is-active': 当前页签 === 'records' }"
+          :aria-pressed="当前页签 === 'records'"
+          @click="当前页签 = 'records'"
+        >
+          打赏记录
+          <small>{{ 打赏列表.length }}</small>
+        </button>
+        <button
+          type="button"
+          class="manager-tab"
+          :class="{ 'is-active': 当前页签 === 'settings' }"
+          :aria-pressed="当前页签 === 'settings'"
+          @click="当前页签 = 'settings'"
+        >
+          页面设置
+          <small v-if="有未保存修改">未保存</small>
+        </button>
+      </nav>
+    </div>
 
-          <div class="sponsor-method__grid">
-            <label class="sponsor-field">
-              <span>名称</span>
-              <ElInput v-model="method.name" placeholder="例如：支付宝" />
-            </label>
-            <label class="sponsor-field">
-              <span>图标（Iconify 名称）</span>
-              <ElInput v-model="method.icon" placeholder="例如：fa6-brands:alipay" />
-            </label>
-            <label class="sponsor-field sponsor-field--wide">
-              <span>说明</span>
-              <ElInput v-model="method.description" placeholder="例如：使用 支付宝 扫码赞助" />
-            </label>
-            <label class="sponsor-field sponsor-field--wide">
-              <span>二维码地址</span>
-              <div class="sponsor-url-row">
-                <ElInput v-model="method.qr_code" placeholder="可上传二维码图片，或直接填图片地址" />
-                <ElButton @click="触发二维码上传(index)">上传到「其他图片」</ElButton>
+    <div v-loading="加载中" class="manager-list-body sponsor-list-body">
+      <!-- 赞赏方式 -->
+      <template v-if="当前页签 === 'methods'">
+        <div v-if="赞赏方式列表.length === 0" class="manager-empty">
+          还没有赞赏方式，点击右上角「新增赞赏方式」添加支付宝、微信等收款入口
+        </div>
+        <div v-else class="method-grid">
+          <article
+            v-for="(method, index) in 赞赏方式列表"
+            :key="index"
+            class="method-card"
+            :class="{ 'is-disabled': !method.enabled }"
+          >
+            <div class="method-body">
+              <div class="method-qr" :class="{ 'is-empty': !method.qr_code }">
+                <img
+                  v-if="method.qr_code"
+                  :src="method.qr_code"
+                  :alt="`${method.name || '赞赏方式'}二维码预览`"
+                >
+                <template v-else>
+                  <Icon v-if="method.icon" :icon="method.icon" class="method-qr__icon" />
+                  <span v-else class="method-qr__mark">{{ 方式标记(method.name) }}</span>
+                </template>
               </div>
-            </label>
-            <div v-if="method.qr_code" class="sponsor-qr-preview">
-              <img :src="method.qr_code" :alt="`${method.name || '赞赏方式'}二维码预览`" />
+              <div class="method-info">
+                <div class="method-title">
+                  <Icon
+                    v-if="method.icon && method.qr_code"
+                    :icon="method.icon"
+                    class="method-title__icon"
+                  />
+                  <strong class="manager-truncate">{{ method.name || '未命名方式' }}</strong>
+                </div>
+                <p class="method-desc">{{ method.description || '未填写说明' }}</p>
+                <span v-if="method.link" class="method-link" :title="method.link">
+                  {{ method.link }}
+                </span>
+                <span class="manager-status method-state">
+                  <i :class="method.enabled ? 'manager-dot--success' : 'manager-dot--muted'" />
+                  {{ method.enabled ? '启用中' : '已停用' }}
+                </span>
+              </div>
             </div>
-            <label class="sponsor-field sponsor-field--wide">
-              <span>外部链接</span>
-              <ElInput v-model="method.link" placeholder="无需二维码时填写，例如爱发电主页" />
-            </label>
+            <footer class="method-footer">
+              <ElSwitch
+                :model-value="method.enabled"
+                :loading="方式保存中"
+                :disabled="方式保存中"
+                aria-label="启用该赞赏方式"
+                @update:model-value="(value) => 切换方式启用(index, Boolean(value))"
+              />
+              <div class="manager-ops">
+                <button
+                  type="button"
+                  title="上移"
+                  aria-label="上移赞赏方式"
+                  :disabled="index === 0 || 方式保存中"
+                  @click="移动方式(index, -1)"
+                >
+                  <ElIcon><ArrowUp /></ElIcon>
+                </button>
+                <button
+                  type="button"
+                  title="下移"
+                  aria-label="下移赞赏方式"
+                  :disabled="index === 赞赏方式列表.length - 1 || 方式保存中"
+                  @click="移动方式(index, 1)"
+                >
+                  <ElIcon><ArrowDown /></ElIcon>
+                </button>
+                <button
+                  type="button"
+                  title="编辑赞赏方式"
+                  aria-label="编辑赞赏方式"
+                  :disabled="方式保存中"
+                  @click="打开编辑方式(index)"
+                >
+                  <ElIcon><PencilEditIcon /></ElIcon>
+                </button>
+                <ElPopconfirm
+                  title="确定删除这个赞赏方式？"
+                  width="220"
+                  @confirm="删除方式(index)"
+                >
+                  <template #reference>
+                    <button
+                      type="button"
+                      class="manager-delete"
+                      title="删除赞赏方式"
+                      aria-label="删除赞赏方式"
+                      :disabled="方式保存中"
+                    >
+                      <ElIcon><Delete /></ElIcon>
+                    </button>
+                  </template>
+                </ElPopconfirm>
+              </div>
+            </footer>
+          </article>
+        </div>
+      </template>
+
+      <!-- 打赏记录 -->
+      <template v-else-if="当前页签 === 'records'">
+        <div v-if="打赏列表.length === 0" class="manager-empty">
+          还没有打赏记录，点击右上角「添加打赏记录」录入第一位赞助者
+        </div>
+        <div
+          v-else
+          class="manager-table"
+          role="table"
+          aria-label="打赏记录"
+          :style="{ minWidth: '620px', '--manager-grid-columns': 记录网格列 }"
+        >
+          <div class="manager-row manager-row-head" role="row">
+            <div role="columnheader">打赏人</div>
+            <div role="columnheader">金额</div>
+            <div role="columnheader">日期</div>
+            <div role="columnheader">排序</div>
+            <div class="manager-column-actions manager-fixed-actions" role="columnheader">
+              <span>操作</span>
+            </div>
+          </div>
+          <div v-for="record in 打赏列表" :key="record.id" class="manager-row" role="row">
+            <div class="manager-cell record-person" role="cell">
+              <UniversalAvatar
+                :text="record.name"
+                :size="28"
+                :alt="`${record.name} 的头像`"
+                background="var(--manager-hover)"
+                color="var(--manager-ink-2)"
+                :font-size="11"
+                :font-weight="600"
+              />
+              <div class="record-person__copy">
+                <strong class="manager-truncate">{{ record.name }}</strong>
+                <span class="manager-muted">{{ 格式化相对时间(record.created_at) }}添加</span>
+              </div>
+            </div>
+            <div class="manager-cell" role="cell">
+              <span v-if="record.amount" class="soft-tag is-success">{{ record.amount }}</span>
+              <span v-else class="manager-muted">—</span>
+            </div>
+            <div class="manager-cell manager-date" role="cell">
+              {{ record.sponsored_at || '—' }}
+            </div>
+            <div class="manager-cell manager-muted" role="cell">{{ record.sort_order }}</div>
+            <div class="manager-cell manager-fixed-actions" role="cell">
+              <div class="manager-ops">
+                <button
+                  type="button"
+                  title="编辑打赏记录"
+                  aria-label="编辑打赏记录"
+                  @click="打开编辑记录(record)"
+                >
+                  <ElIcon><PencilEditIcon /></ElIcon>
+                </button>
+                <ElPopconfirm
+                  title="确定删除这条打赏记录？"
+                  width="230"
+                  @confirm="删除记录(record)"
+                >
+                  <template #reference>
+                    <button
+                      type="button"
+                      class="manager-delete"
+                      title="删除打赏记录"
+                      aria-label="删除打赏记录"
+                    >
+                      <ElIcon><Delete /></ElIcon>
+                    </button>
+                  </template>
+                </ElPopconfirm>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <input
-        ref="二维码输入框"
-        class="sponsor-file-input"
-        type="file"
-        accept="image/*"
-        @change="处理二维码文件"
-      >
-    </section>
+      </template>
 
-    <section class="sponsor-card">
-      <div class="sponsor-card__header">
-        <div>
-          <h2>打赏列表</h2>
-          <p>显示在博客赞赏页的赞助者列表，支持手动新增、修改和删除。</p>
+      <!-- 页面设置 -->
+      <div v-else class="settings-wrap">
+        <section class="settings-panel">
+          <header>
+            <h2>页面文案</h2>
+            <span class="manager-muted">留空时博客使用默认文案，保存后立即生效</span>
+          </header>
+          <ElForm label-position="top" :model="设置表单" class="settings-form">
+            <div class="form-grid">
+              <ElFormItem label="标题" class="span-2">
+                <ElInput v-model="设置表单.title" placeholder="默认：赞助支持" />
+              </ElFormItem>
+              <ElFormItem label="描述">
+                <ElInput
+                  v-model="设置表单.description"
+                  type="textarea"
+                  :rows="2"
+                  placeholder="显示在标题下方的一句说明"
+                />
+              </ElFormItem>
+              <ElFormItem label="用途说明">
+                <ElInput
+                  v-model="设置表单.usage"
+                  type="textarea"
+                  :rows="2"
+                  placeholder="例如：您的赞助将用于服务器维护、内容创作和功能开发"
+                />
+              </ElFormItem>
+            </div>
+          </ElForm>
+
+          <div class="switch-grid">
+            <div class="manager-switch-row">
+              <div class="manager-switch-copy">
+                <strong>显示赞助者列表</strong>
+                <span>在博客赞赏页展示打赏记录名单</span>
+              </div>
+              <ElSwitch v-model="设置表单.show_sponsors_list" />
+            </div>
+            <div class="manager-switch-row">
+              <div class="manager-switch-copy">
+                <strong>文章页显示赞赏按钮</strong>
+                <span>在文章末尾展示赞助入口按钮</span>
+              </div>
+              <ElSwitch v-model="设置表单.show_button_in_post" />
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 赞赏方式编辑弹窗 -->
+    <BaseDialog
+      v-model="方式对话框可见"
+      class="manager-dialog sponsor-method-dialog"
+      modal-class="manager-dialog-overlay"
+      width="560px"
+      style="max-width: 94vw"
+      :close-on-click-modal="!方式保存中"
+      :close-on-press-escape="!方式保存中"
+      :show-close="!方式保存中"
+    >
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ 正在编辑方式索引 !== null ? '编辑赞赏方式' : '新增赞赏方式' }}</strong>
+          <span>保存后立即同步到博客赞赏页</span>
         </div>
-        <ElButton type="primary" :icon="Plus" @click="打开新增记录">添加打赏记录</ElButton>
-      </div>
+      </template>
+      <ElForm
+        class="manager-dialog-form"
+        label-position="top"
+        require-asterisk-position="right"
+        :disabled="方式保存中"
+        @submit.prevent="提交方式"
+      >
+        <ElFormItem label="名称" required>
+          <ElInput v-model="方式表单.name" maxlength="100" placeholder="例如：支付宝" />
+        </ElFormItem>
+        <ElFormItem label="图标（Iconify 名称）">
+          <ElInput v-model="方式表单.icon" placeholder="例如：fa6-brands:alipay" />
+        </ElFormItem>
+        <ElFormItem label="说明">
+          <ElInput v-model="方式表单.description" placeholder="例如：使用支付宝扫码赞助" />
+        </ElFormItem>
+        <ElFormItem label="二维码地址">
+          <div class="url-row">
+            <ElInput
+              v-model="方式表单.qr_code"
+              placeholder="可上传二维码图片，或直接填写图片地址"
+            />
+            <ElButton :icon="Upload" :loading="二维码上传中" @click="触发二维码上传">
+              上传
+            </ElButton>
+            <ElButton v-if="方式表单.qr_code" text @click="方式表单.qr_code = ''">清除</ElButton>
+          </div>
+        </ElFormItem>
+        <ElFormItem label="外部链接">
+          <ElInput v-model="方式表单.link" placeholder="无需二维码时填写，例如爱发电主页" />
+        </ElFormItem>
+        <ElFormItem label="状态">
+          <ElSwitch
+            v-model="方式表单.enabled"
+            active-text="启用"
+            inactive-text="停用"
+            aria-label="启用该赞赏方式"
+          />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <div class="manager-dialog-footer">
+          <span>名称为必填项</span>
+          <ElButton text :disabled="方式保存中" @click="方式对话框可见 = false">取消</ElButton>
+          <ElButton
+            type="primary"
+            :loading="方式保存中"
+            :disabled="!方式表单.name.trim()"
+            @click="提交方式"
+          >
+            {{ 正在编辑方式索引 !== null ? '保存修改' : '添加方式' }}
+          </ElButton>
+        </div>
+      </template>
+    </BaseDialog>
 
-      <ElTable :data="打赏列表" row-key="id" empty-text="还没有打赏记录" style="width: 100%">
-        <ElTableColumn prop="name" label="打赏人" min-width="140" />
-        <ElTableColumn prop="amount" label="金额" min-width="110">
-          <template #default="{ row }">
-            <ElTag v-if="row.amount" type="success" effect="plain">{{ row.amount }}</ElTag>
-            <span v-else>-</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn prop="sponsored_at" label="日期" width="130">
-          <template #default="{ row }">{{ row.sponsored_at || '-' }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="sort_order" label="排序" width="90" />
-        <ElTableColumn label="操作" width="160">
-          <template #default="{ row }">
-            <ElButton text type="primary" @click="打开编辑记录(row as 赞赏记录)">编辑</ElButton>
-            <ElButton text type="danger" @click="确认删除记录(row as 赞赏记录)">删除</ElButton>
-          </template>
-        </ElTableColumn>
-      </ElTable>
-    </section>
-
-    <ElDialog v-model="记录对话框可见" :title="正在编辑记录 ? '编辑打赏记录' : '添加打赏记录'" width="460px">
-      <div class="sponsor-dialog-form">
-        <label class="sponsor-field">
-          <span>打赏人名称</span>
+    <!-- 打赏记录编辑弹窗 -->
+    <BaseDialog
+      v-model="记录对话框可见"
+      class="manager-dialog sponsor-record-dialog"
+      modal-class="manager-dialog-overlay"
+      width="460px"
+      style="max-width: 94vw"
+      :close-on-click-modal="!记录保存中"
+      :close-on-press-escape="!记录保存中"
+      :show-close="!记录保存中"
+    >
+      <template #header>
+        <div class="manager-dialog-header">
+          <i />
+          <strong>{{ 正在编辑记录 ? '编辑打赏记录' : '添加打赏记录' }}</strong>
+          <span>保存后立即更新到博客赞赏页</span>
+        </div>
+      </template>
+      <ElForm
+        class="manager-dialog-form"
+        label-position="top"
+        require-asterisk-position="right"
+        :disabled="记录保存中"
+        @submit.prevent="提交记录"
+      >
+        <ElFormItem label="打赏人名称" required>
           <ElInput v-model="记录表单.name" maxlength="100" placeholder="例如：热心读者" />
-        </label>
-        <label class="sponsor-field">
-          <span>金额</span>
-          <ElInput v-model="记录表单.amount" maxlength="50" placeholder="例如：¥50（可留空）" />
-        </label>
-        <label class="sponsor-field">
-          <span>打赏日期</span>
+        </ElFormItem>
+        <ElFormItem label="金额">
+          <ElInput
+            v-model="记录表单.amount"
+            maxlength="50"
+            placeholder="例如：¥50（可留空）"
+          />
+        </ElFormItem>
+        <ElFormItem label="打赏日期">
           <ElDatePicker
             v-model="记录表单.sponsored_at"
             type="date"
@@ -419,154 +783,328 @@ onMounted(() => {
             placeholder="选择日期（可留空）"
             style="width: 100%"
           />
-        </label>
-        <label class="sponsor-field">
-          <span>排序值（越小越靠前）</span>
+        </ElFormItem>
+        <ElFormItem label="排序值（越小越靠前）">
           <ElInputNumber v-model="记录表单.sort_order" :step="1" style="width: 100%" />
-        </label>
-      </div>
+        </ElFormItem>
+      </ElForm>
       <template #footer>
-        <ElButton @click="记录对话框可见 = false">取消</ElButton>
-        <ElButton type="primary" :loading="记录保存中" @click="提交记录">保存</ElButton>
+        <div class="manager-dialog-footer">
+          <span>{{ 正在编辑记录 ? '修改后立即生效' : '新记录会显示在赞助者列表中' }}</span>
+          <ElButton text :disabled="记录保存中" @click="记录对话框可见 = false">取消</ElButton>
+          <ElButton
+            type="primary"
+            :loading="记录保存中"
+            :disabled="!记录表单.name.trim()"
+            @click="提交记录"
+          >
+            {{ 正在编辑记录 ? '保存修改' : '添加记录' }}
+          </ElButton>
+        </div>
       </template>
-    </ElDialog>
+    </BaseDialog>
+
+    <input
+      ref="二维码输入框"
+      class="sponsor-file-input"
+      type="file"
+      accept="image/*"
+      @change="处理二维码文件"
+    >
   </div>
 </template>
 
 <style scoped>
-.sponsor-manage-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  height: 100%;
-  overflow-y: auto;
-  padding-bottom: 24px;
+.sponsor-list-body {
+  padding: 14px 0 24px;
   scrollbar-gutter: stable;
 }
 
-.sponsor-card {
-  padding: 20px;
-  border: 1px solid var(--manager-line);
-  border-radius: 14px;
-  background: var(--manager-bg);
-}
-
-.sponsor-card__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.sponsor-card__header h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
-}
-
-.sponsor-card__header p {
-  margin: 0;
-  color: var(--manager-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.sponsor-form,
-.sponsor-method__grid {
+/* 赞赏方式卡片 */
+.method-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr));
+  gap: 12px;
 }
 
-.sponsor-field {
+.method-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   min-width: 0;
-  color: var(--manager-ink-2);
-  font-size: 12px;
-}
-
-.sponsor-field--wide {
-  grid-column: 1 / -1;
-}
-
-.sponsor-switches {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 20px;
-  grid-column: 1 / -1;
-}
-
-.sponsor-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--manager-ink-2);
-  font-size: 12px;
-}
-
-.sponsor-url-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sponsor-qr-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 120px;
-  height: 120px;
-  padding: 6px;
-  border: 1px solid var(--manager-line);
-  border-radius: 10px;
-  background: #fff;
-}
-
-.sponsor-qr-preview img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-.sponsor-method-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.sponsor-method {
   padding: 14px;
   border: 1px solid var(--manager-line);
-  border-radius: 12px;
+  border-radius: 8px;
+  background: var(--manager-bg);
+  transition: border-color 0.14s;
 }
 
-.sponsor-method.is-disabled {
+.method-card:hover {
+  border-color: var(--el-border-color-dark, #d4d7de);
+}
+
+.method-card.is-disabled {
+  background: var(--manager-hover);
+}
+
+.method-card.is-disabled .method-body {
   opacity: 0.62;
 }
 
-.sponsor-method__header {
+.method-body {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  transition: opacity 0.14s;
+}
+
+.method-qr {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 76px;
+  height: 76px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+  background: #fff;
+}
+
+.method-qr.is-empty {
+  border-style: dashed;
+  background: var(--manager-hover);
+}
+
+.method-qr img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.method-qr__icon {
+  color: var(--manager-ink-2);
+  font-size: 26px;
+}
+
+.method-qr__mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--manager-bg);
+  color: var(--manager-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.method-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.method-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.method-title__icon {
+  flex: none;
+  color: var(--manager-ink-2);
+  font-size: 15px;
+}
+
+.method-title strong {
+  min-width: 0;
+  color: var(--manager-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.method-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--manager-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.method-link {
+  overflow: hidden;
+  color: var(--manager-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.method-state {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.method-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: 13px;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--manager-line);
 }
 
-.sponsor-method__actions {
+.method-footer .el-switch {
+  flex: none;
+}
+
+/* 打赏记录 */
+.record-person {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  min-width: 0;
 }
 
-.sponsor-empty {
-  padding: 24px;
-  border: 1px dashed var(--manager-line);
-  border-radius: 10px;
-  color: var(--manager-muted);
-  text-align: center;
+.record-person__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.record-person__copy strong {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.record-person__copy .manager-muted {
+  font-size: 10.5px;
+}
+
+.soft-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soft-tag.is-success {
+  background: color-mix(in srgb, var(--manager-success) 12%, transparent);
+  color: var(--manager-success);
+}
+
+/* 页面设置 */
+.settings-wrap {
+  max-width: 860px;
+}
+
+.settings-panel {
+  padding: 18px 20px;
+  border: 1px solid var(--manager-line);
+  border-radius: 8px;
+}
+
+.settings-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--manager-line);
+}
+
+.settings-panel > header h2 {
+  flex: none;
+  margin: 0;
+  color: var(--manager-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-panel > header .manager-muted {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.span-2 {
+  grid-column: 1 / -1;
+}
+
+.settings-form :deep(.el-form-item) {
+  margin-bottom: 16px;
+}
+
+.settings-form :deep(.el-form-item__label) {
+  margin-bottom: 6px;
+  color: var(--manager-ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+:deep(.el-input__wrapper),
+:deep(.el-select__wrapper),
+:deep(.el-textarea__inner) {
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+:deep(.el-input-number) {
+  width: 100%;
+}
+
+.switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.switch-grid .el-switch {
+  flex: none;
+}
+
+/* 弹窗 */
+.url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.url-row > :deep(.el-input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.url-row .el-button {
+  flex: none;
+  margin-left: 0;
+  border-radius: 5px;
   font-size: 12px;
 }
 
@@ -574,25 +1112,29 @@ onMounted(() => {
   display: none;
 }
 
-.sponsor-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 @media (max-width: 720px) {
-  .sponsor-card__header {
-    flex-direction: column;
+  .manager-head-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
-  .sponsor-form,
-  .sponsor-method__grid {
+  .form-grid,
+  .switch-grid {
     grid-template-columns: 1fr;
   }
 
-  .sponsor-url-row {
-    flex-direction: column;
-    align-items: stretch;
+  .settings-panel {
+    padding: 14px;
+  }
+
+  .settings-panel > header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .settings-panel > header .manager-muted {
+    flex-basis: 100%;
+    white-space: normal;
   }
 }
 </style>
