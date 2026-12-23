@@ -30,7 +30,7 @@ services:
       REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       SSG_SERVICE_URL: http://ssg:9100
-      SSG_DEBOUNCE_SECONDS: "3"
+      SSG_DEBOUNCE_SECONDS: "300"
 
   frontend:
     build:

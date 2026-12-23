@@ -362,7 +362,7 @@ function 安排自动保存() {
     } catch (错误) {
       console.error('[动态管理] 草稿自动保存失败', 错误)
     }
-  }, 1000)
+  }, 3000)
 }
 
 async function 加载草稿() {

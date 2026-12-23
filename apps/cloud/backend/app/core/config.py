@@ -149,7 +149,7 @@ class Settings(BaseSettings):
     # ── 博客静态生成（运行期增量更新） ─────────────────────
     SSG_SERVICE_URL: str = ""  # 内网 SSG Worker 地址，如 http://ssg:9100；留空表示本地未启用
     SSG_SERVICE_TOKEN: str = ""  # 可选内网共享令牌
-    SSG_DEBOUNCE_SECONDS: float = 5.0  # 发布后自动触发模式的防抖合并窗口（秒）
+    SSG_DEBOUNCE_SECONDS: float = 300.0  # 发布后自动触发模式的防抖合并窗口（秒）
 
 
 # 全局配置实例

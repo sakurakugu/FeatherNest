@@ -29,6 +29,7 @@ const emit = defineEmits<{
   'clear-selection': []
   'delete-selected': []
   'selection-change': [imageId: string, checked: boolean]
+  'copy-image-link': [image: 文章图片列表项]
 }>()
 </script>
 
@@ -139,6 +140,11 @@ const emit = defineEmits<{
                 ? '保留中：当前正文或封面仍在引用这张图片'
                 : '可清理：当前正文和封面都没引用这张图片'
             }}
+          </div>
+          <div class="article-image-card__actions">
+            <ElButton size="small" text @click="emit('copy-image-link', image)">
+              复制图片链接
+            </ElButton>
           </div>
         </div>
       </article>
@@ -291,6 +297,11 @@ const emit = defineEmits<{
   color: var(--el-text-color-regular);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.article-image-card__actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 @media (--mobile-viewport) {

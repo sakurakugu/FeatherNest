@@ -53,7 +53,7 @@ import type {
 } from '../../components/MilkdownMarkdown编辑器.vue'
 import MilkdownMarkdownEditor from '../../components/MilkdownMarkdown编辑器.vue'
 import { 删除文件 as 删除管理文件 } from '../../files-api'
-import { 解析管理文件URL地址 } from '../../managedFile'
+import { 提取管理文件路径, 解析管理文件URL地址 } from '../../managedFile'
 import { renderArticleMarkdown } from '../../markdown'
 import { 使用文章分类存储 } from '../../taxonomy'
 import { 使用文章主题状态 } from '../../theme'
@@ -1028,6 +1028,15 @@ function 清空文章图片状态() {
   selectedUnusedArticleImageIds.value = []
 }
 
+async function 复制文章图片链接(image: ArticleImageRecord) {
+  try {
+    await navigator.clipboard.writeText(提取管理文件路径(image.url) || image.url)
+    ElMessage.success('图片链接已复制')
+  } catch {
+    ElMessage.error('复制失败，请检查浏览器权限')
+  }
+}
+
 function 规范化站内文件路径(url: string | null | undefined): string | null {
   const trimmedUrl = url?.trim()
   if (!trimmedUrl) {
@@ -1834,7 +1843,7 @@ function scheduleAutoSave() {
     return
   autoSaveTimer = setTimeout(() => {
     void saveArticle({ redirectAfterSave: false, syncRouteAfterSave: false })
-  }, 1600)
+  }, 30000)
 }
 
 watch([form, visibility, isUploadingImages, formatting], scheduleAutoSave, { deep: true })
@@ -2564,6 +2573,7 @@ async function 删除选中未使用文章图片() {
                 @clear-selection="清空未使用文章图片选择"
                 @delete-selected="删除选中未使用文章图片"
                 @selection-change="切换未使用文章图片选择"
+                @copy-image-link="复制文章图片链接"
               />
 
               <ElButton

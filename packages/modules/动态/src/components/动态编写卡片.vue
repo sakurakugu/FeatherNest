@@ -162,7 +162,7 @@ function autoSave() {
         console.error('[MomentComposer] 自动保存草稿失败', error)
       }
     }
-  }, 1000)
+  }, 3000)
 }
 
 async function handleSaveDraft() {

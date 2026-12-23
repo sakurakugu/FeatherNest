@@ -7,7 +7,6 @@ import type {
 import {
   是否文章图片,
   是否只读内容图片,
-  是否内容图片,
   是否图片,
   是否可移动文件,
   是否可预览媒体,
@@ -186,7 +185,7 @@ const emit = defineEmits<{
         移动到
       </button>
       <button
-        v-if="是否内容图片(右键菜单文件)"
+        v-if="是否图片(右键菜单文件)"
         type="button"
         class="context-menu__item"
         @click="emit('copy-image-link', 右键菜单文件.url)"

@@ -4,7 +4,7 @@ import {
   下载归档 as requestDownloadArchive,
   下载文件 as requestDownloadFile,
 } from '../api'
-import { 解析管理文件URL地址 } from '../managedFile'
+import { 提取管理文件路径, 解析管理文件URL地址 } from '../managedFile'
 import { 提取资源ID列表 } from './operations'
 import type {
   文件夹展示项,
@@ -37,14 +37,40 @@ type 图片预览实例 = {
   show: (items: 图片预览项[], options?: Record<string, unknown>) => void
 }
 
+type 图片预览轮播实例 = {
+  getPage?: () => { slides?: Array<{ src?: string }> }
+}
+
+async function 复制图片预览链接(轮播: 图片预览轮播实例) {
+  const 当前图片地址 = 轮播.getPage?.()?.slides?.[0]?.src
+  if (!当前图片地址) return
+  try {
+    await navigator.clipboard.writeText(提取管理文件路径(当前图片地址) || 当前图片地址)
+    ElMessage.success('图片链接已复制')
+  } catch {
+    ElMessage.error('复制失败，请检查浏览器权限')
+  }
+}
+
 const 图片预览选项 = {
   groupAll: true,
   Thumbs: { autoStart: true, showOnStart: 'yes' },
-  Toolbar: {
-    display: {
-      left: ['infobar'],
-      middle: ['zoomIn', 'zoomOut', 'toggle1to1', 'rotateCCW', 'rotateCW', 'flipX', 'flipY'],
-      right: ['slideshow', 'thumbs', 'close'],
+  Carousel: {
+    transition: 'slide',
+    Toolbar: {
+      display: {
+        left: ['counter'],
+        middle: ['zoomIn', 'zoomOut', 'toggle1to1', 'rotateCCW', 'rotateCW', 'flipX', 'flipY'],
+        right: ['copyLink', 'toggleFull', 'autoplay', 'fullscreen', 'thumbs', 'close'],
+      },
+      items: {
+        copyLink: {
+          tpl: '<button class="f-button" title="复制图片链接" aria-label="复制图片链接"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>',
+          click: (轮播: 图片预览轮播实例) => {
+            void 复制图片预览链接(轮播)
+          },
+        },
+      },
     },
   },
   animated: true,
@@ -65,7 +91,6 @@ const 图片预览选项 = {
   infinite: true,
   Panzoom: { maxScale: 3, minScale: 1 },
   caption: false,
-  Carousel: { transition: 'slide' },
 } as const
 
 let Fancybox实例: 图片预览实例 | null = null
