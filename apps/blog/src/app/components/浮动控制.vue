@@ -153,15 +153,18 @@ onBeforeUnmount(() => {
     >
       <Icon icon="material-symbols:home-outline-rounded" />
     </button>
-    <button
-      v-show="showBackToTop"
-      class="floating-btn"
-      type="button"
-      aria-label="回到顶部"
-      @click="backToTop"
-    >
-      <Icon icon="material-symbols:keyboard-arrow-up-rounded" />
-    </button>
+    <!-- 与分页浮层一致：从视口底部边缘滑入 / 滑出，时长 300ms、缓动 easeOutCubic -->
+    <Transition name="back-to-top">
+      <button
+        v-if="showBackToTop"
+        class="floating-btn"
+        type="button"
+        aria-label="回到顶部"
+        @click="backToTop"
+      >
+        <Icon icon="material-symbols:keyboard-arrow-up-rounded" />
+      </button>
+    </Transition>
 
     <Transition name="toc-panel">
       <BlogTocPanel
@@ -240,20 +243,26 @@ onBeforeUnmount(() => {
   backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
   cursor: pointer;
   pointer-events: auto;
+  /* 与分页条按钮保持完全一致的过渡与按压动效：悬停只变底色，不位移 */
   transition:
     background-color 0.2s ease-in-out,
     border-color 0.2s ease-in-out,
     box-shadow 0.2s ease-in-out,
     color 0.2s ease-in-out,
-    transform 0.2s ease-in-out;
+    opacity 0.2s ease-in-out,
+    transform 0.15s ease-in-out;
   box-shadow: none;
 }
-.floating-btn:hover {
+.floating-btn:hover:not(.is-open) {
   background-color: var(--liquid-glass-bg-hover, rgba(255, 255, 255, 0.72));
-  transform: translateY(-2px);
 }
-.floating-btn:active {
+.floating-btn:active:not(.is-open) {
+  background-color: var(--liquid-glass-bg-active, rgba(255, 255, 255, 0.86));
   transform: scale(0.92);
+}
+.floating-btn:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 .floating-btn.is-open {
   border-color: color-mix(in srgb, var(--el-color-primary) 38%, var(--liquid-glass-border, transparent));
@@ -289,6 +298,25 @@ onBeforeUnmount(() => {
 .music-panel-leave-to {
   opacity: 0;
   transform: translateY(8px) scale(0.96);
+}
+/* 回到顶部按钮的浮现 / 消失过渡：与分页浮层一样只做位移，不改透明度 */
+.back-to-top-enter-active,
+.back-to-top-leave-active {
+  transition: transform 0.3s cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.back-to-top-enter-from,
+.back-to-top-leave-to {
+  /* 位移到视口底部边缘之外，如同从底边浮上来 */
+  transform: translateY(calc(var(--floating-controls-bottom, 4rem) + 2.75rem));
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-btn {
+    transition: none;
+  }
+  .back-to-top-enter-active,
+  .back-to-top-leave-active {
+    transition: none;
+  }
 }
 @media (max-width: 768px) {
   .floating-controls {

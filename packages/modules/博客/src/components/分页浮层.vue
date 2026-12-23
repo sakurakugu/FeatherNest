@@ -22,12 +22,20 @@ let 动画帧 = 0
 let 动画版本 = 0
 let 还原原分页: (() => void) | null = null
 
-function 停止动画() {
+function 取消动画帧() {
   if (动画帧) cancelAnimationFrame(动画帧)
   动画帧 = 0
+  if (动画元素.value) 动画元素.value.style.transform = ''
+}
+
+function 恢复原分页可见性() {
   还原原分页?.()
   还原原分页 = null
-  if (动画元素.value) 动画元素.value.style.transform = ''
+}
+
+function 停止动画() {
+  取消动画帧()
+  恢复原分页可见性()
 }
 
 // 浮层显隐与 300ms 位移动画：从原分页位置滑到页面底部，归位时反向滑回。
@@ -37,14 +45,23 @@ watch(
     const 原始元素 = props.原始元素
     const 当前矩形 = 动画元素.value?.getBoundingClientRect()
     const 本次版本 = ++动画版本
-    停止动画()
+    // 取消上一段动画，但归位动画结束前不恢复原分页，避免合并过程中同时露出两个分页条。
+    取消动画帧()
     if (!原始元素?.isConnected) {
+      恢复原分页可见性()
       显示浮层.value = false
       return
     }
     const 原始矩形 = 原始元素.getBoundingClientRect()
     if (展示) {
+      恢复原分页可见性()
       显示浮层.value = true
+      // 原分页浮动期间只隐藏内容并保留布局，避免同时看到两个分页器。
+      const 原可见性 = 原始元素.style.visibility
+      原始元素.style.visibility = 'hidden'
+      还原原分页 = () => {
+        原始元素.style.visibility = 原可见性
+      }
     } else if (
       原始矩形.bottom <= 0 ||
       原始矩形.top >= window.innerHeight ||
@@ -52,6 +69,7 @@ watch(
       原始矩形.left >= window.innerWidth
     ) {
       // 原分页不在视口内（例如被移除）时不播放归位动画。
+      恢复原分页可见性()
       显示浮层.value = false
       return
     }
@@ -62,15 +80,18 @@ watch(
     const 动画元素实例 = 动画元素.value
     if (!容器 || !动画元素实例) return
 
-    // 原分页只隐藏内容并保留布局，避免浮动期间同时看到两个分页器。
-    const 原可见性 = 原始元素.style.visibility
-    原始元素.style.visibility = 'hidden'
-    还原原分页 = () => {
-      原始元素.style.visibility = 原可见性
-    }
     const 完成动画 = () => {
-      停止动画()
-      if (!props.展示) 显示浮层.value = false
+      if (动画帧) cancelAnimationFrame(动画帧)
+      动画帧 = 0
+      if (props.展示) {
+        // 浮动展示期间保持原分页隐藏，只结束位移动画。
+        if (动画元素.value) 动画元素.value.style.transform = ''
+        return
+      }
+      // 归位完成时同一帧恢复原分页并收起浮层，确保始终只看到一个分页条。
+      取消动画帧()
+      显示浮层.value = false
+      恢复原分页可见性()
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       完成动画()
@@ -87,7 +108,7 @@ watch(
 
     const 更新动画 = (时间: number) => {
       if (!原始元素.isConnected) {
-        完成动画()
+        停止动画()
         显示浮层.value = false
         return
       }
