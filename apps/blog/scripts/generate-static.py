@@ -27,8 +27,9 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-# v8：清单记录前端 SPA 模板指纹，前端重新构建后自动全量刷新静态页。
-清单版本 = 8
+# v9：清单记录前端 SPA 模板指纹，前端重新构建后自动全量刷新静态页；
+# 静态快照不再保留挂到 body 的 Teleport 浮层节点。
+清单版本 = 9
 静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"]
 文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series"]
 动态列表受影响栏目 = ["/", "/dynamic"]
@@ -1033,6 +1034,14 @@ async def 生成(
                                 }
                             }
                         }""", {"title": 标题, "entries": 元数据})
+                        # 只保留应用根节点，移除挂到 body 的浮层与弹层（浮动分页、Popper 容器等）；
+                        # 这些节点会被写入静态 HTML，在客户端挂载后与实时渲染的同名浮层叠加。
+                        await 页面.evaluate("""() => {
+                            for (const node of [...document.body.children]) {
+                                if (node.id === 'app' || node.tagName === 'SCRIPT') continue
+                                node.remove()
+                            }
+                        }""")
                         目标 = 页面输出路径(路由, 目标目录)
                         内容 = (await 页面.content()).replace(本地地址, 站点地址)
                         # 公开文件继续由后端检查可见性，静态 HTML 不保留会过期的签名。
