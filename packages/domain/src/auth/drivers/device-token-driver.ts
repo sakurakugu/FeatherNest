@@ -43,6 +43,8 @@ function 构建设备登录负载(
   return {
     username: payload.username,
     password: payload.password,
+    captcha_token: payload.captcha_token,
+    captcha_randstr: payload.captcha_randstr,
     device_name: options.deviceName,
     client_device_id: 获取客户端设备标识(options.deviceType),
     device_type: options.deviceType,

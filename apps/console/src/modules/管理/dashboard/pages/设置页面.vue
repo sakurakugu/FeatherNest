@@ -5,6 +5,8 @@ import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import {
   ElAlert,
   ElButton,
+  ElCheckbox,
+  ElInput,
   ElMessage,
   ElOption,
   ElRadioButton,
@@ -13,10 +15,23 @@ import {
   ElSwitch,
   ElTag,
 } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { 获取API错误消息 } from '../../../../shared/api'
-import { 触发SSG重建, 获取SSG状态, 更新管理设置, 获取管理设置 } from '../../api'
-import type { SSGStatus, SSGUpdateMode } from '../../types'
+import {
+  触发SSG重建,
+  获取SSG状态,
+  更新管理设置,
+  获取管理设置,
+  获取认证设置,
+  更新认证设置,
+} from '../../api'
+import type {
+  AuthSettings,
+  AuthSettingsUpdatePayload,
+  CaptchaProvider,
+  SSGStatus,
+  SSGUpdateMode,
+} from '../../types'
 
 const settingsStore = 使用设置存储()
 const loading = ref(true)
@@ -32,6 +47,68 @@ const feedShowUnpublished = ref(false)
 const ssgUpdateMode = ref<SSGUpdateMode>('on_publish')
 const ssgScheduleIntervalMinutes = ref(60)
 const ssgStatus = ref<SSGStatus | null>(null)
+
+interface 认证表单 {
+  captcha_provider: CaptchaProvider
+  turnstile_site_key: string
+  turnstile_secret_key: string
+  clear_turnstile_secret: boolean
+  tencent_captcha_app_id: string
+  tencent_captcha_app_secret_key: string
+  clear_tencent_captcha_app_secret: boolean
+  tencent_captcha_region: string
+  aliyun_captcha_access_key_id: string
+  aliyun_captcha_access_key_secret: string
+  clear_aliyun_captcha_access_key_secret: boolean
+  aliyun_captcha_scene_id: string
+  aliyun_captcha_prefix: string
+  aliyun_captcha_endpoint: string
+  oidc_enabled: boolean
+  oidc_issuer: string
+  oidc_client_id: string
+  oidc_client_secret: string
+  clear_oidc_client_secret: boolean
+  oidc_scopes: string
+  oidc_provider_name: string
+  oidc_allowed_emails: string
+  oidc_allowed_subjects: string
+  oidc_redirect_uri: string
+  oidc_redirect_path: string
+}
+
+const 认证表单初始值: 认证表单 = {
+  captcha_provider: '',
+  turnstile_site_key: '',
+  turnstile_secret_key: '',
+  clear_turnstile_secret: false,
+  tencent_captcha_app_id: '',
+  tencent_captcha_app_secret_key: '',
+  clear_tencent_captcha_app_secret: false,
+  tencent_captcha_region: 'ap-guangzhou',
+  aliyun_captcha_access_key_id: '',
+  aliyun_captcha_access_key_secret: '',
+  clear_aliyun_captcha_access_key_secret: false,
+  aliyun_captcha_scene_id: '',
+  aliyun_captcha_prefix: '',
+  aliyun_captcha_endpoint: 'captcha.cn-shanghai.aliyuncs.com',
+  oidc_enabled: false,
+  oidc_issuer: '',
+  oidc_client_id: '',
+  oidc_client_secret: '',
+  clear_oidc_client_secret: false,
+  oidc_scopes: 'openid profile email',
+  oidc_provider_name: '统一身份认证',
+  oidc_allowed_emails: '',
+  oidc_allowed_subjects: '',
+  oidc_redirect_uri: '',
+  oidc_redirect_path: '/',
+}
+
+const authForm = reactive<认证表单>({ ...认证表单初始值 })
+const authSettings = ref<AuthSettings | null>(null)
+const authLoading = ref(true)
+const authError = ref(false)
+const authSaving = ref(false)
 
 const SSG定时间隔选项 = [
   { label: '每 15 分钟', value: 15 },
@@ -163,6 +240,109 @@ function saveSsgScheduleInterval(value: number) {
   return saveSettings({ ssg_schedule_interval_minutes: value })
 }
 
+function 应用认证设置(data: AuthSettings) {
+  authSettings.value = data
+  authForm.captcha_provider = data.captcha_provider
+  authForm.turnstile_site_key = data.turnstile_site_key
+  authForm.turnstile_secret_key = ''
+  authForm.clear_turnstile_secret = false
+  authForm.tencent_captcha_app_id = data.tencent_captcha_app_id
+  authForm.tencent_captcha_app_secret_key = ''
+  authForm.clear_tencent_captcha_app_secret = false
+  authForm.tencent_captcha_region = data.tencent_captcha_region || 'ap-guangzhou'
+  authForm.aliyun_captcha_access_key_id = data.aliyun_captcha_access_key_id
+  authForm.aliyun_captcha_access_key_secret = ''
+  authForm.clear_aliyun_captcha_access_key_secret = false
+  authForm.aliyun_captcha_scene_id = data.aliyun_captcha_scene_id
+  authForm.aliyun_captcha_prefix = data.aliyun_captcha_prefix
+  authForm.aliyun_captcha_endpoint =
+    data.aliyun_captcha_endpoint || 'captcha.cn-shanghai.aliyuncs.com'
+  authForm.oidc_enabled = data.oidc_enabled
+  authForm.oidc_issuer = data.oidc_issuer
+  authForm.oidc_client_id = data.oidc_client_id
+  authForm.oidc_client_secret = ''
+  authForm.clear_oidc_client_secret = false
+  authForm.oidc_scopes = data.oidc_scopes || 'openid profile email'
+  authForm.oidc_provider_name = data.oidc_provider_name || '统一身份认证'
+  authForm.oidc_allowed_emails = data.oidc_allowed_emails
+  authForm.oidc_allowed_subjects = data.oidc_allowed_subjects
+  authForm.oidc_redirect_uri = data.oidc_redirect_uri
+  authForm.oidc_redirect_path = data.oidc_redirect_path || '/'
+}
+
+async function fetchAuthSettings() {
+  authLoading.value = true
+  try {
+    const data = await 获取认证设置()
+    应用认证设置(data)
+    authError.value = false
+  } catch (error) {
+    authError.value = true
+    console.error('系统设置：加载认证配置失败', error)
+  } finally {
+    authLoading.value = false
+  }
+}
+
+function 收集密钥输入(clear: boolean, value: string): string | undefined {
+  if (clear) return ''
+  const trimmed = value.trim()
+  return trimmed || undefined
+}
+
+async function saveAuthSettings() {
+  authSaving.value = true
+  try {
+    const payload: AuthSettingsUpdatePayload = {
+      captcha_provider: authForm.captcha_provider,
+      turnstile_site_key: authForm.turnstile_site_key.trim(),
+      tencent_captcha_app_id: authForm.tencent_captcha_app_id.trim(),
+      tencent_captcha_region: authForm.tencent_captcha_region.trim(),
+      aliyun_captcha_access_key_id: authForm.aliyun_captcha_access_key_id.trim(),
+      aliyun_captcha_scene_id: authForm.aliyun_captcha_scene_id.trim(),
+      aliyun_captcha_prefix: authForm.aliyun_captcha_prefix.trim(),
+      aliyun_captcha_endpoint: authForm.aliyun_captcha_endpoint.trim(),
+      oidc_enabled: authForm.oidc_enabled,
+      oidc_issuer: authForm.oidc_issuer.trim(),
+      oidc_client_id: authForm.oidc_client_id.trim(),
+      oidc_scopes: authForm.oidc_scopes.trim(),
+      oidc_provider_name: authForm.oidc_provider_name.trim(),
+      oidc_allowed_emails: authForm.oidc_allowed_emails.trim(),
+      oidc_allowed_subjects: authForm.oidc_allowed_subjects.trim(),
+      oidc_redirect_uri: authForm.oidc_redirect_uri.trim(),
+      oidc_redirect_path: authForm.oidc_redirect_path.trim(),
+    }
+    const turnstileSecret = 收集密钥输入(
+      authForm.clear_turnstile_secret,
+      authForm.turnstile_secret_key,
+    )
+    if (turnstileSecret !== undefined) payload.turnstile_secret_key = turnstileSecret
+    const tencentSecret = 收集密钥输入(
+      authForm.clear_tencent_captcha_app_secret,
+      authForm.tencent_captcha_app_secret_key,
+    )
+    if (tencentSecret !== undefined) payload.tencent_captcha_app_secret_key = tencentSecret
+    const aliyunSecret = 收集密钥输入(
+      authForm.clear_aliyun_captcha_access_key_secret,
+      authForm.aliyun_captcha_access_key_secret,
+    )
+    if (aliyunSecret !== undefined) payload.aliyun_captcha_access_key_secret = aliyunSecret
+    const oidcSecret = 收集密钥输入(
+      authForm.clear_oidc_client_secret,
+      authForm.oidc_client_secret,
+    )
+    if (oidcSecret !== undefined) payload.oidc_client_secret = oidcSecret
+    const data = await 更新认证设置(payload)
+    应用认证设置(data)
+    ElMessage.success('认证配置已保存')
+  } catch (error) {
+    console.error('系统设置：保存认证配置失败', error)
+    ElMessage.error(获取API错误消息(error, '认证配置保存失败'))
+  } finally {
+    authSaving.value = false
+  }
+}
+
 async function handleRebuildSsg() {
   rebuildingSsg.value = true
   try {
@@ -177,7 +357,10 @@ async function handleRebuildSsg() {
   }
 }
 
-onMounted(fetchSettings)
+onMounted(() => {
+  void fetchSettings()
+  void fetchAuthSettings()
+})
 </script>
 
 <template>
@@ -355,6 +538,199 @@ onMounted(fetchSettings)
           </ElButton>
         </div>
       </section>
+
+      <section class="settings-panel auth-settings-panel">
+        <header>
+          <span>认证与登录</span>
+        </header>
+
+        <ElAlert
+          v-if="authError"
+          class="settings-alert"
+          title="认证配置加载失败，请刷新页面重试"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+
+        <div v-else v-loading="authLoading" class="auth-settings-body">
+          <div class="auth-group">
+            <div class="settings-row">
+              <div class="settings-copy">
+                <strong>人机验证</strong>
+                <span>留空关闭；配置后仅在输入密码登录时要求完成验证，可随时切换方案</span>
+              </div>
+              <ElSelect
+                v-model="authForm.captcha_provider"
+                class="auth-control"
+                aria-label="验证方案"
+              >
+                <ElOption label="关闭" value="" />
+                <ElOption label="Cloudflare Turnstile" value="turnstile" />
+                <ElOption label="腾讯云验证码" value="tencent" />
+                <ElOption label="阿里云验证码 2.0" value="aliyun" />
+              </ElSelect>
+            </div>
+
+            <div v-if="authForm.captcha_provider === 'turnstile'" class="auth-fields">
+              <div class="auth-field">
+                <label>Site Key</label>
+                <ElInput v-model="authForm.turnstile_site_key" placeholder="Turnstile 站点密钥" />
+              </div>
+              <div class="auth-field">
+                <label>Secret Key</label>
+                <ElInput
+                  v-model="authForm.turnstile_secret_key"
+                  type="password"
+                  show-password
+                  :disabled="authForm.clear_turnstile_secret"
+                  :placeholder="authSettings?.has_turnstile_secret ? '已保存密钥，留空沿用' : 'Turnstile 服务端密钥'"
+                />
+                <ElCheckbox
+                  v-if="authSettings?.has_turnstile_secret"
+                  v-model="authForm.clear_turnstile_secret"
+                >
+                  清除已保存密钥
+                </ElCheckbox>
+              </div>
+            </div>
+
+            <div v-if="authForm.captcha_provider === 'tencent'" class="auth-fields">
+              <div class="auth-field">
+                <label>CaptchaAppId</label>
+                <ElInput v-model="authForm.tencent_captcha_app_id" placeholder="腾讯云验证码应用 ID" />
+              </div>
+              <div class="auth-field">
+                <label>AppSecretKey</label>
+                <ElInput
+                  v-model="authForm.tencent_captcha_app_secret_key"
+                  type="password"
+                  show-password
+                  :disabled="authForm.clear_tencent_captcha_app_secret"
+                  :placeholder="authSettings?.has_tencent_captcha_app_secret ? '已保存密钥，留空沿用' : '腾讯云验证码应用密钥'"
+                />
+                <ElCheckbox
+                  v-if="authSettings?.has_tencent_captcha_app_secret"
+                  v-model="authForm.clear_tencent_captcha_app_secret"
+                >
+                  清除已保存密钥
+                </ElCheckbox>
+              </div>
+              <div class="auth-field">
+                <label>接口地域</label>
+                <ElInput v-model="authForm.tencent_captcha_region" placeholder="ap-guangzhou" />
+              </div>
+            </div>
+
+            <div v-if="authForm.captcha_provider === 'aliyun'" class="auth-fields">
+              <div class="auth-field">
+                <label>AccessKey ID</label>
+                <ElInput v-model="authForm.aliyun_captcha_access_key_id" placeholder="阿里云 AccessKey ID" />
+              </div>
+              <div class="auth-field">
+                <label>AccessKey Secret</label>
+                <ElInput
+                  v-model="authForm.aliyun_captcha_access_key_secret"
+                  type="password"
+                  show-password
+                  :disabled="authForm.clear_aliyun_captcha_access_key_secret"
+                  :placeholder="authSettings?.has_aliyun_captcha_access_key_secret ? '已保存密钥，留空沿用' : '阿里云 AccessKey Secret'"
+                />
+                <ElCheckbox
+                  v-if="authSettings?.has_aliyun_captcha_access_key_secret"
+                  v-model="authForm.clear_aliyun_captcha_access_key_secret"
+                >
+                  清除已保存密钥
+                </ElCheckbox>
+              </div>
+              <div class="auth-field">
+                <label>SceneId</label>
+                <ElInput v-model="authForm.aliyun_captcha_scene_id" placeholder="验证码 2.0 场景 ID" />
+              </div>
+              <div class="auth-field">
+                <label>Prefix</label>
+                <ElInput v-model="authForm.aliyun_captcha_prefix" placeholder="验证码 2.0 前端 Prefix" />
+              </div>
+              <div class="auth-field">
+                <label>接口端点</label>
+                <ElInput
+                  v-model="authForm.aliyun_captcha_endpoint"
+                  placeholder="captcha.cn-shanghai.aliyuncs.com"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-group">
+            <div class="settings-row">
+              <div class="settings-copy">
+                <strong>通用 OIDC SSO</strong>
+                <span>开启后网页登录页显示统一身份认证登录入口；回调地址填当前域名下的 /api/v1/auth/oidc/callback</span>
+              </div>
+              <div class="auth-switch">
+                <ElSwitch v-model="authForm.oidc_enabled" aria-label="启用统一身份认证登录" />
+              </div>
+            </div>
+
+            <div v-if="authForm.oidc_enabled" class="auth-fields">
+              <div class="auth-field">
+                <label>Issuer</label>
+                <ElInput v-model="authForm.oidc_issuer" placeholder="https://id.example.com/realms/main" />
+              </div>
+              <div class="auth-field">
+                <label>Client ID</label>
+                <ElInput v-model="authForm.oidc_client_id" placeholder="OIDC 客户端 ID" />
+              </div>
+              <div class="auth-field">
+                <label>Client Secret</label>
+                <ElInput
+                  v-model="authForm.oidc_client_secret"
+                  type="password"
+                  show-password
+                  :disabled="authForm.clear_oidc_client_secret"
+                  :placeholder="authSettings?.has_oidc_client_secret ? '已保存密钥，留空沿用' : 'OIDC 客户端密钥'"
+                />
+                <ElCheckbox v-if="authSettings?.has_oidc_client_secret" v-model="authForm.clear_oidc_client_secret">
+                  清除已保存密钥
+                </ElCheckbox>
+              </div>
+              <div class="auth-field">
+                <label>登录按钮名称</label>
+                <ElInput v-model="authForm.oidc_provider_name" placeholder="统一身份认证" />
+              </div>
+              <div class="auth-field">
+                <label>Scopes</label>
+                <ElInput v-model="authForm.oidc_scopes" placeholder="openid profile email" />
+              </div>
+              <div class="auth-field">
+                <label>允许登录邮箱（逗号分隔）</label>
+                <ElInput v-model="authForm.oidc_allowed_emails" placeholder="留空表示首次登录自动绑定当前用户" />
+              </div>
+              <div class="auth-field">
+                <label>允许登录 Subject（逗号分隔）</label>
+                <ElInput v-model="authForm.oidc_allowed_subjects" placeholder="可选白名单" />
+              </div>
+              <div class="auth-field">
+                <label>回调地址（可选）</label>
+                <ElInput
+                  v-model="authForm.oidc_redirect_uri"
+                  placeholder="留空按请求站点地址自动推断"
+                />
+              </div>
+              <div class="auth-field">
+                <label>登录成功跳转路径</label>
+                <ElInput v-model="authForm.oidc_redirect_path" placeholder="/" />
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-actions">
+            <ElButton type="primary" :loading="authSaving" @click="saveAuthSettings">
+              保存认证配置
+            </ElButton>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -470,6 +846,95 @@ html:not(.dark) .ssg-status-tag.el-tag--info {
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+}
+.auth-settings-panel :deep(.el-tag) {
+  margin-right: 4px;
+}
+
+.auth-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 10px;
+}
+
+.auth-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--manager-line-soft);
+}
+
+.auth-group:last-of-type {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.auth-group__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auth-group__head strong {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.auth-group__head span {
+  color: var(--manager-muted, var(--text-tertiary));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.auth-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.auth-field > label {
+  color: var(--manager-ink);
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.auth-control {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.auth-switch {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .auth-control {
+    width: 100%;
+  }
+}
+
+.auth-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+@media (max-width: 720px) {
+  .auth-fields {
+    grid-template-columns: 1fr;
   }
 }
 </style>

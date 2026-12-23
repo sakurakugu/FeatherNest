@@ -5,9 +5,64 @@ export interface AuthUser {
   created_at: string
 }
 
-export interface LoginPayload {
+export interface AuthCaptchaProof {
+  captcha_token?: string
+  captcha_randstr?: string
+}
+
+export interface LoginPayload extends AuthCaptchaProof {
   username: string
   password: string
+}
+
+export type AuthCaptchaProvider = 'turnstile' | 'tencent' | 'aliyun'
+
+export interface AuthCaptchaConfig {
+  provider: AuthCaptchaProvider
+  site_key?: string | null
+  app_id?: string | null
+  scene_id?: string | null
+  prefix?: string | null
+}
+
+export interface AuthOidcConfig {
+  provider_name: string
+  authorize_path: string
+}
+
+export interface AuthQrLoginConfig {
+  scheme_prefix: string
+}
+
+export interface AuthCapabilities {
+  captcha: AuthCaptchaConfig | null
+  oidc: AuthOidcConfig | null
+  qr_login: AuthQrLoginConfig
+}
+
+export const DEFAULT_AUTH_CAPABILITIES: AuthCapabilities = {
+  captcha: null,
+  oidc: null,
+  qr_login: { scheme_prefix: 'feathernest://qr-login?token=' },
+}
+
+export interface QrLoginStartResponse {
+  qr_id: string
+  poll_secret: string
+  qr_content: string
+}
+
+export interface QrLoginPollResponse {
+  status: 'pending' | 'confirmed'
+}
+
+export interface QrLoginTicketInfo {
+  status: 'pending' | 'confirmed'
+  created_at: string | null
+  scanned_at: string | null
+  requester_device: string | null
+  requester_platform: string | null
+  requester_ip: string | null
 }
 
 export type AuthSessionMode = 'browser-session' | 'device-token'

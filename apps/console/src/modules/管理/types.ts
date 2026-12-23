@@ -319,3 +319,58 @@ export interface 访客访问列表响应 {
   total_visits: number
   unique_visitors: number
 }
+
+export type CaptchaProvider = '' | 'turnstile' | 'tencent' | 'aliyun'
+
+/** 后台认证扩展配置（人机验证 / OIDC） */
+export interface AuthSettings {
+  captcha_provider: CaptchaProvider
+  turnstile_site_key: string
+  has_turnstile_secret: boolean
+  tencent_captcha_app_id: string
+  has_tencent_captcha_app_secret: boolean
+  tencent_captcha_region: string
+  aliyun_captcha_access_key_id: string
+  has_aliyun_captcha_access_key_secret: boolean
+  aliyun_captcha_scene_id: string
+  aliyun_captcha_prefix: string
+  aliyun_captcha_endpoint: string
+  oidc_enabled: boolean
+  oidc_issuer: string
+  oidc_client_id: string
+  has_oidc_client_secret: boolean
+  oidc_scopes: string
+  oidc_provider_name: string
+  oidc_allowed_emails: string
+  oidc_allowed_subjects: string
+  oidc_redirect_uri: string
+  oidc_redirect_path: string
+  captcha_ready: boolean
+  oidc_ready: boolean
+  updated_at: string | null
+}
+
+/** 保存认证配置：密钥字段省略表示沿用，空字符串表示清除 */
+export interface AuthSettingsUpdatePayload {
+  captcha_provider: CaptchaProvider
+  turnstile_site_key: string
+  turnstile_secret_key?: string
+  tencent_captcha_app_id: string
+  tencent_captcha_app_secret_key?: string
+  tencent_captcha_region: string
+  aliyun_captcha_access_key_id: string
+  aliyun_captcha_access_key_secret?: string
+  aliyun_captcha_scene_id: string
+  aliyun_captcha_prefix: string
+  aliyun_captcha_endpoint: string
+  oidc_enabled: boolean
+  oidc_issuer: string
+  oidc_client_id: string
+  oidc_client_secret?: string
+  oidc_scopes: string
+  oidc_provider_name: string
+  oidc_allowed_emails: string
+  oidc_allowed_subjects: string
+  oidc_redirect_uri: string
+  oidc_redirect_path: string
+}

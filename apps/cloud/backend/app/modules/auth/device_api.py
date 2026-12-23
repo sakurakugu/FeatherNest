@@ -27,8 +27,10 @@ from app.modules.auth.device_service import (
     吊销设备会话,
     按ID吊销设备会话,
 )
+from app.modules.auth.captcha import 校验人机验证
 from app.modules.auth.schemas import 登录请求
 from app.modules.auth.service import login_user
+from app.modules.auth.settings_service import 读取认证运行配置
 from app.modules.auth.rate_limit import 登录限流器
 from app.modules.users.models import 用户
 from app.modules.users.schemas import 用户信息
@@ -49,6 +51,13 @@ async def login_device(
     db: AsyncSession = Depends(get_db),
 ):
     """设备登录。"""
+    配置 = await 读取认证运行配置(db)
+    await 校验人机验证(
+        request,
+        captcha_token=body.captcha_token,
+        captcha_randstr=body.captcha_randstr,
+        配置=配置,
+    )
     user = await login_user(
         db,
         登录请求(username=body.username, password=body.password),

@@ -3,7 +3,7 @@ import ProfileEntryCard from '@/modules/个人/components/个人入口卡片.vue
 import { 使用标签栏存储 } from '@/shared/stores/tab-bar'
 import { 使用主题存储 } from '@/shared/stores/theme'
 import { APP_TAB_DEFINITION_MAP, type AppTabId } from '@/shared/tab-bar'
-import { ArrowRightBold, Document, Histogram, Iphone, Setting } from '@element-plus/icons-vue'
+import { ArrowRightBold, Camera, Document, Histogram, Iphone, Setting } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { 获取API错误消息 } from '@feathernest/api'
 import { 使用登录门禁存储, 使用认证存储 } from '@feathernest/domain/auth'
@@ -222,6 +222,12 @@ const managementEntries = computed(() => {
         </div>
 
         <div class="panel-card panel-list">
+          <ProfileEntryCard
+            v-if="isAuthenticated"
+            title="扫码登录云端"
+            to="/me/scan-login"
+            :icon="Camera"
+          />
           <ProfileEntryCard
             title="手机使用"
             to="/me/phone-usage"

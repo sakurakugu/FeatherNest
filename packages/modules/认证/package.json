@@ -13,12 +13,16 @@
     "@feathernest/app-core": "*",
     "@feathernest/domain": "*",
     "@feathernest/module-files": "*",
-    "@feathernest/ui": "*"
+    "@feathernest/ui": "*",
+    "qrcode": "^1.5.4"
   },
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.0.0",
     "element-plus": "^2.0.0",
     "vue": "^3.5.0",
     "vue-router": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
   }
 }

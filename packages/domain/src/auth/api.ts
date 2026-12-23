@@ -1,11 +1,15 @@
 import api from '@feathernest/api'
 import type {
+  AuthCapabilities,
   BrowserSessionInfo,
   DeviceSessionListItem,
   AuthUser,
   LoginPayload,
   LoginSessionInfo,
   ProfileUpdatePayload,
+  QrLoginPollResponse,
+  QrLoginStartResponse,
+  QrLoginTicketInfo,
   WebDAVCredentialCreatePayload,
   WebDAVCredentialCreateResponse,
   WebDAVCredentialInfo,
@@ -14,6 +18,37 @@ import type {
 
 export async function 登录(payload: LoginPayload): Promise<void> {
   await api.post('/auth/login', payload)
+}
+
+export async function 获取认证能力(): Promise<AuthCapabilities> {
+  const { data } = await api.get<AuthCapabilities>('/auth/capabilities')
+  return data
+}
+
+export async function 发起扫码登录(): Promise<QrLoginStartResponse> {
+  const { data } = await api.post<QrLoginStartResponse>('/auth/qr/start')
+  return data
+}
+
+export async function 轮询扫码登录(
+  qrId: string,
+  pollSecret: string,
+): Promise<QrLoginPollResponse> {
+  const { data } = await api.post<QrLoginPollResponse>('/auth/qr/poll', {
+    qr_id: qrId,
+    poll_secret: pollSecret,
+  })
+  return data
+}
+
+export async function 查看扫码登录请求(token: string): Promise<QrLoginTicketInfo> {
+  const { data } = await api.post<QrLoginTicketInfo>('/auth/qr/inspect', { token })
+  return data
+}
+
+export async function 确认扫码登录(token: string): Promise<QrLoginPollResponse> {
+  const { data } = await api.post<QrLoginPollResponse>('/auth/qr/approve', { token })
+  return data
 }
 
 export async function 获取当前用户(): Promise<AuthUser> {

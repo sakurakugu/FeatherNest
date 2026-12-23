@@ -2,6 +2,8 @@ export { default as AuthCredentialsFields } from './components/认证凭证字�
 export { default as AccountSecurityPage } from './components/账号与安全页面.vue'
 export { default as AuthEntryCard } from './components/认证入口卡片.vue'
 export { default as AuthDeveloperLoginButtons } from './components/认证开发者登录按钮.vue'
+export { default as AuthCaptchaPanel } from './components/人机验证面板.vue'
+export { default as QrLoginPanel } from './components/扫码登录面板.vue'
 export * from './dev-login'
 export * from './module'
 export * from './使用认证入口'

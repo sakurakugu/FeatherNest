@@ -47,9 +47,17 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
         revoke_devices.assert_awaited_once_with(db, current_user=user)
 
     def _构建应用(self):
+        class 空结果:
+            def scalar_one_or_none(self):
+                return None
+
+        class 空会话:
+            async def execute(self, statement):
+                return 空结果()
+
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
-        app.dependency_overrides[get_db] = lambda: None
+        app.dependency_overrides[get_db] = lambda: 空会话()
 
         @app.post("/write")
         async def 写操作():

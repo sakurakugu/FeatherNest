@@ -9,6 +9,8 @@ import type { AuthEntryMessages, AuthEntryRedirectHandler } from '../使用认�
 import { 使用认证入口 } from '../使用认证入口'
 import AuthCredentialsFields from './认证凭证字段.vue'
 import AuthDeveloperLoginButtons from './认证开发者登录按钮.vue'
+import AuthCaptchaPanel from './人机验证面板.vue'
+import QrLoginPanel from './扫码登录面板.vue'
 import { useRoute, useRouter } from 'vue-router'
 
 interface ApiEnvironmentItem {
@@ -36,6 +38,8 @@ interface Props {
   framed?: boolean
   hideActionButton?: boolean
   loginButtonText?: string
+  hideOidcLogin?: boolean
+  hideQrLogin?: boolean
   messages?: AuthEntryMessages
   onActionButtonClick?: () => void
   redirectHandler?: AuthEntryRedirectHandler
@@ -52,6 +56,8 @@ const props = withDefaults(defineProps<Props>(), {
   framed: true,
   hideActionButton: false,
   loginButtonText: '登录',
+  hideOidcLogin: false,
+  hideQrLogin: false,
   messages: undefined,
   onActionButtonClick: undefined,
   redirectHandler: undefined,
@@ -64,6 +70,8 @@ const router = useRouter()
 const apiEnvironmentStore = props.使用API环境存储?.()
 const environmentLoading = ref(false)
 const environmentDialogVisible = ref(false)
+const captchaRef = ref<InstanceType<typeof AuthCaptchaPanel> | null>(null)
+const showQrLogin = ref(false)
 const canSwitchEnvironment = computed(() => apiEnvironmentStore?.canSwitchEnvironment ?? false)
 const activeEnvironmentId = computed(() => apiEnvironmentStore?.activeEnvironmentId ?? '')
 const environments = computed(() => apiEnvironmentStore?.environments ?? [])
@@ -73,11 +81,15 @@ const {
   isDevMode,
   loading,
   loginForm,
+  capabilities,
   clearError,
   handleLogin,
   handleDeveloperLogin,
+  handleOidcLogin,
+  handleQrLoginSuccess,
 } = 使用认证入口({
   messages: props.messages,
+  captchaRef,
   redirectHandler: props.redirectHandler ?? {
     getRedirectPath: () => typeof route.query.redirect === 'string' ? route.query.redirect : props.defaultRedirectPath,
     navigate: async (path) => router.replace(path),
@@ -171,14 +183,47 @@ function handleActionButtonClick() {
         </slot>
       </div>
 
-      <ElForm class="auth-form auth-form--standalone" label-position="top" @submit.prevent="handleLogin">
+      <ElForm
+        v-if="!showQrLogin"
+        class="auth-form auth-form--standalone"
+        label-position="top"
+        @submit.prevent="handleLogin"
+      >
         <AuthCredentialsFields :form="loginForm" input-class="auth-input" item-class="auth-form-item" />
+
+        <AuthCaptchaPanel
+          v-if="capabilities.captcha"
+          ref="captchaRef"
+          :config="capabilities.captcha"
+        />
 
         <ElAlert v-if="errorMessage" class="auth-error" :closable="false" type="error" :title="errorMessage" />
 
         <ElButton class="auth-primary-button" type="primary" native-type="submit" :loading="loading">
           {{ props.loginButtonText }}
         </ElButton>
+
+        <div
+          v-if="(capabilities.oidc && !props.hideOidcLogin) || !props.hideQrLogin"
+          class="auth-alt-actions"
+        >
+          <ElButton
+            v-if="capabilities.oidc && !props.hideOidcLogin"
+            class="auth-alt-button"
+            :disabled="loading"
+            @click="handleOidcLogin"
+          >
+            使用 {{ capabilities.oidc.provider_name }} 登录
+          </ElButton>
+          <ElButton
+            v-if="!props.hideQrLogin"
+            class="auth-alt-button"
+            :disabled="loading"
+            @click="showQrLogin = true"
+          >
+            手机扫码登录
+          </ElButton>
+        </div>
 
         <div v-if="isDevMode" class="dev-login-block">
           <p class="field-label">开发快捷登录</p>
@@ -190,6 +235,14 @@ function handleActionButtonClick() {
           />
         </div>
       </ElForm>
+
+      <div v-else class="auth-qr-panel">
+        <QrLoginPanel @success="handleQrLoginSuccess" />
+        <ElAlert v-if="errorMessage" class="auth-error" :closable="false" type="error" :title="errorMessage" />
+        <ElButton class="auth-qr-back" text :disabled="loading" @click="showQrLogin = false">
+          使用账号密码登录
+        </ElButton>
+      </div>
     </div>
   </div>
 
@@ -449,5 +502,31 @@ function handleActionButtonClick() {
 
 .auth-tabs :deep(.el-tab-pane) {
   padding-top: 14px;
+}
+.auth-alt-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.auth-alt-button {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  border-radius: 14px;
+  color: var(--theme-accent-strong);
+  border-color: var(--theme-card-border);
+  background: var(--theme-panel-soft);
+}
+
+.auth-qr-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.auth-qr-back {
+  justify-self: center;
+  color: var(--theme-muted, var(--text-tertiary));
 }
 </style>

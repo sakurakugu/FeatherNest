@@ -121,6 +121,12 @@ const router = createRouter({
       component: () => import('@/modules/认证/pages/账号与安全页面.vue'),
       meta: { requiresAuth: true, hideTabBar: true },
     },
+    {
+      path: '/me/scan-login',
+      name: 'PhoneScanLogin',
+      component: () => import('@/modules/认证/pages/扫码登录页面.vue'),
+      meta: { requiresAuth: true, hideTabBar: true },
+    },
   ],
 })
 

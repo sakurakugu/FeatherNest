@@ -1,7 +1,8 @@
 """从环境变量加载的应用配置。
 
 此模块定义了应用的配置类，从 .env 文件加载环境变量。
-配置项包括数据库连接、Redis、认证 Cookie、MinIO 等。
+配置文件仅放置部署级、长期不变的内容（数据库连接、Redis、认证密钥与 Cookie、
+对象存储、服务地址等）；可在后台修改的配置保存在数据库，不在此处定义。
 """
 
 from __future__ import annotations
@@ -118,6 +119,7 @@ class Settings(BaseSettings):
     AUTH_DEVICE_TOKEN_PREFIX: str = "pst_dev"  # 设备令牌前缀
     AUTH_DEVICE_EXPIRE_DAYS: int = 30  # 桌面端设备会话过期时间（天）
     AUTH_WEBDAV_EXPIRE_DAYS: int = 3650  # WebDAV 应用密码过期时间（天），默认十年
+
     FILE_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024 * 1024  # 文件单次上传上限（字节）
     FILE_URL_SIGN_SECRET_KEY: str = ""  # 文件访问签名密钥，留空时回退到主认证密钥
     FILE_URL_SIGN_EXPIRE_SECONDS: int = 900  # 文件签名 URL 默认有效期（秒）

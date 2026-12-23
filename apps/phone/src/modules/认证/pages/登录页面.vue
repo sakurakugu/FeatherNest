@@ -8,6 +8,8 @@ import { AuthEntryCard } from '@feathernest/module-auth'
   <section class="page auth-page">
     <AuthEntryCard
       :developer-login-actions="开发者登录操作"
+      :hide-oidc-login="true"
+      :hide-qr-login="true"
       settings-panel-class="stack"
       :使用-api-环境-存储="使用API环境存储"
     />

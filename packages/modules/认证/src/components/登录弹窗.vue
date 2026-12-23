@@ -3,24 +3,42 @@ import { Close, Hide, Lock, Right, User, View } from '@element-plus/icons-vue';
 import { 使用认证入口 } from '../使用认证入口';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { 开发者登录操作 } from '../dev-login';
+import AuthCaptchaPanel from './人机验证面板.vue';
+import QrLoginPanel from './扫码登录面板.vue';
 
-const props = defineProps<{ show: boolean }>()
+const props = defineProps<{ show: boolean; hideOidcLogin?: boolean; hideQrLogin?: boolean }>()
 const emit = defineEmits<{ 'update:show': [value: boolean] }>()
 
 const passwordVisible = ref(false)
+const captchaRef = ref<InstanceType<typeof AuthCaptchaPanel> | null>(null)
+// 窄屏下改为顶部页签切换（默认密码登录），不再左右分栏
+const narrowMedia = window.matchMedia('(max-width: 700px)')
+const isNarrow = ref(narrowMedia.matches)
+const narrowTab = ref<'password' | 'qr'>('password')
+
+function 处理窄屏媒体变化(event: MediaQueryListEvent) {
+  isNarrow.value = event.matches
+  if (event.matches) narrowTab.value = 'password'
+}
+
+narrowMedia.addEventListener('change', 处理窄屏媒体变化)
 const {
   errorMessage,
   isDevMode,
   loading,
   loginForm,
+  capabilities,
   clearError,
   handleDeveloperLogin,
   handleLogin,
+  handleOidcLogin,
+  handleQrLoginSuccess,
 } = 使用认证入口({
   messages: {
     loginFailed: '登录失败，请检查用户名和密码',
     developerLoginFailed: '开发者登录失败',
   },
+  captchaRef,
   redirectHandler: {
     getRedirectPath: () => '',
     navigate: async () => {
@@ -54,11 +72,15 @@ watch(() => props.show, (visible) => {
   if (visible) {
     clearError()
     passwordVisible.value = false
+    narrowTab.value = 'password'
   }
 })
 
 onMounted(() => window.addEventListener('keydown', 处理键盘事件))
-onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', 处理键盘事件)
+  narrowMedia.removeEventListener('change', 处理窄屏媒体变化)
+})
 </script>
 
 <template>
@@ -76,24 +98,46 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
         aria-describedby="login-modal-subtitle"
         @click.stop
       >
-        <aside class="login-modal__rail" aria-hidden="true">
-          <span class="login-modal__rail-brand">PS<span>.</span></span>
-          <span class="login-modal__rail-copy">一个属于你的<br />私人空间。</span>
-          <span class="login-modal__rail-foot">FeatherNest<br />EST. 2026</span>
-        </aside>
+        <button class="login-modal__close" type="button" aria-label="关闭登录弹窗" @click="关闭弹窗">
+          <Close aria-hidden="true" />
+        </button>
 
-        <div class="login-modal__body">
-          <div class="login-modal__topline">
-            <span class="login-modal__brand" aria-hidden="true">PS<span>.</span></span>
-            <button class="login-modal__close" type="button" aria-label="关闭登录弹窗" @click="关闭弹窗">
-              <Close aria-hidden="true" />
-            </button>
-          </div>
+        <div v-if="isNarrow && !props.hideQrLogin" class="login-modal__tabs" role="tablist" aria-label="登录方式">
+          <button
+            class="login-modal__tab"
+            :class="{ 'login-modal__tab--active': narrowTab === 'qr' }"
+            type="button"
+            role="tab"
+            :aria-selected="narrowTab === 'qr'"
+            @click="narrowTab = 'qr'"
+          >
+            扫码登录
+          </button>
+          <span class="login-modal__tabs-divider" aria-hidden="true"></span>
+          <button
+            class="login-modal__tab"
+            :class="{ 'login-modal__tab--active': narrowTab === 'password' }"
+            type="button"
+            role="tab"
+            :aria-selected="narrowTab === 'password'"
+            @click="narrowTab = 'password'"
+          >
+            密码登录
+          </button>
+        </div>
 
-          <header class="login-modal__welcome">
-            <span class="login-modal__eyebrow">FeatherNest</span>
-            <h2 id="login-modal-title">回到这里</h2>
-            <p id="login-modal-subtitle">继续你的日常记录。</p>
+        <section
+          v-if="!props.hideQrLogin && (!isNarrow || narrowTab === 'qr')"
+          class="login-modal__qr-pane"
+          aria-label="扫码登录"
+        >
+          <h2 v-if="!isNarrow" class="login-modal__qr-title">扫码登录</h2>
+          <QrLoginPanel @success="handleQrLoginSuccess" />
+        </section>
+
+        <div v-if="!isNarrow || narrowTab === 'password' || props.hideQrLogin" class="login-modal__body">
+          <header v-if="!isNarrow" class="login-modal__welcome">
+            <h2 id="login-modal-title">密码登录</h2>
           </header>
 
           <form class="login-modal__form" @submit.prevent="提交登录">
@@ -137,14 +181,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
               </button>
             </div>
 
+            <AuthCaptchaPanel
+              v-if="capabilities.captcha"
+              ref="captchaRef"
+              :config="capabilities.captcha"
+            />
+
             <p v-if="errorMessage" class="login-modal__error" role="alert">{{ errorMessage }}</p>
 
             <button class="login-modal__submit" type="submit" :disabled="loading">
               <span>{{ loading ? '正在登录…' : '登录' }}</span>
               <span v-if="loading" class="login-modal__spinner" aria-hidden="true"></span>
-              <Right v-else aria-hidden="true" />
             </button>
           </form>
+
+          <div v-if="capabilities.oidc && !props.hideOidcLogin" class="login-modal__alt">
+            <button
+              class="login-modal__alt-button"
+              type="button"
+              :disabled="loading"
+              @click="handleOidcLogin"
+            >
+              使用 {{ capabilities.oidc.provider_name }} 登录
+            </button>
+          </div>
 
           <footer v-if="isDevMode" class="login-modal__footer">
             <span>开发环境</span>
@@ -196,9 +256,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
 }
 
 .login-modal__card {
+  position: relative;
   display: flex;
-  width: min(100%, 520px);
-  min-height: 385px;
+  width: min(100%, 600px);
   overflow: hidden;
   border: 1px solid var(--login-accent-border);
   border-radius: 14px;
@@ -207,60 +267,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
   animation: login-modal-enter 180ms ease-out both;
 }
 
-.login-modal__rail {
+.login-modal__qr-pane {
   display: flex;
-  flex: 0 0 38%;
+  flex: 0 0 228px;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 25px 20px;
-  color: var(--login-accent-deep);
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 16px 16px 24px;
+  border-right: 1px solid var(--login-divider);
   background: var(--login-accent-soft);
 }
 
-.login-modal__rail-brand {
-  font-size: 27px;
-  font-weight: 850;
-  line-height: 1;
-}
-
-.login-modal__rail-brand span {
-  color: var(--el-color-primary);
-}
-
-.login-modal__rail-copy {
-  font-size: 22px;
+.login-modal__qr-title {
+  margin: 0;
+  color: var(--login-ink);
+  font-size: 18px;
   font-weight: 750;
-  line-height: 1.35;
-}
-
-.login-modal__rail-foot {
-  color: color-mix(in srgb, var(--login-accent-deep) 72%, var(--login-accent-soft));
-  font-size: 9px;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .login-modal__body {
   flex: 1;
   min-width: 0;
-  padding: 22px 22px 21px;
-}
-
-.login-modal__topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 26px;
-}
-
-.login-modal__brand {
-  visibility: hidden;
-  font-size: 18px;
-  font-weight: 850;
-  line-height: 1;
-}
-
-.login-modal__brand span {
-  color: var(--el-color-primary);
+  padding: 16px 22px 24px;
 }
 
 .login-modal__close,
@@ -276,9 +306,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
 }
 
 .login-modal__close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 2;
   width: 30px;
   height: 30px;
-  margin: -2px -5px 0 0;
 }
 
 .login-modal__close svg {
@@ -287,28 +320,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
 }
 
 .login-modal__welcome {
-  margin: 15px 0 17px;
-}
-
-.login-modal__eyebrow {
-  color: var(--login-accent-deep);
-  font-size: 10px;
-  font-weight: 800;
+  margin: 0 0 12px;
+  padding-right: 26px;
 }
 
 .login-modal__welcome h2 {
-  margin: 7px 0 4px;
-  color: var(--login-ink);
-  font-size: 24px;
-  font-weight: 750;
-  line-height: 1.24;
-}
-
-.login-modal__welcome p {
   margin: 0;
-  color: var(--login-muted);
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--login-ink);
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.4;
 }
 
 .login-modal__form {
@@ -318,7 +339,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
 }
 
 .login-modal__form label {
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--login-label);
   font-size: 12px;
   font-weight: 700;
@@ -328,7 +349,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 39px;
+  height: 42px;
   padding: 0 12px;
   border: 0;
   border-radius: 7px;
@@ -388,10 +409,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
 .login-modal__submit {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  min-height: 41px;
-  margin: 7px 0 0;
+  min-height: 42px;
+  margin: 8px 0 0;
   padding: 0 16px;
   border: 0;
   border-radius: 7px;
@@ -415,11 +437,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
   opacity: 0.7;
 }
 
-.login-modal__submit svg {
-  width: 17px;
-  height: 17px;
-}
-
 .login-modal__spinner {
   width: 16px;
   height: 16px;
@@ -434,7 +451,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 15px;
+  margin-top: 20px;
   padding-top: 13px;
   border-top: 1px solid var(--login-divider);
   color: var(--login-muted);
@@ -494,31 +511,125 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 560px) {
+.login-modal__tabs {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 22px 44px 4px;
+  order: 0;
+}
+
+.login-modal__tab {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--login-muted);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-modal__tab--active {
+  color: var(--login-ink);
+  font-weight: 750;
+}
+
+.login-modal__tabs-divider {
+  width: 1px;
+  height: 15px;
+  background: var(--login-divider);
+}
+
+@media (max-width: 700px) {
   .login-modal {
-    padding: 16px;
+    padding: 10px;
   }
 
-  .login-modal__rail {
-    flex-basis: 31%;
-    padding: 19px 11px;
+  .login-modal__card {
+    flex-direction: column;
+    width: min(100%, 390px);
   }
 
-  .login-modal__rail-copy {
-    font-size: 16px;
+  .login-modal__tabs {
+    display: flex;
+    padding: 26px 40px 10px;
+    gap: 16px;
+  }
+
+  .login-modal__qr-pane {
+    flex: none;
+    padding: 16px 16px 36px;
+    border-right: 0;
+    background: transparent;
   }
 
   .login-modal__body {
-    padding: 20px 14px;
+    padding: 14px 22px 36px;
   }
 
-  .login-modal__welcome h2 {
-    font-size: 20px;
+  .login-modal__form {
+    gap: 9px;
   }
 
-  .login-modal__welcome p {
-    font-size: 11px;
+  .login-modal__form label {
+    margin-top: 6px;
   }
+
+  .login-modal__form label:first-child {
+    margin-top: 0;
+  }
+
+  .login-modal__field {
+    height: 44px;
+  }
+
+  .login-modal__submit {
+    min-height: 44px;
+    margin-top: 10px;
+  }
+
+  .login-modal__footer {
+    margin-top: 26px;
+    padding-top: 15px;
+  }
+}
+
+@media (max-width: 560px) {
+  .login-modal__body {
+    padding: 14px 20px 34px;
+  }
+}
+
+
+.login-modal__alt {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.login-modal__alt-button {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--login-accent-border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--login-ink);
+  background: var(--login-accent-wash);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.login-modal__alt-button:hover:not(:disabled) {
+  border-color: var(--el-color-primary);
+  background: var(--login-accent-soft);
+}
+
+.login-modal__alt-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @media (max-width: 380px) {
@@ -526,16 +637,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', 处理键盘事件))
     min-height: 0;
   }
 
-  .login-modal__rail {
-    display: none;
-  }
-
   .login-modal__body {
-    padding: 21px;
-  }
-
-  .login-modal__brand {
-    visibility: visible;
+    padding: 18px 16px 20px;
   }
 }
 

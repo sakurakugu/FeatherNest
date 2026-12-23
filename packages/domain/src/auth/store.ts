@@ -7,7 +7,7 @@ import {
 } from './api'
 import { 获取已配置的认证会话驱动, 获取已配置的开发者登录处理器 } from './context'
 import { 是否启用开发者登录 } from './runtime'
-import type { AuthUser, ProfileUpdatePayload } from './types'
+import type { AuthCaptchaProof, AuthUser, ProfileUpdatePayload } from './types'
 
 export const 使用认证存储 = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
@@ -24,9 +24,9 @@ export const 使用认证存储 = defineStore('auth', () => {
     void sessionDriver.清除会话?.()
   }
 
-  async function 登录(username: string, password: string) {
+  async function 登录(username: string, password: string, captcha?: AuthCaptchaProof) {
     const sessionDriver = 获取已配置的认证会话驱动()
-    const loginResult = await sessionDriver.登录({ username, password })
+    const loginResult = await sessionDriver.登录({ username, password, ...captcha })
     if (loginResult) {
       user.value = loginResult
       sessionChecked.value = true

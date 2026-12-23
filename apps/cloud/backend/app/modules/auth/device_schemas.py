@@ -19,6 +19,8 @@ class 设备登录请求(BaseModel):
 
     username: str
     password: str
+    captcha_token: str | None = None
+    captcha_randstr: str | None = None
     device_name: str = Field(min_length=1, max_length=100)
     client_device_id: str = Field(min_length=1, max_length=64)
     device_type: 设备会话类型

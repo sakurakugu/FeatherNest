@@ -1,6 +1,8 @@
 import api from '../../shared/api'
 import type {
   AdminSettings,
+  AuthSettings,
+  AuthSettingsUpdatePayload,
   AICallLogListResponse,
   AIConfigPayload,
   AIModel,
@@ -89,6 +91,16 @@ export async function 更新管理设置(
   >,
 ): Promise<AdminSettings> {
   const { data } = await api.patch<AdminSettings>('/system/settings', payload)
+  return data
+}
+
+export async function 获取认证设置(): Promise<AuthSettings> {
+  const { data } = await api.get<AuthSettings>('/auth/settings')
+  return data
+}
+
+export async function 更新认证设置(payload: AuthSettingsUpdatePayload): Promise<AuthSettings> {
+  const { data } = await api.put<AuthSettings>('/auth/settings', payload)
   return data
 }
 

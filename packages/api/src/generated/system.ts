@@ -16,6 +16,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/auth/capabilities': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u8BA4\u8BC1\u80FD\u529B_api_v1_auth_capabilities_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/auth/login': {
     parameters: {
       query?: never
@@ -170,6 +186,118 @@ export interface paths {
     get?: never
     put?: never
     post: operations['\u521B\u5EFAMCP\u4EE4\u724C_api_v1_auth_mcp_token_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/oidc/authorize': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['oidc_authorize_api_v1_auth_oidc_authorize_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/oidc/callback': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['oidc_callback_api_v1_auth_oidc_callback_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/qr/start': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u53D1\u8D77\u626B\u7801\u767B\u5F55_api_v1_auth_qr_start_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/qr/poll': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u8F6E\u8BE2\u626B\u7801\u767B\u5F55_api_v1_auth_qr_poll_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/qr/inspect': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u67E5\u770B\u626B\u7801\u767B\u5F55\u8BF7\u6C42_api_v1_auth_qr_inspect_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/qr/approve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u786E\u8BA4\u626B\u7801\u767B\u5F55_api_v1_auth_qr_approve_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u8BA4\u8BC1\u8BBE\u7F6E_api_v1_auth_settings_get']
+    put: operations['\u4FDD\u5B58\u8BA4\u8BC1\u8BBE\u7F6E_api_v1_auth_settings_put']
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -3429,6 +3557,10 @@ export interface components {
       expires_at: string
       session: components['schemas']['app__modules__auth__device_schemas__________2']
     }
+    OIDC______: {
+      provider_name: string
+      authorize_path?: string
+    }
     PaginatedResponse: {
       items: unknown[]
       total: number
@@ -3914,6 +4046,8 @@ export interface components {
     'app__modules__auth__device_schemas________-Input': {
       username: string
       password: string
+      captcha_token?: string | null
+      captcha_randstr?: string | null
       device_name: string
       client_device_id: string
       device_type: components['schemas']['app__modules__auth__device_models__________1']
@@ -3967,9 +4101,101 @@ export interface components {
       kind?: 'device'
       is_current?: boolean
     }
+    app__modules__auth__qr_schemas____________1: {
+      qr_id: string
+      poll_secret: string
+    }
+    app__modules__auth__qr_schemas____________2: {
+      token: string
+    }
+    app__modules__auth__qr_schemas____________3: {
+      qr_id: string
+      poll_secret: string
+      qr_content: string
+    }
+    app__modules__auth__qr_schemas____________4: {
+      status: 'pending' | 'confirmed'
+    }
+    app__modules__auth__qr_schemas____________5: {
+      status: 'pending' | 'confirmed'
+      created_at?: string | null
+      scanned_at?: string | null
+      requester_device?: string | null
+      requester_platform?: string | null
+      requester_ip?: string | null
+    }
+    app__modules__auth__qr_schemas____________6: {
+      status: 'confirmed'
+    }
     app__modules__auth__schemas______: {
       username: string
       password: string
+      captcha_token?: string | null
+      captcha_randstr?: string | null
+    }
+    app__modules__auth__schemas________: {
+      captcha?: components['schemas']['app__modules__auth__schemas____________1'] | null
+      oidc?: components['schemas']['OIDC______'] | null
+      qr_login: components['schemas']['app__modules__auth__schemas____________2']
+    }
+    app__modules__auth__schemas____________1: {
+      provider: 'turnstile' | 'tencent' | 'aliyun'
+      site_key?: string | null
+      app_id?: string | null
+      scene_id?: string | null
+      prefix?: string | null
+    }
+    app__modules__auth__schemas____________2: {
+      scheme_prefix?: string
+    }
+    'app__modules__auth__settings_schemas________-Input': {
+      captcha_provider?: '' | 'turnstile' | 'tencent' | 'aliyun'
+      turnstile_site_key?: string
+      turnstile_secret_key?: string | null
+      tencent_captcha_app_id?: string
+      tencent_captcha_app_secret_key?: string | null
+      tencent_captcha_region?: string
+      aliyun_captcha_access_key_id?: string
+      aliyun_captcha_access_key_secret?: string | null
+      aliyun_captcha_scene_id?: string
+      aliyun_captcha_prefix?: string
+      aliyun_captcha_endpoint?: string
+      oidc_enabled?: boolean
+      oidc_issuer?: string
+      oidc_client_id?: string
+      oidc_client_secret?: string | null
+      oidc_scopes?: string
+      oidc_provider_name?: string
+      oidc_allowed_emails?: string
+      oidc_allowed_subjects?: string
+      oidc_redirect_uri?: string
+      oidc_redirect_path?: string
+    }
+    'app__modules__auth__settings_schemas________-Output': {
+      captcha_provider?: string
+      turnstile_site_key?: string
+      has_turnstile_secret?: boolean
+      tencent_captcha_app_id?: string
+      has_tencent_captcha_app_secret?: boolean
+      tencent_captcha_region?: string
+      aliyun_captcha_access_key_id?: string
+      has_aliyun_captcha_access_key_secret?: boolean
+      aliyun_captcha_scene_id?: string
+      aliyun_captcha_prefix?: string
+      aliyun_captcha_endpoint?: string
+      oidc_enabled?: boolean
+      oidc_issuer?: string
+      oidc_client_id?: string
+      has_oidc_client_secret?: boolean
+      oidc_scopes?: string
+      oidc_provider_name?: string
+      oidc_allowed_emails?: string
+      oidc_allowed_subjects?: string
+      oidc_redirect_uri?: string
+      oidc_redirect_path?: string
+      captcha_ready?: boolean
+      oidc_ready?: boolean
+      updated_at?: string | null
     }
     app__modules__auth__webdav_api__WebDAV________1: {
       username: string
@@ -4970,6 +5196,25 @@ export interface operations {
       }
     }
   }
+  '\u83B7\u53D6\u8BA4\u8BC1\u80FD\u529B_api_v1_auth_capabilities_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__schemas________']
+        }
+      }
+    }
+  }
   login_api_v1_auth_login_post: {
     parameters: {
       query?: never
@@ -5240,6 +5485,229 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['MCP______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  oidc_authorize_api_v1_auth_oidc_authorize_get: {
+    parameters: {
+      query?: {
+        redirect?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  oidc_callback_api_v1_auth_oidc_callback_get: {
+    parameters: {
+      query?: {
+        code?: string | null
+        state?: string | null
+        error?: string | null
+        error_description?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u53D1\u8D77\u626B\u7801\u767B\u5F55_api_v1_auth_qr_start_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__qr_schemas____________3']
+        }
+      }
+    }
+  }
+  '\u8F6E\u8BE2\u626B\u7801\u767B\u5F55_api_v1_auth_qr_poll_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__auth__qr_schemas____________1']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__qr_schemas____________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u67E5\u770B\u626B\u7801\u767B\u5F55\u8BF7\u6C42_api_v1_auth_qr_inspect_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__auth__qr_schemas____________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__qr_schemas____________5']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u786E\u8BA4\u626B\u7801\u767B\u5F55_api_v1_auth_qr_approve_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__auth__qr_schemas____________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__qr_schemas____________6']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u8BA4\u8BC1\u8BBE\u7F6E_api_v1_auth_settings_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__settings_schemas________-Output']
+        }
+      }
+    }
+  }
+  '\u4FDD\u5B58\u8BA4\u8BC1\u8BBE\u7F6E_api_v1_auth_settings_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__auth__settings_schemas________-Input']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__settings_schemas________-Output']
         }
       }
       422: {
