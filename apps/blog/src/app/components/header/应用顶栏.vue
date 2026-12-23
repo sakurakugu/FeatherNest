@@ -169,7 +169,9 @@ function handleMobileNav(path: string) {
 }
 
 const isHomePage = computed(() => route.path === '/blog' || route.path === '/')
-const shouldUseTransparentHeader = computed(() => isHomePage.value && blogAppearance.wallpaperMode === 'banner')
+const shouldUseTransparentHeader = computed(() => (
+  isHomePage.value && (blogAppearance.wallpaperMode === 'banner' || blogAppearance.wallpaperMode === 'fullscreen')
+))
 const headerInnerClass = computed(() => {
   const transparentEnabled = shouldUseTransparentHeader.value
   const mode = blogAppearance.navbarTransparentMode

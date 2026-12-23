@@ -37,7 +37,10 @@ const 浮层样式 = computed(() => ({
   '--overlay-card-opacity': String(博客外观.overlayCardOpacity / 100),
   '--overlay-card-opacity-strong': String(Math.min(博客外观.overlayCardOpacity / 100 + 0.08, 1)),
 }))
-const 浮层类 = computed(() => ({ 'is-overlay-mode': 博客外观.wallpaperMode === 'overlay' }))
+const 浮层类 = computed(() => ({
+  'is-overlay-mode': 博客外观.wallpaperMode === 'overlay'
+    || (博客外观.wallpaperMode === 'fullscreen' && 博客外观.fullscreenLayout === 'hero'),
+}))
 
 function isHome() {
   return route.path === '/blog' || route.path === '/'
@@ -194,7 +197,8 @@ onBeforeUnmount(() => {
   --floating-controls-bottom: calc(4rem + var(--app-safe-area-bottom, 0px));
   position: fixed;
   right: 1rem;
-  bottom: var(--floating-controls-bottom);
+  /* 与浮动分页共用底部基准，保证两者处在同一行并垂直居中对齐 */
+  bottom: var(--pagination-floating-bottom, var(--floating-controls-bottom));
   z-index: 1200;
   display: flex;
   flex-direction: column;
@@ -220,46 +224,51 @@ onBeforeUnmount(() => {
   --card-bg-transparent: rgba(15, 23, 42, var(--overlay-card-opacity));
 }
 .floating-btn {
-  width: 3rem;
-  height: 3rem;
+  /* 与分页条按钮保持同尺寸，确保两个浮层控件垂直居中对齐 */
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: 1rem;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
   color: var(--el-color-primary);
-  background: var(--bg-card);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(12px);
+  /* 液态玻璃：与页面卡片一致的半透明磨砂底色，不加高光与外部阴影 */
+  background-color: var(--liquid-glass-bg, rgba(255, 255, 255, 0.68));
+  border: 1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.45));
+  -webkit-backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
+  backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
   cursor: pointer;
   pointer-events: auto;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transition:
+    background-color 0.2s ease-in-out,
+    border-color 0.2s ease-in-out,
+    box-shadow 0.2s ease-in-out,
+    color 0.2s ease-in-out,
+    transform 0.2s ease-in-out;
+  box-shadow: none;
 }
 .floating-btn:hover {
-  background: var(--bg-hover);
+  background-color: var(--liquid-glass-bg-hover, rgba(255, 255, 255, 0.72));
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
 }
 .floating-btn:active {
-  transform: scale(0.9);
+  transform: scale(0.92);
 }
 .floating-btn.is-open {
-  border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
-  background: var(--theme-accent-surface);
+  border-color: color-mix(in srgb, var(--el-color-primary) 38%, var(--liquid-glass-border, transparent));
+  background-color: color-mix(in srgb, var(--el-color-primary) 22%, var(--liquid-glass-bg, rgba(255, 255, 255, 0.68)));
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .floating-btn {
+    background-color: var(--liquid-glass-fallback-bg, rgba(255, 255, 255, 0.9));
+  }
 }
 .dark .floating-btn {
-  background: oklch(0.22 0.015 var(--hue));
-  border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--el-color-primary-light-3);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-.dark .floating-btn:hover {
-  background: oklch(0.28 0.02 var(--hue));
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
 }
 .dark .floating-btn.is-open {
-  background: color-mix(in srgb, var(--el-color-primary) 22%, oklch(0.22 0.015 var(--hue)));
+  background-color: color-mix(in srgb, var(--el-color-primary) 26%, var(--liquid-glass-bg, rgba(15, 23, 42, 0.62)));
 }
 .floating-music-panel {
   position: absolute;
@@ -287,10 +296,7 @@ onBeforeUnmount(() => {
     right: 0.75rem;
   }
   .floating-btn {
-    width: 2.75rem;
-    height: 2.75rem;
     font-size: 1.375rem;
-    border-radius: 0.875rem;
   }
 }
 @media (max-width: 480px) {
@@ -299,10 +305,7 @@ onBeforeUnmount(() => {
     right: 0.5rem;
   }
   .floating-btn {
-    width: 2.5rem;
-    height: 2.5rem;
     font-size: 1.25rem;
-    border-radius: 0.75rem;
   }
 }
 </style>

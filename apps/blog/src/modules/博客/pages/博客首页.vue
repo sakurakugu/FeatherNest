@@ -94,6 +94,7 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
 
     <!-- 主内容区 -->
     <div
+      id="blog-main-panel"
       class="main-panel"
       :class="{
         'main-panel--banner': isBannerMode && !isDetailView,
@@ -234,12 +235,14 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
   --enter-btn-bg-active: #475d75;
 }
 
-.blog-home.is-overlay-mode {
+.blog-home.is-overlay-mode,
+.blog-home.is-fullscreen-hero {
   --card-bg: rgba(255, 255, 255, var(--overlay-card-opacity-strong));
   --card-bg-transparent: rgba(255, 255, 255, var(--overlay-card-opacity));
 }
 
-.dark .blog-home.is-overlay-mode {
+.dark .blog-home.is-overlay-mode,
+.dark .blog-home.is-fullscreen-hero {
   --card-bg: rgba(15, 23, 42, var(--overlay-card-opacity-strong));
   --card-bg-transparent: rgba(15, 23, 42, var(--overlay-card-opacity));
 }
@@ -257,6 +260,35 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
 
 .main-panel--no-banner {
   padding-top: 1.5rem;
+}
+
+/* 全屏壁纸模式 Hero 布局：壁纸固定全屏，主内容推到首屏之下 */
+.blog-home.is-fullscreen-hero.is-home-view {
+  margin-top: -64px;
+  padding-top: 100vh;
+}
+
+/* 全屏壁纸模式经典布局：文档流全屏壁纸，主内容紧随壁纸 */
+.blog-home.is-fullscreen-classic.is-home-view {
+  margin-top: -64px;
+}
+
+.blog-home.is-fullscreen-classic.is-home-view .main-panel,
+.blog-home.is-fullscreen-classic:not(.is-home-view) .main-panel {
+  margin-top: -3.5rem;
+}
+
+@media (--mobile-viewport) {
+  .blog-home.is-fullscreen-hero.is-home-view,
+  .blog-home.is-fullscreen-classic.is-home-view {
+    margin-top: -58px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .blog-home.is-fullscreen-classic:not(.is-home-view) .main-panel {
+    margin-top: 0;
+  }
 }
 
 .main-panel-inner {

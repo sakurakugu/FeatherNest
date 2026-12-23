@@ -293,39 +293,51 @@ watch(
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.45));
   border-radius: var(--radius-large, 1rem);
-  background: var(--card-bg, var(--el-bg-color));
+  /* 液态玻璃：与页面卡片一致的半透明磨砂底色，不加高光与外部阴影 */
+  background-color: var(--liquid-glass-bg, rgba(255, 255, 255, 0.68));
   color: var(--text-primary, var(--el-text-color-primary));
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
+  backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
   font-size: 1rem;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   transition:
     background-color 0.2s ease-in-out,
+    border-color 0.2s ease-in-out,
+    box-shadow 0.2s ease-in-out,
     color 0.2s ease-in-out,
     opacity 0.2s ease-in-out,
     transform 0.15s ease-in-out;
 }
 
 .page-card:hover:not(:disabled):not(.is-current) {
-  background: var(--btn-card-bg-hover, var(--el-fill-color-light));
+  background-color: var(--liquid-glass-bg-hover, rgba(255, 255, 255, 0.72));
 }
 
 .page-card:active:not(:disabled):not(.is-current) {
-  background: var(--btn-card-bg-active, var(--el-fill-color));
+  background-color: var(--liquid-glass-bg-active, rgba(255, 255, 255, 0.86));
   transform: scale(0.92);
 }
 
 .page-card:disabled {
-  /* 保持实色卡片背景，只把箭头颜色调浅；不再用 opacity 让底图透出来。 */
-  background: var(--bg-card, var(--el-bg-color));
+  /* 保持玻璃底色，只把箭头颜色调浅，禁用态仍能透出背景。 */
+  background-color: var(--liquid-glass-bg, rgba(255, 255, 255, 0.52));
   color: color-mix(
     in srgb,
     var(--primary, var(--el-color-primary)) 32%,
-    var(--bg-card, var(--el-bg-color))
+    var(--text-secondary, var(--el-text-color-secondary))
   );
   cursor: not-allowed;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .page-card {
+    background-color: var(--liquid-glass-fallback-bg, rgba(255, 255, 255, 0.9));
+  }
 }
 
 .chevron-button {
@@ -338,8 +350,10 @@ watch(
 }
 
 .page-number.is-current {
-  background: var(--primary, var(--el-color-primary));
+  background-color: var(--primary, var(--el-color-primary));
+  border-color: var(--primary, var(--el-color-primary));
   color: #fff;
+  box-shadow: none;
   cursor: default;
 }
 
@@ -365,7 +379,7 @@ watch(
 }
 
 .current-card:hover {
-  background: var(--card-bg, var(--el-bg-color));
+  background-color: var(--liquid-glass-bg, rgba(255, 255, 255, 0.52));
 }
 
 .current-page-button {

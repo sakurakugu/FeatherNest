@@ -165,6 +165,76 @@ class 音乐服务测试(unittest.TestCase):
         self.assertIn("primary", 调用地址[0])
         self.assertIn("fallback", 调用地址[1])
 
+    def test_解析代理播放地址为真实直链(self) -> None:
+        代理曲目 = service.内部音乐曲目(
+            id="t1",
+            name="歌曲一",
+            artist="歌手一",
+            url="https://api.example/meting/?server=netease&type=url&id=2155422573",
+            cover="",
+            lrc_raw="",
+        )
+        直链曲目 = service.内部音乐曲目(
+            id="t2",
+            name="歌曲二",
+            artist="歌手二",
+            url="https://cdn.example/b.mp3",
+            cover="",
+            lrc_raw="",
+        )
+        配置 = _在线配置()
+        尝试过的地址: list[str] = []
+
+        async def 假跟随(client, 地址: str) -> str:
+            _ = client
+            尝试过的地址.append(地址)
+            if "id=2155422573" in 地址:
+                return "https://m801.music.126.net/real.mp3"
+            raise service.在线歌单异常("不应走到这里")
+
+        with patch.object(service, "_跟随播放重定向", 假跟随):
+            结果 = asyncio.run(service._解析歌单播放地址([代理曲目, 直链曲目], 配置))
+
+        self.assertEqual([track.id for track in 结果], ["t1", "t2"])
+        self.assertEqual(结果[0].url, "https://m801.music.126.net/real.mp3")
+        self.assertEqual(结果[1].url, "https://cdn.example/b.mp3")
+        # 直链曲目不产生任何解析请求。
+        self.assertEqual(len(尝试过的地址), 1)
+        self.assertEqual(尝试过的地址[0], 代理曲目.url)
+
+    def test_解析直链失败时回退备用接口并跳过不可播曲目(self) -> None:
+        代理曲目 = service.内部音乐曲目(
+            id="t1",
+            name="歌曲一",
+            artist="歌手",
+            url="https://primary.example/meting/?server=netease&type=url&id=2155422573",
+            cover="",
+            lrc_raw="",
+        )
+        配置 = _在线配置()
+        尝试过的地址: list[str] = []
+
+        async def 假跟随(client, 地址: str) -> str:
+            _ = client
+            尝试过的地址.append(地址)
+            if "fallback" in 地址:
+                return "https://cdn.example/real.mp3"
+            raise service.在线歌单异常("播放地址返回 HTTP 404")
+
+        with patch.object(service, "_跟随播放重定向", 假跟随):
+            结果 = asyncio.run(service._解析歌单播放地址([代理曲目], 配置))
+
+        self.assertEqual(结果[0].url, "https://cdn.example/real.mp3")
+        self.assertTrue(any("fallback" in 地址 and "type=url" in 地址 for 地址 in 尝试过的地址))
+
+        async def 全部失败(client, 地址: str) -> str:
+            _ = (client, 地址)
+            raise service.在线歌单异常("播放地址返回 HTTP 404")
+
+        with patch.object(service, "_跟随播放重定向", 全部失败):
+            with self.assertRaises(service.在线歌单异常):
+                asyncio.run(service._解析歌单播放地址([代理曲目], 配置))
+
     def test_拉取在线歌单全部接口失败时抛出异常(self) -> None:
         配置 = _在线配置(fallback_apis=())
 

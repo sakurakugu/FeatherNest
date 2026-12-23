@@ -149,7 +149,7 @@ function 同步主题样式变量() {
     }
   }
   主题样式变量.value = 下一个变量
-  if (主题源元素.classList.contains('is-overlay-mode')) {
+  if (主题源元素.classList.contains('is-overlay-mode') || 主题源元素.classList.contains('is-fullscreen-hero')) {
     主题模式.value = 'overlay'
     return
   }

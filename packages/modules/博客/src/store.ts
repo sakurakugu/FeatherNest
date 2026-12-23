@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type BlogWallpaperMode = 'banner' | 'overlay' | 'none'
+export type BlogWallpaperMode = 'banner' | 'fullscreen' | 'overlay' | 'none'
+export type BlogFullscreenLayout = 'classic' | 'hero'
 export type BlogNavbarTransparentMode = 'semi' | 'full' | 'semifull'
 export type BlogPostListLayout = 'list' | 'grid'
 
 interface BlogAppearanceSnapshot {
   wallpaperMode?: BlogWallpaperMode
+  fullscreenLayout?: BlogFullscreenLayout
   navbarTransparentMode?: BlogNavbarTransparentMode
   navbarBlurEnabled?: boolean
   navbarBlur?: number
@@ -22,6 +24,7 @@ interface BlogAppearanceSnapshot {
 
 const STORAGE_KEY = 'blogAppearance'
 const DEFAULT_WALLPAPER_MODE: BlogWallpaperMode = 'banner'
+const DEFAULT_FULLSCREEN_LAYOUT: BlogFullscreenLayout = 'hero'
 const DEFAULT_NAVBAR_TRANSPARENT_MODE: BlogNavbarTransparentMode = 'semi'
 const DEFAULT_NAVBAR_BLUR_ENABLED = true
 const DEFAULT_NAVBAR_BLUR = 10
@@ -40,7 +43,13 @@ function 解析布尔值(value: unknown, fallback: boolean) {
 }
 
 function 解析壁纸模式(value: unknown): BlogWallpaperMode {
-  return value === 'overlay' || value === 'none' ? value : DEFAULT_WALLPAPER_MODE
+  return value === 'fullscreen' || value === 'overlay' || value === 'none'
+    ? value
+    : DEFAULT_WALLPAPER_MODE
+}
+
+function 解析全屏布局(value: unknown): BlogFullscreenLayout {
+  return value === 'classic' ? 'classic' : DEFAULT_FULLSCREEN_LAYOUT
 }
 
 function 解析导航栏透明模式(value: unknown): BlogNavbarTransparentMode {
@@ -49,6 +58,7 @@ function 解析导航栏透明模式(value: unknown): BlogNavbarTransparentMode 
 
 export const 使用博客外观存储 = defineStore('blogAppearance', () => {
   const wallpaperMode = ref<BlogWallpaperMode>(DEFAULT_WALLPAPER_MODE)
+  const fullscreenLayout = ref<BlogFullscreenLayout>(DEFAULT_FULLSCREEN_LAYOUT)
   const navbarTransparentMode = ref<BlogNavbarTransparentMode>(DEFAULT_NAVBAR_TRANSPARENT_MODE)
   const navbarBlurEnabled = ref(DEFAULT_NAVBAR_BLUR_ENABLED)
   const navbarBlur = ref(DEFAULT_NAVBAR_BLUR)
@@ -64,6 +74,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
   function 持久化() {
     const snapshot: BlogAppearanceSnapshot = {
       wallpaperMode: wallpaperMode.value,
+      fullscreenLayout: fullscreenLayout.value,
       navbarTransparentMode: navbarTransparentMode.value,
       navbarBlurEnabled: navbarBlurEnabled.value,
       navbarBlur: navbarBlur.value,
@@ -89,6 +100,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
     try {
       const snapshot = JSON.parse(raw) as BlogAppearanceSnapshot
       wallpaperMode.value = 解析壁纸模式(snapshot.wallpaperMode)
+      fullscreenLayout.value = 解析全屏布局(snapshot.fullscreenLayout)
       navbarTransparentMode.value = 解析导航栏透明模式(snapshot.navbarTransparentMode)
       navbarBlurEnabled.value = 解析布尔值(snapshot.navbarBlurEnabled, DEFAULT_NAVBAR_BLUR_ENABLED)
       navbarBlur.value = 限制范围(Number(snapshot.navbarBlur ?? DEFAULT_NAVBAR_BLUR), 0, 40)
@@ -102,6 +114,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
       postListLayout.value = (snapshot.postListLayout === 'grid' ? 'grid' : DEFAULT_POST_LIST_LAYOUT)
     } catch {
       wallpaperMode.value = DEFAULT_WALLPAPER_MODE
+      fullscreenLayout.value = DEFAULT_FULLSCREEN_LAYOUT
       navbarTransparentMode.value = DEFAULT_NAVBAR_TRANSPARENT_MODE
       navbarBlurEnabled.value = DEFAULT_NAVBAR_BLUR_ENABLED
       navbarBlur.value = DEFAULT_NAVBAR_BLUR
@@ -119,6 +132,11 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
 
   function 设置壁纸模式(mode: BlogWallpaperMode) {
     wallpaperMode.value = mode
+    持久化()
+  }
+
+  function 设置全屏布局(layout: BlogFullscreenLayout) {
+    fullscreenLayout.value = layout
     持久化()
   }
 
@@ -179,6 +197,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
 
   return {
     wallpaperMode,
+    fullscreenLayout,
     navbarTransparentMode,
     navbarBlurEnabled,
     navbarBlur,
@@ -192,6 +211,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
     postListLayout,
     init: 初始化,
     setWallpaperMode: 设置壁纸模式,
+    setFullscreenLayout: 设置全屏布局,
     setNavbarTransparentMode: 设置导航栏透明模式,
     setNavbarBlurEnabled: 设置导航栏模糊启用,
     setNavbarBlur: 设置导航栏模糊度,

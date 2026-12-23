@@ -55,6 +55,20 @@ function setBannerWallpaperMode() {
   blogAppearance.setWallpaperMode('banner')
 }
 
+const defaultFullscreenLayout = 'hero'
+function setFullscreenWallpaperMode() {
+  blogAppearance.setWallpaperMode('fullscreen')
+}
+function resetFullscreenLayout() {
+  blogAppearance.setFullscreenLayout(defaultFullscreenLayout)
+}
+function setFullscreenClassicLayout() {
+  blogAppearance.setFullscreenLayout('classic')
+}
+function setFullscreenHeroLayout() {
+  blogAppearance.setFullscreenLayout('hero')
+}
+
 function setOverlayWallpaperMode() {
   blogAppearance.setWallpaperMode('overlay')
 }
@@ -148,7 +162,7 @@ function setGridLayout() {
             <ElIcon :size="12"><RefreshLeft /></ElIcon>
           </button>
         </div>
-        <div class="wallpaper-mode-options">
+        <div class="wallpaper-mode-options wallpaper-mode-options--four">
           <button
             type="button"
             class="wallpaper-mode-option"
@@ -157,6 +171,15 @@ function setGridLayout() {
           >
             <Icon icon="material-symbols:image-outline" class="option-icon" />
             <span class="option-label">横幅</span>
+          </button>
+          <button
+            type="button"
+            class="wallpaper-mode-option"
+            :class="{ active: blogAppearance.wallpaperMode === 'fullscreen' }"
+            @click="setFullscreenWallpaperMode"
+          >
+            <Icon icon="material-symbols:fullscreen-rounded" class="option-icon" />
+            <span class="option-label">全屏</span>
           </button>
           <button
             type="button"
@@ -220,8 +243,99 @@ function setGridLayout() {
               @update:model-value="blogAppearance.setBannerWavesEnabled"
             />
           </div>
+        </div>
+      </template>
 
+      <template v-if="blogAppearance.wallpaperMode === 'fullscreen'">
+        <div class="custom-divider" role="separator" />
+        <div class="setting-section">
+          <div class="setting-title">
+            <span>全屏布局</span>
+            <button
+              class="hue-reset"
+              :class="{ 'hue-reset-hidden': blogAppearance.fullscreenLayout === defaultFullscreenLayout }"
+              @click="resetFullscreenLayout"
+            >
+              <ElIcon :size="12"><RefreshLeft /></ElIcon>
+            </button>
+          </div>
+          <div class="layout-switch-options">
+            <button
+              type="button"
+              class="layout-switch-option"
+              :class="{ active: blogAppearance.fullscreenLayout === 'classic' }"
+              @click="setFullscreenClassicLayout"
+            >
+              <Icon icon="material-symbols:view-day-outline" class="layout-icon" />
+              <span class="layout-label">经典</span>
+            </button>
+            <button
+              type="button"
+              class="layout-switch-option"
+              :class="{ active: blogAppearance.fullscreenLayout === 'hero' }"
+              @click="setFullscreenHeroLayout"
+            >
+              <Icon icon="material-symbols:desktop-landscape-outline-rounded" class="layout-icon" />
+              <span class="layout-label">Hero</span>
+            </button>
+          </div>
+        </div>
+
+        <template v-if="blogAppearance.fullscreenLayout === 'hero'">
           <div class="custom-divider" role="separator" />
+          <div class="setting-section">
+            <div class="setting-title">
+              <span>背景样式</span>
+              <button
+                class="hue-reset"
+                :class="{ 'hue-reset-hidden':
+                  blogAppearance.overlayBlur === 6 &&
+                  blogAppearance.overlayCardOpacity === 68
+                }"
+                @click="resetOverlayStyle"
+              >
+                <ElIcon :size="12"><RefreshLeft /></ElIcon>
+              </button>
+            </div>
+            <div class="overlay-slider-list">
+              <div class="overlay-slider-row">
+                <div class="overlay-slider-header">
+                  <Icon icon="material-symbols:blur-on" class="header-icon" />
+                  <span>背景模糊</span>
+                  <span class="overlay-slider-value">{{ blogAppearance.overlayBlur }}px</span>
+                </div>
+                <GlassRangeSlider
+                  :model-value="blogAppearance.overlayBlur"
+                  :min="0"
+                  :max="40"
+                  :step="1"
+                  aria-label="背景模糊"
+                  @update:model-value="blogAppearance.setOverlayBlur"
+                />
+              </div>
+              <div class="overlay-slider-row">
+                <div class="overlay-slider-header">
+                  <Icon icon="material-symbols:layers" class="header-icon" />
+                  <span>卡片透明度</span>
+                  <span class="overlay-slider-value">{{ blogAppearance.overlayCardOpacity }}%</span>
+                </div>
+                <GlassRangeSlider
+                  :model-value="blogAppearance.overlayCardOpacity"
+                  :min="35"
+                  :max="100"
+                  :step="1"
+                  aria-label="卡片透明度"
+                  @update:model-value="blogAppearance.setOverlayCardOpacity"
+                />
+              </div>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <template v-if="blogAppearance.wallpaperMode === 'banner' || blogAppearance.wallpaperMode === 'fullscreen'">
+        <div class="custom-divider" role="separator" />
+        <div class="setting-section">
           <div class="setting-title">
             <span>导航栏样式</span>
             <button
@@ -532,6 +646,10 @@ function setGridLayout() {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.wallpaper-mode-options--four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .setting-switch-row {

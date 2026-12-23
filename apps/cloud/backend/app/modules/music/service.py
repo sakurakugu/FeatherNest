@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import logging
 import time
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, status
@@ -37,6 +38,10 @@ logger = logging.getLogger(__name__)
 在线歌单超时 = httpx.Timeout(15.0, connect=6.0)
 歌词请求超时 = httpx.Timeout(10.0, connect=5.0)
 默认请求UA = "FeatherNest/1.0"
+# 临时签名直链会过期，歌单缓存时间不宜超过该上限。
+播放直链缓存上限秒数 = 1200
+# 解析播放直链时的最大重定向跳数。
+最大重定向跳数 = 5
 
 
 class 在线歌单异常(Exception):
@@ -390,10 +395,139 @@ async def _请求在线接口(地址: str, *, 超时: httpx.Timeout) -> list[内
     return _解析在线响应(data)
 
 
+def _提取代理曲目编号(url: str) -> tuple[str, str] | None:
+    """识别 Meting 取地址代理链接，返回 (平台, 曲目编号)；直链返回 None。"""
+    try:
+        解析 = urlsplit(url)
+    except ValueError:
+        return None
+    查询 = parse_qs(解析.query)
+    类型 = (查询.get("type") or [""])[0].strip().lower()
+    编号 = (查询.get("id") or [""])[0].strip()
+    if 类型 != "url" or not 编号:
+        return None
+    平台 = (查询.get("server") or [""])[0].strip()
+    return 平台, 编号
+
+
+def _构建解析直链地址(template: str, *, 平台: str, 曲目编号: str) -> str | None:
+    """按备用接口模板拼装单曲取地址链接，模板缺占位符时返回 None。"""
+    if ":type" not in template or ":id" not in template:
+        return None
+    return (
+        template.strip()
+        .replace(":server", 平台)
+        .replace(":type", "url")
+        .replace(":id", quote(曲目编号, safe=""))
+        .replace(":r", f"{time.time():.6f}")
+    )
+
+
+async def _跟随播放重定向(client: httpx.AsyncClient, 地址: str) -> str:
+    """跟随取地址接口的重定向，并确认最终地址可直接返回音频。"""
+    当前地址 = 地址
+    for _ in range(最大重定向跳数):
+        try:
+            async with client.stream("GET", 当前地址, headers={"Range": "bytes=0-0"}) as response:
+                if response.is_redirect:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise 在线歌单异常("播放地址重定向缺少目标")
+                    当前地址 = urljoin(当前地址, location)
+                    continue
+                if not response.is_success:
+                    raise 在线歌单异常(f"播放地址返回 HTTP {response.status_code}")
+                if _提取代理曲目编号(str(response.url)) is not None:
+                    # 响应本身仍是取地址代理，继续向下一层解析。
+                    当前地址 = str(response.url)
+                    continue
+                return str(response.url)
+        except httpx.HTTPError as exc:
+            raise 在线歌单异常(f"播放地址请求失败：{type(exc).__name__}") from exc
+    raise 在线歌单异常("播放地址重定向次数过多")
+
+
+async def _解析单曲播放地址(
+    client: httpx.AsyncClient,
+    track: 内部音乐曲目,
+    配置: 在线歌单运行时配置,
+) -> str:
+    """将代理播放链接解析为真实直链，失败时依次尝试备用接口。"""
+    识别结果 = _提取代理曲目编号(track.url)
+    if 识别结果 is None:
+        return track.url
+    平台, 曲目编号 = 识别结果
+    平台 = 平台 or 配置.server
+
+    候选地址: list[str] = [track.url]
+    主模板地址 = _构建解析直链地址(配置.api, 平台=平台, 曲目编号=曲目编号)
+    if 主模板地址:
+        if 配置.auth:
+            主模板地址 += ("&" if "?" in 主模板地址 else "?") + "auth=" + quote(配置.auth, safe="")
+        if 主模板地址 not in 候选地址:
+            候选地址.append(主模板地址)
+    for template in 配置.fallback_apis:
+        # 备用接口只带模板参数，不发送认证令牌，避免泄露到第三方主机。
+        备用地址 = _构建解析直链地址(template, 平台=平台, 曲目编号=曲目编号)
+        if 备用地址 and 备用地址 not in 候选地址:
+            候选地址.append(备用地址)
+
+    错误列表: list[str] = []
+    for 尝试地址 in 候选地址:
+        try:
+            return await _跟随播放重定向(client, 尝试地址)
+        except 在线歌单异常 as exc:
+            错误列表.append(str(exc))
+            logger.warning(
+                "播放直链解析失败：主机=%s，曲目=%s，错误=%s",
+                _提取主机(尝试地址),
+                track.name,
+                exc,
+            )
+            continue
+    raise 在线歌单异常("；".join(dict.fromkeys(错误列表)) or "播放地址解析失败")
+
+
+async def _解析歌单播放地址(
+    曲目列表: list[内部音乐曲目],
+    配置: 在线歌单运行时配置,
+) -> list[内部音乐曲目]:
+    """并发解析歌单中所有代理播放链接，丢弃无法解析的曲目。"""
+    if not any(_提取代理曲目编号(track.url) for track in 曲目列表):
+        return 曲目列表
+
+    信号量 = asyncio.Semaphore(6)
+
+    async with httpx.AsyncClient(
+        timeout=在线歌单超时,
+        follow_redirects=False,
+        headers={"User-Agent": 默认请求UA},
+    ) as client:
+
+        async def 处理单曲(track: 内部音乐曲目) -> 内部音乐曲目 | None:
+            if _提取代理曲目编号(track.url) is None:
+                return track
+            async with 信号量:
+                try:
+                    直链 = await _解析单曲播放地址(client, track, 配置)
+                except 在线歌单异常 as exc:
+                    logger.warning("曲目无法解析播放地址，已跳过：曲目=%s，错误=%s", track.name, exc)
+                    return None
+                return replace(track, url=直链)
+
+        解析结果 = await asyncio.gather(*(处理单曲(track) for track in 曲目列表))
+
+    有效曲目 = [track for track in 解析结果 if track is not None]
+    if not 有效曲目:
+        raise 在线歌单异常("在线歌单中的歌曲无法解析出可播放地址")
+    return 有效曲目
+
+
 async def _拉取在线歌单(配置: 在线歌单运行时配置) -> list[内部音乐曲目]:
     """按主接口与备用接口顺序获取在线歌单，并在有效期内使用缓存。"""
     缓存键 = 配置.缓存键()
-    if 配置.cache_ttl_seconds > 0:
+    有效缓存秒数 = min(配置.cache_ttl_seconds, 播放直链缓存上限秒数)
+    if 有效缓存秒数 > 0:
         缓存项 = _歌单缓存.get(缓存键)
         if 缓存项 is not None and 缓存项[0] > time.monotonic():
             return 缓存项[1]
@@ -406,6 +540,7 @@ async def _拉取在线歌单(配置: 在线歌单运行时配置) -> list[内�
         地址 = _构建接口地址(template, 配置)
         try:
             曲目列表 = await _请求在线接口(地址, 超时=在线歌单超时)
+            曲目列表 = await _解析歌单播放地址(曲目列表, 配置)
         except 在线歌单异常 as exc:
             错误列表.append(str(exc))
             logger.warning(
@@ -415,8 +550,8 @@ async def _拉取在线歌单(配置: 在线歌单运行时配置) -> list[内�
             )
             continue
 
-        if 配置.cache_ttl_seconds > 0:
-            _歌单缓存[缓存键] = (time.monotonic() + 配置.cache_ttl_seconds, 曲目列表)
+        if 有效缓存秒数 > 0:
+            _歌单缓存[缓存键] = (time.monotonic() + 有效缓存秒数, 曲目列表)
             _清理过期缓存(_歌单缓存)
         logger.info(
             "在线歌单获取成功：平台=%s，类型=%s，编号=%s，曲目数=%s，主机=%s",

@@ -24,6 +24,10 @@ const articleSlug = computed(() => {
 })
 
 const isBannerMode = computed(() => appearance.wallpaperMode === 'banner')
+const isOverlayMode = computed(() => appearance.wallpaperMode === 'overlay')
+const isFullscreenMode = computed(() => appearance.wallpaperMode === 'fullscreen')
+const isFullscreenHero = computed(() => isFullscreenMode.value && appearance.fullscreenLayout === 'hero')
+const isFullscreenClassic = computed(() => isFullscreenMode.value && appearance.fullscreenLayout === 'classic')
 const hasWallpaper = computed(() => appearance.wallpaperMode !== 'none')
 
 /* ==================== Banner 轮播 ==================== */
@@ -48,8 +52,25 @@ function startBannerCarousel() {
   }, 6000)
 }
 
+const scrollY = ref(0)
+let scrollRaf = 0
+
+function 更新滚动位置() {
+  scrollY.value = window.scrollY || document.documentElement.scrollTop || 0
+}
+
+function 处理滚动() {
+  if (scrollRaf) return
+  scrollRaf = window.requestAnimationFrame(() => {
+    scrollRaf = 0
+    更新滚动位置()
+  })
+}
+
 onMounted(() => {
   startBannerCarousel()
+  更新滚动位置()
+  window.addEventListener('scroll', 处理滚动, { passive: true })
 })
 
 watch(
@@ -64,6 +85,8 @@ watch(
 
 onUnmounted(() => {
   stopBannerCarousel()
+  window.removeEventListener('scroll', 处理滚动)
+  if (scrollRaf) window.cancelAnimationFrame(scrollRaf)
 })
 
 /* ==================== 页面类型判断 ==================== */
@@ -96,6 +119,47 @@ const categoryName = computed(() => {
   return cat?.name || props.activeCategory
 })
 
+/* ==================== 全屏壁纸模式 ==================== */
+const showBannerContent = computed(() => (
+  isBannerMode.value
+  || isFullscreenClassic.value
+  || (isFullscreenHero.value && isHomePage.value)
+))
+const showWaves = computed(() => (
+  appearance.bannerWavesEnabled && (isBannerMode.value || isFullscreenClassic.value)
+))
+
+// 全屏 Hero 壁纸模糊：首页从 0 随滚动渐变到设置的最大模糊，非首页固定为最大值
+const 全屏壁纸模糊 = computed(() => {
+  if (!isFullscreenHero.value) return 0
+  const 最大模糊 = appearance.overlayBlur
+  if (最大模糊 <= 0) return 0
+  if (!isHomePage.value) return 最大模糊
+  const 比例 = Math.min(scrollY.value / 300, 1)
+  return Math.floor((比例 * 最大模糊) / 2) * 2
+})
+const 壁纸容器样式 = computed(() => (
+  isFullscreenHero.value ? { '--fullscreen-blur': `${全屏壁纸模糊.value}px` } : undefined
+))
+// 全屏 Hero 首页标题随滚动上移并淡出
+const 全屏标题样式 = computed(() => {
+  if (!isFullscreenHero.value || !isHomePage.value) return undefined
+  const 视口高度 = typeof window !== 'undefined' ? window.innerHeight : 800
+  const 淡出距离 = Math.max(视口高度 * 0.5, 1)
+  const 比例 = Math.min(scrollY.value / 淡出距离, 1)
+  return {
+    transform: `translateY(-${scrollY.value}px)`,
+    opacity: String(1 - 比例),
+  }
+})
+const 显示滚动指示器 = computed(() => (
+  isFullscreenHero.value && isHomePage.value && scrollY.value < 80
+))
+
+function 滚动到主内容() {
+  document.getElementById('blog-main-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 /* ==================== Typewriter 打字机效果 ==================== */
 const defaultTypewriterTexts = [
   '欢迎来到我的小窝',
@@ -113,7 +177,7 @@ const typewriterTexts = computed(() => {
 
 <template>
   <Transition name="wallpaper">
-    <div v-if="hasWallpaper" class="top-gradient-highlight" aria-hidden="true" />
+    <div v-if="hasWallpaper && !isFullscreenHero" class="top-gradient-highlight" aria-hidden="true" />
   </Transition>
 
   <!-- Wallpaper Wrapper -->
@@ -121,7 +185,16 @@ const typewriterTexts = computed(() => {
     <div
       v-if="hasWallpaper"
       id="wallpaper-wrapper"
-      :class="{ 'wallpaper-overlay': !isBannerMode, 'banner-mode': isBannerMode }"
+      :class="{
+        'wallpaper-overlay': isOverlayMode,
+        'banner-mode': isBannerMode,
+        'wallpaper-fullscreen': isFullscreenMode,
+        'wallpaper-fullscreen--hero': isFullscreenHero,
+        'wallpaper-fullscreen--classic': isFullscreenClassic,
+        'wallpaper-home': isHomePage,
+        'wallpaper-subpage': !isHomePage,
+      }"
+      :style="壁纸容器样式"
       aria-hidden="true"
     >
       <div class="wallpaper-image-container">
@@ -135,14 +208,18 @@ const typewriterTexts = computed(() => {
         </div>
       </div>
 
-      <!-- Banner 专属效果 -->
+      <!-- Banner / 全屏专属效果 -->
       <Transition name="banner-content">
-        <div v-if="isBannerMode" class="banner-exclusive-content">
+        <div v-if="showBannerContent" class="banner-exclusive-content">
           <div class="banner-dim-overlay" />
-          <div class="banner-bottom-fade" aria-hidden="true" />
+          <div v-if="!isFullscreenHero" class="banner-bottom-fade" aria-hidden="true" />
           <!-- 首页文字 -->
           <Transition name="banner-fade-up">
-            <div v-if="isHomePage && appearance.bannerTitleEnabled" class="banner-home-text-overlay">
+            <div
+              v-if="isHomePage && appearance.bannerTitleEnabled"
+              class="banner-home-text-overlay"
+              :style="全屏标题样式"
+            >
               <div class="banner-text-content">
                 <h1 class="banner-title">Hello, 你们好呀!</h1>
                 <p class="banner-subtitle">
@@ -197,7 +274,7 @@ const typewriterTexts = computed(() => {
           <!-- Waves -->
           <Transition name="banner-fade-up">
             <div
-              v-if="appearance.bannerWavesEnabled"
+              v-if="showWaves"
               id="header-waves"
               class="waves"
             >
@@ -248,6 +325,18 @@ const typewriterTexts = computed(() => {
       </Transition>
     </div>
   </Transition>
+
+  <!-- 全屏 Hero 首页向下滚动指示器 -->
+  <button
+    v-if="显示滚动指示器"
+    type="button"
+    class="scroll-down-indicator"
+    aria-label="向下滚动到正文"
+    title="向下滚动"
+    @click="滚动到主内容"
+  >
+    <Icon icon="material-symbols:keyboard-double-arrow-down-rounded" />
+  </button>
 </template>
 
 <style scoped>
@@ -312,6 +401,65 @@ const typewriterTexts = computed(() => {
   width: 100%;
   overflow: hidden;
   z-index: 0;
+}
+
+/* 全屏壁纸模式 - Hero：固定全屏壁纸 */
+#wallpaper-wrapper.wallpaper-fullscreen--hero {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  min-height: unset;
+  max-height: unset;
+  z-index: -1;
+  opacity: 1;
+  pointer-events: none;
+  overflow: hidden;
+  transform: none;
+}
+
+#wallpaper-wrapper.wallpaper-fullscreen--hero .wallpaper-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.05);
+  filter: blur(var(--fullscreen-blur, 0px));
+  opacity: 1;
+  transition: filter 0.12s linear, transform 6s ease-out;
+}
+
+/* 全屏壁纸模式 - 经典：文档流全屏壁纸 */
+#wallpaper-wrapper.wallpaper-fullscreen--classic {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  opacity: 1;
+  z-index: 0;
+}
+
+#wallpaper-wrapper.wallpaper-fullscreen--classic.wallpaper-subpage {
+  height: max(45vh, 380px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#wallpaper-wrapper.wallpaper-fullscreen--classic .wallpaper-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.05);
+  filter: none;
+  opacity: 1;
+}
+
+@media (max-width: 1023px) {
+  #wallpaper-wrapper.wallpaper-fullscreen--classic.wallpaper-subpage {
+    display: none;
+  }
 }
 
 #wallpaper-wrapper.wallpaper-overlay {
@@ -659,6 +807,44 @@ const typewriterTexts = computed(() => {
   }
   100% {
     transform: translate3d(85px, 0, 0);
+  }
+}
+
+/* 全屏 Hero 滚动指示器 */
+.scroll-down-indicator {
+  position: fixed;
+  bottom: 5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  font-size: 1.5rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background-color 0.2s ease;
+  animation: scroll-down-bounce 1.6s ease-in-out infinite;
+}
+
+.scroll-down-indicator:hover {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@keyframes scroll-down-bounce {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 8px); }
+}
+
+@media (max-width: 768px) {
+  .scroll-down-indicator {
+    bottom: 3.5rem;
   }
 }
 

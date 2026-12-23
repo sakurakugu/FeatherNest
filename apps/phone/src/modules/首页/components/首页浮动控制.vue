@@ -154,7 +154,8 @@ watch(() => props.toc, () => {
 .phone-floating-controls {
   position: fixed;
   right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  /* 与浮动分页共用底部基准，保证两者在同一行对齐 */
+  bottom: var(--pagination-floating-bottom, calc(76px + env(safe-area-inset-bottom)));
   z-index: 80;
   display: flex;
   flex-direction: column;
@@ -168,12 +169,14 @@ watch(() => props.toc, () => {
   height: 44px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.48);
-  border-radius: 14px;
+  border: 1px solid var(--liquid-glass-border, rgba(255, 255, 255, 0.45));
+  border-radius: 1rem;
   color: var(--el-color-primary);
-  background: var(--card-bg-transparent, var(--bg-card));
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
-  backdrop-filter: blur(16px);
+  /* 液态玻璃：与页面卡片一致的半透明磨砂底色，不加高光与外部阴影 */
+  background-color: var(--liquid-glass-bg, rgba(255, 255, 255, 0.68));
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
+  backdrop-filter: var(--liquid-glass-blur, blur(18px) saturate(160%));
   cursor: pointer;
   pointer-events: auto;
 }
@@ -188,8 +191,6 @@ watch(() => props.toc, () => {
 }
 
 .dark .floating-btn {
-  border-color: rgba(148, 163, 184, 0.18);
   color: var(--el-color-primary-light-3);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
 }
 </style>

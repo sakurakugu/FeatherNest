@@ -62,10 +62,21 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
   const mainViewKey = computed(() => articleSlug.value || momentId.value || route.fullPath)
   const isAuthenticated = computed(() => auth.isAuthenticated)
   const isBannerMode = computed(() => appearance.wallpaperMode === 'banner')
+  const isFullscreenMode = computed(() => appearance.wallpaperMode === 'fullscreen')
+  const isHomeView = computed(() => (
+    !articleSlug.value
+    && !momentId.value
+    && currentViewMode.value === 'feed'
+    && !categoryFilter.value
+  ))
   const blogHomeClass = computed(() => ({
     'is-banner-mode': isBannerMode.value,
     'is-overlay-mode': appearance.wallpaperMode === 'overlay',
     'is-plain-mode': appearance.wallpaperMode === 'none',
+    'is-fullscreen-mode': isFullscreenMode.value,
+    'is-fullscreen-hero': isFullscreenMode.value && appearance.fullscreenLayout === 'hero',
+    'is-fullscreen-classic': isFullscreenMode.value && appearance.fullscreenLayout === 'classic',
+    'is-home-view': isHomeView.value,
   }))
   const blogHomeStyle = computed(() => ({
     '--overlay-opacity': String(appearance.overlayOpacity / 100),
@@ -310,6 +321,8 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     mainViewKey,
     isAuthenticated,
     isBannerMode,
+    isFullscreenMode,
+    isHomeView,
     blogHomeClass,
     blogHomeStyle,
     backToFeed: 返回Feed,
