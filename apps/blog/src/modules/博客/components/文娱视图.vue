@@ -20,6 +20,7 @@ import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { 格式化站点中文日期时间带秒 } from '@feathernest/domain/site-config'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 import MediaDetailDrawer from './文娱详情抽屉.vue'
 
@@ -69,17 +70,7 @@ const 主分类标签页 = computed<ContentTabItem[]>(() => 主分类选项.map(
 const 状态筛选项 = computed(() => 状态选项.value.filter((item) => item.value === '' || (状态数量映射.value[item.value] || 0) > 0))
 
 function 格式化日期时间(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1)
-  const day = String(date.getDate())
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  const seconds = String(date.getSeconds()).padStart(2, '0')
-  return `${year}年${month}月${day}日 ${hours}:${minutes}:${seconds}`
+  return 格式化站点中文日期时间带秒(value)
 }
 
 function 应用列表响应(listResponse: MediaListResponse) {

@@ -123,6 +123,11 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     }, true)
   }
 
+  function 回到首页() {
+    articleToc.value = []
+    void router.push({ name: 获取视图路由名称('feed') })
+  }
+
   function 滚动到章节(id: string) {
     const element = document.getElementById(id)
     if (element) {
@@ -308,6 +313,7 @@ export function 使用博客首页(options: UseBlogHomeOptions = {}) {
     blogHomeClass,
     blogHomeStyle,
     backToFeed: 返回Feed,
+    goHome: 回到首页,
     scrollToSection: 滚动到章节,
     switchToArchive: 切换到归档,
     switchToAnnouncements: 切换到公告,

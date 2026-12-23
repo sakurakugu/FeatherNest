@@ -60,6 +60,90 @@ function 格式化时间(seconds: number) {
   return `${minutes}:${restSeconds.toString().padStart(2, '0')}`
 }
 
+const 支持媒体会话 = typeof navigator !== 'undefined' && 'mediaSession' in navigator
+let 媒体会话已初始化 = false
+
+function 解析媒体封面(track: MusicTrack): MediaImage[] {
+  if (!track.cover) return []
+  try {
+    return [{ src: new URL(track.cover, window.location.href).href }]
+  } catch {
+    return []
+  }
+}
+
+/** 同步系统媒体控制中心显示的歌名、歌手与封面。 */
+function 更新媒体会话元数据(track: MusicTrack | null) {
+  if (!支持媒体会话) return
+  if (!track) {
+    navigator.mediaSession.metadata = null
+    return
+  }
+  if (typeof MediaMetadata === 'undefined') return
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: track.name,
+    artist: track.artist,
+    artwork: 解析媒体封面(track),
+  })
+}
+
+function 更新媒体会话播放状态() {
+  if (!支持媒体会话) return
+  navigator.mediaSession.playbackState = 状态.value.isPlaying ? 'playing' : 'paused'
+}
+
+/** 同步系统媒体面板的进度条与拖动状态。 */
+function 更新媒体会话进度() {
+  if (!支持媒体会话 || !audio || !('setPositionState' in navigator.mediaSession)) return
+  const duration = audio.duration
+  if (!Number.isFinite(duration) || duration <= 0) return
+  try {
+    navigator.mediaSession.setPositionState({
+      duration,
+      playbackRate: audio.playbackRate || 1,
+      position: Math.min(duration, Math.max(0, audio.currentTime || 0)),
+    })
+  } catch (error) {
+    console.warn('[音乐播放器] 同步媒体会话进度失败', error)
+  }
+}
+
+/** 注册系统媒体按键的播放控制，播放入口来自隐藏 iframe 中的 audio。 */
+function 初始化媒体会话() {
+  if (!支持媒体会话 || 媒体会话已初始化) return
+  媒体会话已初始化 = true
+  const 动作处理器: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+    ['play', () => { void 播放() }],
+    ['pause', () => { 暂停() }],
+    ['previoustrack', () => { void 上一首() }],
+    ['nexttrack', () => { void 下一首() }],
+    ['stop', () => {
+      暂停()
+      if (audio) audio.currentTime = 0
+    }],
+    ['seekto', (details) => {
+      if (typeof details.seekTime === 'number') 跳转到时间(details.seekTime)
+    }],
+    ['seekbackward', (details) => {
+      if (!audio) return
+      const 偏移 = typeof details.seekOffset === 'number' ? details.seekOffset : 10
+      跳转到时间((audio.currentTime || 0) - 偏移)
+    }],
+    ['seekforward', (details) => {
+      if (!audio) return
+      const 偏移 = typeof details.seekOffset === 'number' ? details.seekOffset : 10
+      跳转到时间((audio.currentTime || 0) + 偏移)
+    }],
+  ]
+  for (const [动作, 处理器] of 动作处理器) {
+    try {
+      navigator.mediaSession.setActionHandler(动作, 处理器)
+    } catch {
+      // 浏览器不支持某个媒体动作时跳过，不影响其他控制。
+    }
+  }
+}
+
 function 解析歌词(lrc: string): MusicLyricLine[] {
   const lines = lrc.split('\n')
   const result: MusicLyricLine[] = []
@@ -182,6 +266,7 @@ function 确保音频实例() {
     listenersBound = true
   }
 
+  初始化媒体会话()
   return audio
 }
 
@@ -208,6 +293,7 @@ function 同步播放时间() {
     }
     状态.value.currentLyricIndex = nextIndex
   }
+  更新媒体会话进度()
 }
 
 function 同步播放状态() {
@@ -216,6 +302,7 @@ function 同步播放状态() {
   }
 
   状态.value.isPlaying = !audio.paused
+  更新媒体会话播放状态()
 }
 
 function 处理播放错误() {
@@ -226,6 +313,7 @@ function 处理播放错误() {
   }
   状态.value.error = '音频播放失败'
   状态.value.isPlaying = false
+  更新媒体会话播放状态()
   console.warn('音乐播放失败', audio?.error)
 }
 
@@ -258,6 +346,8 @@ function 载入歌曲(index: number, autoPlay = false) {
   状态.value.isPlaying = false
   currentAudio.src = track.url
   currentAudio.load()
+  更新媒体会话元数据(track)
+  更新媒体会话播放状态()
   void 加载歌词(track, version)
 
   if (autoPlay) {
@@ -426,6 +516,7 @@ function 是否相同播放队列(left: readonly MusicTrack[], right: readonly M
 }
 
 function 重置队列状态() {
+  更新媒体会话元数据(null)
   状态.value.currentTime = 0
   状态.value.duration = 0
   状态.value.error = null
@@ -554,6 +645,12 @@ if (import.meta.hot) {
     audio?.pause()
     audio?.removeAttribute('src')
     audio?.load()
+    if (支持媒体会话) {
+      try {
+        navigator.mediaSession.metadata = null
+        navigator.mediaSession.playbackState = 'none'
+      } catch {}
+    }
     音频框架?.remove()
     音频框架 = null
   })

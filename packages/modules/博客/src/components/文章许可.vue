@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
+import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { 解析文章署名链接 } from '@feathernest/module-articles'
 
 const props = defineProps<{
@@ -16,8 +17,7 @@ const sourceLink = computed(() => 解析文章署名链接(props.sourceUrl))
 const 是转载 = computed(() => Boolean(sourceLink.value.text))
 
 function formatDate(date: string | null | undefined) {
-  if (!date) return ''
-  return new Date(date).toISOString().slice(0, 10)
+  return 格式化站点日期(date)
 }
 </script>
 

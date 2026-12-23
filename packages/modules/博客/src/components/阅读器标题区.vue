@@ -37,7 +37,7 @@ function 切换阅读模式(value: 'markdown' | 'mindmap') {
 </script>
 
 <template>
-  <div class="post-header">
+  <header class="post-header">
     <div class="post-header-top">
       <div class="header-top-item">
         <span class="header-top-icon">
@@ -69,7 +69,7 @@ function 切换阅读模式(value: 'markdown' | 'mindmap') {
       </div>
     </div>
 
-    <div class="post-title">{{ article.title }}</div>
+    <h1 class="post-title" itemprop="headline">{{ article.title }}</h1>
 
     <ArticleMeta
       :published-at="article.published_at || article.created_at"
@@ -114,9 +114,9 @@ function 切换阅读模式(value: 'markdown' | 'mindmap') {
     </div>
 
     <div v-if="article.cover_url" class="post-cover">
-      <ArticleCoverImage :url="article.cover_url" :alt="article.title" preview />
+      <ArticleCoverImage :url="article.cover_url" :alt="article.title" :seed="article.slug" preview />
     </div>
-  </div>
+  </header>
 </template>
 
 <style scoped>

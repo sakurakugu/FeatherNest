@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 格式化站点短日期 } from '@feathernest/domain/site-config'
 import type { ArticleMetaRecord } from '../types'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { ElMessage } from 'element-plus'
@@ -100,11 +101,7 @@ const articleDate = computed(() => {
   const value = props.article.status === 'private'
     ? props.article.last_edited_at || props.article.created_at
     : props.article.published_at || props.article.created_at
-  if (!value) {
-    return ''
-  }
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString()
+  return 格式化站点短日期(value)
 })
 
 /** 是否转载：来源字段有内容即视为转载。 */
@@ -190,7 +187,7 @@ const 是转载 = computed(() => Boolean(props.article.source_url?.trim()))
           <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" />
         </svg>
       </div>
-      <ArticleCoverImage :url="article.cover_url" :alt="article.title" />
+      <ArticleCoverImage :url="article.cover_url" :alt="article.title" :seed="article.slug" />
     </a>
     <a v-else class="article-enter no-styling" @click.prevent="handleClick">
       <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, BellFilled, Close, Delete } from '@element-plus/icons-vue'
+import { 格式化站点短日期 } from '@feathernest/domain/site-config'
 import { ElCard, ElIcon, ElSkeleton } from 'element-plus'
 import { computed, onMounted, reactive } from 'vue'
 import { 使用公告中心 } from '../stores/announcement-center'
@@ -215,7 +216,7 @@ function handleAnnouncementHeaderClick(id: string, content: string) {
               />
             </div>
             <div class="announcement-header-right">
-              <span class="announcement-date">{{ new Date(item.created_at).toLocaleDateString() }}</span>
+              <span class="announcement-date">{{ 格式化站点短日期(item.created_at) }}</span>
               <ElIcon
                 v-if="hasAnnouncementContent(item.content)"
                 class="expand-icon"

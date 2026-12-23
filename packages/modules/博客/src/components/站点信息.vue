@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 格式化站点日期时间 } from '@feathernest/domain/site-config'
 import { computed, onMounted, ref } from 'vue'
 import { 站点页脚配置 } from '../constants/siteProfile'
 
@@ -104,10 +105,7 @@ function 识别系统(userAgent: string): 系统识别结果 {
 }
 
 function 格式化构建时间(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (num: number) => String(num).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return 格式化站点日期时间(value) || value
 }
 
 const 展开详情 = ref(false)

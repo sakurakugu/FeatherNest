@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
+import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { 格式化阅读时间 } from '../utils/阅读时间'
 
 const props = defineProps<{
@@ -17,8 +18,7 @@ const emit = defineEmits<{
 }>()
 
 function formatDate(date: string | null | undefined) {
-  if (!date) return ''
-  return new Date(date).toISOString().slice(0, 10)
+  return 格式化站点日期(date)
 }
 
 const publishedStr = formatDate(props.publishedAt)

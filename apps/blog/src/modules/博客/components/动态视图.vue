@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 使用认证存储 } from '@feathernest/domain/auth'
+import { 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { MomentComposeCard, 获取已发布动态, type PublishedMoment } from '@feathernest/module-moments'
 import { BlogMomentCard, ContentPagination } from '@feathernest/module-blog'
 import '../styles/页面公共.css'
@@ -41,8 +42,8 @@ const 年份选项 = computed(() => {
   const 年份集合 = new Set<number>()
   for (const item of 动态列表.value) {
     if (!item.published_at) continue
-    const date = new Date(item.published_at)
-    if (!Number.isNaN(date.getTime())) 年份集合.add(date.getFullYear())
+    const 部件 = 获取站点日期时间部件(item.published_at)
+    if (部件) 年份集合.add(部件.year)
   }
   return Array.from(年份集合).sort((a, b) => b - a)
 })
@@ -51,8 +52,8 @@ const 筛选结果 = computed(() => {
   const 查询 = 搜索词.value.trim().toLowerCase()
   return 动态列表.value.filter((item) => {
     if (选中年份.value !== 'all') {
-      const date = new Date(item.published_at || item.last_edited_at)
-      if (String(date.getFullYear()) !== 选中年份.value) return false
+      const 部件 = 获取站点日期时间部件(item.published_at || item.last_edited_at)
+      if (!部件 || String(部件.year) !== 选中年份.value) return false
     }
     if (!查询) return true
     return (

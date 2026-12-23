@@ -7,6 +7,7 @@ import { storeToRefs } from 'pinia'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
 import { 使用音乐播放器 } from '@feathernest/module-music'
 import { 使用浮动文章目录存储 } from '../stores/浮动文章目录'
+import { 使用沉浸阅读存储 } from '../stores/沉浸阅读'
 import { 使用视口 } from '../../shared/composables/使用视口'
 
 const BlogTocPanel = defineAsyncComponent(() =>
@@ -22,6 +23,7 @@ const { width, isMobileViewport } = 使用视口()
 const { toc: 文章目录 } = storeToRefs(使用浮动文章目录存储())
 const { state: 音乐播放器状态 } = 使用音乐播放器()
 const 博客外观 = 使用博客外观存储()
+const 沉浸阅读 = 使用沉浸阅读存储()
 
 const showBackToTop = ref(false)
 const showTocPanel = ref(false)
@@ -30,8 +32,12 @@ const floatingRootRef = ref<HTMLElement | null>(null)
 const tocPanelRef = ref<{ refresh: () => void } | null>(null)
 
 const 显示音乐按钮 = computed(() => width.value < 768 && 音乐播放器状态.value.playlist.length > 0)
-// 宽屏右侧栏已经展示文章目录，悬浮栏不再重复显示目录按钮。
-const 显示目录按钮 = computed(() => width.value < 1280 && 文章目录.value.length > 0)
+// 宽屏右侧栏已经展示文章目录；沉浸阅读时右侧栏隐藏，改由悬浮栏提供目录入口。
+const 显示目录按钮 = computed(() => (
+  (width.value < 1280 || 沉浸阅读.已开启) && 文章目录.value.length > 0
+))
+const 是否文章详情页 = computed(() => route.name === 'ArticleDetail' || typeof route.params.slug === 'string')
+const 显示沉浸阅读按钮 = computed(() => 是否文章详情页.value)
 const 存在展开面板 = computed(() => showTocPanel.value || showMusicPanel.value)
 const 浮层样式 = computed(() => ({
   '--overlay-card-opacity': String(博客外观.overlayCardOpacity / 100),
@@ -77,6 +83,27 @@ function 切换音乐() {
   showMusicPanel.value = next
 }
 
+function 切换沉浸阅读() {
+  const 将进入 = !沉浸阅读.已开启
+  关闭面板()
+  if (!将进入) {
+    沉浸阅读.退出()
+    return
+  }
+  沉浸阅读.进入()
+  // 宽屏下原本由右侧栏展示目录，进入沉浸后自动打开悬浮目录面板保持可达。
+  if (width.value >= 1280 && 文章目录.value.length > 0) {
+    showTocPanel.value = true
+    void nextTick(() => tocPanelRef.value?.refresh())
+  }
+}
+
+function 处理按键(event: KeyboardEvent) {
+  if (event.key === 'Escape' && 沉浸阅读.已开启) {
+    沉浸阅读.退出()
+  }
+}
+
 function 处理外部点击(event: MouseEvent) {
   if (floatingRootRef.value && !floatingRootRef.value.contains(event.target as Node)) {
     关闭面板()
@@ -88,7 +115,12 @@ watch(存在展开面板, (open) => {
   if (open) document.addEventListener('click', 处理外部点击)
 })
 
-watch(() => route.fullPath, 关闭面板)
+watch(() => route.fullPath, () => {
+  关闭面板()
+  if (!是否文章详情页.value && 沉浸阅读.已开启) {
+    沉浸阅读.退出({ 恢复滚动位置: false })
+  }
+})
 watch(显示目录按钮, (visible) => {
   if (!visible) showTocPanel.value = false
 })
@@ -98,12 +130,15 @@ watch(显示音乐按钮, (visible) => {
 
 onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true })
+  window.addEventListener('keydown', 处理按键)
   handleScroll()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll)
+  window.removeEventListener('keydown', 处理按键)
   document.removeEventListener('click', 处理外部点击)
+  沉浸阅读.退出({ 恢复滚动位置: false })
 })
 </script>
 
@@ -114,6 +149,18 @@ onBeforeUnmount(() => {
     :class="浮层类"
     :style="浮层样式"
   >
+    <button
+      v-if="显示沉浸阅读按钮"
+      class="floating-btn immersive-trigger"
+      :class="{ 'is-open': 沉浸阅读.已开启 }"
+      type="button"
+      :aria-label="沉浸阅读.已开启 ? '退出沉浸阅读' : '进入沉浸阅读'"
+      :aria-pressed="沉浸阅读.已开启"
+      :title="沉浸阅读.已开启 ? '退出沉浸阅读（Esc）' : '进入沉浸阅读'"
+      @click.stop="切换沉浸阅读"
+    >
+      <Icon :icon="沉浸阅读.已开启 ? 'material-symbols:logout' : 'material-symbols:auto-stories'" />
+    </button>
     <button
       v-if="显示目录按钮"
       class="floating-btn"

@@ -20,6 +20,7 @@ import {
   Upload,
 } from '@element-plus/icons-vue'
 import { 获取API错误消息 } from '@feathernest/api'
+import { 格式化站点中文日期时间, 格式化站点日期 } from '@feathernest/domain/site-config'
 import { 创建待办 } from '@feathernest/domain/todos'
 import { BaseDialog, PencilEditIcon, SortDirectionIcon, type ContentTabItem } from '@feathernest/ui'
 import {
@@ -309,7 +310,7 @@ function getStatusLabel(status: ArticleRecord['status']): string {
 
 function formatArticleDateTime(date: string | null) {
   if (!date) return '-'
-  return new Date(date).toLocaleString()
+  return 格式化站点中文日期时间(date) || '-'
 }
 
 function formatArticleWordCount(count: number | null | undefined) {
@@ -860,7 +861,7 @@ async function exportArticles() {
     }
 
     const payload = 构建文章传输负载(ARTICLE_TRANSFER_VERSION, allArticles)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = 格式化站点日期(new Date())
     downloadBackupFile(`articles-${today}.json`, JSON.stringify(payload, null, 2))
     ElMessage.success(`已导出 ${payload.total} 篇文章`)
   } catch (error) {

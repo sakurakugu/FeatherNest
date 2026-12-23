@@ -18,6 +18,8 @@ const props = defineProps<{
   showAnnouncements?: boolean
   showFilterBar?: boolean
   hasActiveFilters?: boolean
+  articleSlug?: string
+  momentId?: string
 }>()
 
 const emit = defineEmits<{
@@ -29,10 +31,19 @@ const emit = defineEmits<{
   'announcement-click': []
   'toggle-filter': []
   'feed-type-change': [value: BlogFeedType]
+  home: []
 }>()
 
 const { hasUnreadAnnouncement, announcements } = 使用公告中心()
 
+// 仅首页展示内容类型切换器，其余页面展示返回首页按钮
+const 是否首页 = computed(
+  () =>
+    (props.viewMode ?? 'feed') === 'feed'
+    && !props.activeCategory
+    && !props.articleSlug
+    && !props.momentId,
+)
 const 当前Feed类型 = computed<BlogFeedType>(() => props.feedType ?? 'all')
 const 显示文章总数 = computed(
   () => props.totalArticles || props.categories.reduce((sum, cat) => sum + (cat.article_count || 0), 0),
@@ -167,6 +178,7 @@ onMounted(() => {
   <div class="category-bar">
     <div class="category-bar-inner">
       <div
+        v-if="是否首页"
         class="feed-switcher"
         role="group"
         :aria-label="feed切换提示"
@@ -207,6 +219,17 @@ onMounted(() => {
           <Icon icon="material-symbols:chevron-right-rounded" />
         </button>
       </div>
+      <button
+        v-else
+        type="button"
+        class="category-pill home-back-btn"
+        aria-label="返回首页"
+        title="返回首页"
+        @click.stop="emit('home')"
+      >
+        <Icon icon="material-symbols:home-rounded" class="category-pill-icon" />
+        <span>返回</span>
+      </button>
       <button
         class="category-pill"
         :class="{ active: props.viewMode === 'archive' }"

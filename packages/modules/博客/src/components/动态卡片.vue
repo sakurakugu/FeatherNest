@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 格式化站点中文日期时间 } from '@feathernest/domain/site-config'
 import { useIntersectionObserver } from '@vueuse/core'
 import { ElImageViewer, ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
@@ -40,16 +41,7 @@ watch(() => props.moment.view_count, (value) => {
 
 function 格式化动态时间(date: string | null) {
   if (!date) return '刚刚'
-  const value = new Date(date)
-  if (Number.isNaN(value.getTime())) return '刚刚'
-  return value.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  return 格式化站点中文日期时间(date) || '刚刚'
 }
 
 function 获取编辑提示(publishedAt: string | null, lastEditedAt: string) {

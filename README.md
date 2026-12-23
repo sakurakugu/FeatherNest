@@ -323,6 +323,15 @@ npm run dev --workspace blog
 
 主题明暗逻辑与存储统一在 `packages/theme`，根元素使用 `data-theme` 和配套的 `dark` 类，色相与设计变量由共享主题维护；`base.css` 定义独立设计令牌，`element-plus.css` 负责映射组件库变量。两个入口使用同一份全局样式和顶栏，博客装饰及后台布局由路由状态控制；现有博客组件仍按需依赖 Element Plus。
 
+### 站点固定配置
+
+`packages/domain/src/site-config/index.ts` 存放部署时一次确定的站点级配置，不提供后台界面修改：
+
+- `站点时区`：IANA 时区标识（默认 `Asia/Shanghai`），统一博客与后台的日期分组和时间显示（文章、归档、日历、动态、公告、分享海报等）；纯日期字符串按原日历日期显示，不做时区偏移。
+- `随机封面图接口`：文章封面地址填写 `api` 时按顺序尝试的随机图接口列表，同一篇文章会按 slug 生成稳定种子。
+
+修改后需要重新构建前端产物。分享图脚本 `apps/blog/scripts/generate-og-image.mjs` 目前固定使用 `Asia/Shanghai`，调整站点时区时需同步修改该脚本。
+
 ### 静态生成与发布
 
 博客静态页由运行期 `ssg` 容器按需生成：在匿名浏览器中渲染栏目、公开文章和公开动态的完整 HTML，以及 `sitemap.xml`、`robots.txt`、`ssg-manifest.json`。无需 JavaScript 即可读取文章正文，加载 JavaScript 后继续使用搜索、评论等交互。生成不会登录，也不会发送页面访问统计。文章另由 Takumi 与本地 Noto Sans SC 字体生成 1200×630 的分享图（`og/<slug>.png`），站点默认分享图为 `og-default.png`，静态 HTML 同步写入 Open Graph 图片与 Twitter Card 元数据。

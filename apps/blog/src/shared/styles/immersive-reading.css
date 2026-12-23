@@ -1,0 +1,68 @@
+/* 浏览器端文章页沉浸阅读：只保留居中的文章卡片，隐藏页面其他装饰与区块。 */
+
+body.immersive-reading {
+  background: var(--bg-primary) !important;
+}
+
+/* 隐藏顶栏、壁纸、背景装饰、樱花特效与页面外围区块。 */
+body.immersive-reading #top-row,
+body.immersive-reading #wallpaper-wrapper,
+body.immersive-reading .top-gradient-highlight,
+body.immersive-reading #canvas_sakura,
+body.immersive-reading .category-bar,
+body.immersive-reading .sidebar-left-top,
+body.immersive-reading .sidebar-left-sticky,
+body.immersive-reading .sidebar-right-col,
+body.immersive-reading .mobile-bottom-col,
+body.immersive-reading .footer-col,
+body.immersive-reading .ai-chat-toggle,
+body.immersive-reading .article-footer-section,
+body.immersive-reading .comment-card,
+body.immersive-reading .post-action-card,
+body.immersive-reading .article-license {
+  display: none !important;
+}
+
+/* 主内容区收为单列，文章卡片居中并限制阅读宽度。 */
+body.immersive-reading .blog-home {
+  background: var(--bg-primary) !important;
+}
+
+body.immersive-reading .main-panel,
+body.immersive-reading .main-panel--banner,
+body.immersive-reading .main-panel--no-banner {
+  margin-top: 0 !important;
+  padding-top: 1.5rem !important;
+}
+
+body.immersive-reading .main-panel-inner {
+  max-width: 56rem !important;
+  padding: 0 16px !important;
+}
+
+body.immersive-reading .main-grid {
+  display: block !important;
+  padding: 0 0 2rem !important;
+}
+
+body.immersive-reading .main-content-col {
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+}
+
+body.immersive-reading .ai-chat-toggle--open {
+  display: none !important;
+}
+
+@media (max-width: 576px) {
+  body.immersive-reading .main-panel,
+  body.immersive-reading .main-panel--banner,
+  body.immersive-reading .main-panel--no-banner {
+    padding-top: 1rem !important;
+  }
+
+  body.immersive-reading .main-panel-inner {
+    padding: 0 12px !important;
+  }
+}

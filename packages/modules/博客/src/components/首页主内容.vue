@@ -57,6 +57,7 @@ const emit = defineEmits<{
   sortChange: [value: string]
   clearFilters: []
   back: []
+  goHome: []
   'update:articleToc': [items: BlogTocItem[]]
   feedTypeChange: [value: BlogFeedType]
 }>()
@@ -103,6 +104,8 @@ async function 自动保存并收起动态编写区() {
       :show-announcements="showAnnouncements"
       :show-filter-bar="showFilterBar"
       :has-active-filters="hasSearchFilters"
+      :article-slug="articleSlug"
+      :moment-id="momentId"
       class="onload-animation"
       @select="emit('selectCategory', $event)"
       @archive="自动保存并收起动态编写区(); emit('archive')"
@@ -112,8 +115,9 @@ async function 自动保存并收起动态编写区() {
       @media="自动保存并收起动态编写区(); emit('media')"
       @toggle-filter="收起动态编写区(); emit('toggleFilter')"
       @feed-type-change="emit('feedTypeChange', $event)"
+      @home="自动保存并收起动态编写区(); emit('goHome')"
     />
-    <main class="main-area">
+    <div class="main-area">
       <Transition name="main-view" mode="out-in">
         <div :key="mainViewKey" class="main-view-wrapper transition-leaving">
           <template v-if="articleSlug">
@@ -160,7 +164,7 @@ async function 自动保存并收起动态编写区() {
           </template>
         </div>
       </Transition>
-    </main>
+    </div>
   </div>
 </template>
 

@@ -9,6 +9,7 @@ import { 根据ID获取公开动态, 点赞动态, 记录动态浏览, 取消点
 import type { PublishedMoment } from '@feathernest/module-moments'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import { 使用设置存储 } from '@feathernest/domain/system'
+import { 格式化站点中文日期时间 } from '@feathernest/domain/site-config'
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
 import { 站点作者名 } from '../constants/siteProfile'
 import CommentsPanel from './评论面板.vue'
@@ -102,16 +103,7 @@ async function handleLike() {
 
 function formatDateTime(date: string | null) {
   if (!date) return '刚刚'
-  const value = new Date(date)
-  if (Number.isNaN(value.getTime())) return '刚刚'
-  return value.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  return 格式化站点中文日期时间(date) || '刚刚'
 }
 
 function getEditedTooltip(publishedAt: string | null, lastEditedAt: string) {

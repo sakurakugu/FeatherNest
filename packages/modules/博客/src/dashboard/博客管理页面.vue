@@ -23,7 +23,7 @@ import {
 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import { 获取API错误消息 } from '@feathernest/api'
-import { 根据ID获取我的文章, type ArticleRecord } from '@feathernest/module-articles'
+import { 根据ID获取我的文章, 解析文章封面地址, type ArticleRecord } from '@feathernest/module-articles'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import {
   获取博客管理列表,
@@ -978,7 +978,7 @@ onMounted(() => {
         <ElSkeleton :loading="预览加载中" animated :rows="8">
           <article v-if="预览内容" class="blog-preview-article">
             <h2>{{ 预览内容.title }}</h2>
-            <img v-if="预览内容.cover_url" :src="预览内容.cover_url" :alt="预览内容.title" />
+            <img v-if="预览内容.cover_url" :src="解析文章封面地址(预览内容.cover_url, 预览内容.slug)" :alt="预览内容.title" />
             <p v-if="预览内容.excerpt" class="manager-muted">{{ 预览内容.excerpt }}</p>
             <div class="blog-preview-taxonomy">
               <span v-if="预览内容.category" class="blog-preview-tag">{{

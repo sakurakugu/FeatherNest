@@ -447,6 +447,7 @@ def 组装页面元数据(路由: str, 文章: dict[str, Any] | None, 站点地�
     canonical = 站点地址 + ("/blog" if 路由 == "/" else 路由)
     元数据 = [
         ["meta", "name", "description", 描述],
+        ["meta", "name", "author", 站点作者名],
         ["meta", "property", "og:title", 标题],
         ["meta", "property", "og:description", 描述],
         ["meta", "property", "og:url", canonical],

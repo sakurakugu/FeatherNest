@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /* global getComputedStyle, HTMLImageElement, HTMLCanvasElement, Image, CanvasRenderingContext2D, KeyboardEvent */
 import { Icon } from '@iconify/vue'
+import { 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { ElButton, ElMessage } from 'element-plus'
 import QRCode from 'qrcode'
 import { nextTick, ref, watch } from 'vue'
@@ -204,19 +205,12 @@ async function 加载海报资源(scale: number): Promise<海报资源> {
 }
 
 function 解析发布日期(pubDate: string): 日期信息 | null {
-  try {
-    const d = new Date(pubDate)
-    if (Number.isNaN(d.getTime())) {
-      return null
-    }
-
-    return {
-      day: d.getDate().toString().padStart(2, '0'),
-      month: (d.getMonth() + 1).toString().padStart(2, '0'),
-      year: d.getFullYear().toString(),
-    }
-  } catch {
-    return null
+  const 部件 = 获取站点日期时间部件(pubDate)
+  if (!部件) return null
+  return {
+    day: 部件.day.toString().padStart(2, '0'),
+    month: 部件.month.toString().padStart(2, '0'),
+    year: 部件.year.toString(),
   }
 }
 

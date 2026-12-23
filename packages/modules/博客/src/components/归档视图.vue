@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
@@ -13,8 +14,9 @@ const archiveLoading = ref(false)
 const archiveGroups = computed(() => {
   const map: Record<number, ArticleMetaRecord[]> = {}
   archiveArticles.value.forEach(post => {
-    if (!post.published_at) return
-    const year = new Date(post.published_at).getFullYear()
+    const 部件 = 获取站点日期时间部件(post.published_at)
+    if (!部件) return
+    const year = 部件.year
     if (!map[year]) map[year] = []
     map[year].push(post)
   })
@@ -24,9 +26,10 @@ const archiveGroups = computed(() => {
 })
 
 function formatArchiveDate(dateStr: string) {
-  const d = new Date(dateStr)
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
+  const 部件 = 获取站点日期时间部件(dateStr)
+  if (!部件) return ''
+  const month = String(部件.month).padStart(2, '0')
+  const day = String(部件.day).padStart(2, '0')
   return `${month}-${day}`
 }
 

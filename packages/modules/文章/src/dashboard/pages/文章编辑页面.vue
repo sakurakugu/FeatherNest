@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Delete, MagicStick, Select } from '@element-plus/icons-vue'
 import api, { 获取API错误消息 } from '@feathernest/api'
+import { 格式化站点中文日期时间 } from '@feathernest/domain/site-config'
 import { 补足刷新时长 } from '@feathernest/ui'
 import { Columns2, Eye, FilePenLine } from '@lucide/vue'
 import { diffLines, diffWordsWithSpace } from 'diff'
@@ -1997,7 +1998,7 @@ function 格式化文章图片大小(bytes: number) {
 }
 
 function 格式化文章图片时间(value: string) {
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+  return 格式化站点中文日期时间(value) || value
 }
 
 async function 删除选中未使用文章图片() {
@@ -2551,7 +2552,7 @@ async function 删除选中未使用文章图片() {
                 {{ aiMetadataSuggestion.excerpt ? 'AI 摘要与当前一致' : 'AI 未返回摘要建议' }}
               </p>
               <ElFormItem label="封面图 URL">
-                <ElInput v-model="form.cover_url" placeholder="https://..." />
+                <ElInput v-model="form.cover_url" placeholder="https://... 或填写 api 使用随机封面图" />
               </ElFormItem>
 
               <ArticleImagePanel

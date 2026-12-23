@@ -30,7 +30,7 @@ async function 处理Markdown渲染(result: RenderedArticleMarkdown) {
 </script>
 
 <template>
-  <div ref="contentRef" class="post-content-wrap" @click="处理文章音频点击">
+  <div ref="contentRef" class="post-content-wrap" itemprop="articleBody" @click="处理文章音频点击">
     <MarkdownRenderer
       v-if="articleViewMode === 'markdown'"
       class="article-markdown-preview"

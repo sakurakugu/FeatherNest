@@ -2,13 +2,15 @@
 import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { 获取站点当前日期时间, 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
 
 const router = useRouter()
 
 const articles = ref<ArticleMetaRecord[]>([])
-const displayYear = ref(new Date().getFullYear())
-const displayMonth = ref(new Date().getMonth())
+const 初始日期 = 获取站点当前日期时间()
+const displayYear = ref(初始日期.year)
+const displayMonth = ref(初始日期.month - 1)
 type ViewType = 'day' | 'month' | 'year'
 const currentView = ref<ViewType>('day')
 const selectedDateKey = ref<string | null>(null)
@@ -20,8 +22,9 @@ const postDateMap = computed(() => {
   const map: Record<string, ArticleMetaRecord[]> = {}
   articles.value.forEach((post) => {
     if (!post.published_at) return
-    const date = new Date(post.published_at)
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const date = 获取站点日期时间部件(post.published_at)
+    if (!date) return
+    const key = `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
     if (!map[key]) map[key] = []
     map[key].push(post)
   })
@@ -32,7 +35,8 @@ const availableYears = computed(() => {
   const years = new Set<number>()
   articles.value.forEach((post) => {
     if (post.published_at) {
-      years.add(new Date(post.published_at).getFullYear())
+      const date = 获取站点日期时间部件(post.published_at)
+      if (date) years.add(date.year)
     }
   })
   return Array.from(years).sort((a, b) => b - a)
@@ -43,10 +47,10 @@ const heatmapData = computed(() => {
   const data = Array.from({ length: 12 }, () => [0, 0, 0, 0])
   for (const post of articles.value) {
     if (!post.published_at) continue
-    const date = new Date(post.published_at)
-    if (date.getFullYear() !== displayYear.value) continue
-    const month = date.getMonth()
-    const week = Math.min(Math.floor((date.getDate() - 1) / 7), 3)
+    const date = 获取站点日期时间部件(post.published_at)
+    if (!date || date.year !== displayYear.value) continue
+    const month = date.month - 1
+    const week = Math.min(Math.floor((date.day - 1) / 7), 3)
     data[month]![week] += 1
   }
   return data
@@ -86,8 +90,8 @@ const headerText = computed(() => {
 })
 
 const isCurrentMonth = computed(() => {
-  const now = new Date()
-  return displayYear.value === now.getFullYear() && displayMonth.value === now.getMonth()
+  const now = 获取站点当前日期时间()
+  return displayYear.value === now.year && displayMonth.value === now.month - 1
 })
 
 const calendarDays = computed(() => {
@@ -95,8 +99,8 @@ const calendarDays = computed(() => {
   const month = displayMonth.value
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const today = new Date()
-  const isTodayMonth = year === today.getFullYear() && month === today.getMonth()
+  const today = 获取站点当前日期时间()
+  const isTodayMonth = year === today.year && month === today.month - 1
 
   const days: { day: number | null; dateKey: string; hasPost: boolean; count: number; isToday: boolean }[] = []
 
@@ -112,7 +116,7 @@ const calendarDays = computed(() => {
       dateKey,
       hasPost: list.length > 0,
       count: list.length,
-      isToday: isTodayMonth && d === today.getDate(),
+      isToday: isTodayMonth && d === today.day,
     })
   }
 
@@ -122,8 +126,8 @@ const calendarDays = computed(() => {
 const currentMonthPosts = computed(() => {
   return articles.value.filter((post) => {
     if (!post.published_at) return false
-    const date = new Date(post.published_at)
-    return date.getFullYear() === displayYear.value && date.getMonth() === displayMonth.value
+    const date = 获取站点日期时间部件(post.published_at)
+    return Boolean(date && date.year === displayYear.value && date.month - 1 === displayMonth.value)
   })
 })
 
@@ -157,9 +161,9 @@ function changeMonth(delta: number) {
 }
 
 function resetToToday() {
-  const now = new Date()
-  displayYear.value = now.getFullYear()
-  displayMonth.value = now.getMonth()
+  const now = 获取站点当前日期时间()
+  displayYear.value = now.year
+  displayMonth.value = now.month - 1
   currentView.value = 'day'
   selectedDateKey.value = null
 }
@@ -192,17 +196,18 @@ function onDayClick(dateKey: string, hasPost: boolean) {
 }
 
 function formatPostDate(publishedAt: string) {
-  const date = new Date(publishedAt)
-  return `${date.getMonth() + 1}-${date.getDate()}`
+  const date = 获取站点日期时间部件(publishedAt)
+  if (!date) return ''
+  return `${date.month}-${date.day}`
 }
 
 const monthsWithPosts = computed(() => {
   const set = new Set<number>()
   articles.value.forEach((post) => {
     if (!post.published_at) return
-    const date = new Date(post.published_at)
-    if (date.getFullYear() === displayYear.value) {
-      set.add(date.getMonth())
+    const date = 获取站点日期时间部件(post.published_at)
+    if (date && date.year === displayYear.value) {
+      set.add(date.month - 1)
     }
   })
   return set

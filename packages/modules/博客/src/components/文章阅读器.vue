@@ -66,7 +66,11 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
   <div class="article-reader">
     <ElSkeleton :loading="articleStore.loading" animated>
       <template v-if="articleStore.current">
-        <div class="post-container">
+        <article
+          class="post-container"
+          itemscope
+          itemtype="https://schema.org/BlogPosting"
+        >
           <ArticleReaderHeaderSection
             :article="articleStore.current"
             :reading-time-info="readingTimeInfo"
@@ -111,7 +115,7 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
             :url="articleUrl"
             :pub-date="articleStore.current.published_at || articleStore.current.created_at"
           />
-        </div>
+        </article>
 
         <ArticleReaderFooterSection
           :prev-article="prevArticle"

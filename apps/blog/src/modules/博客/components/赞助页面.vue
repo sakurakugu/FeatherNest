@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 格式化站点短日期 } from '@feathernest/domain/site-config'
 import { 使用赞赏存储 } from '@feathernest/module-blog'
 import { UniversalAvatar } from '@feathernest/ui'
 import { ElCard, ElEmpty } from 'element-plus'
@@ -95,7 +96,7 @@ const sponsors = computed(() => sponsorConfig.value.sponsors || [])
               <span class="sponsor-name">{{ sponsor.name }}</span>
               <span v-if="sponsor.amount" class="sponsor-amount">{{ sponsor.amount }}</span>
             </div>
-            <span v-if="sponsor.sponsored_at" class="sponsor-date">{{ new Date(sponsor.sponsored_at).toLocaleDateString() }}</span>
+            <span v-if="sponsor.sponsored_at" class="sponsor-date">{{ 格式化站点短日期(sponsor.sponsored_at) }}</span>
           </div>
         </div>
       </div>

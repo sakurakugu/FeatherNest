@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowDown } from '@element-plus/icons-vue'
 import { 获取公开公告, type AnnouncementRecord } from '@feathernest/domain/system'
+import { 格式化站点日期时间 } from '@feathernest/domain/site-config'
 import { ElCard, ElEmpty, ElIcon, ElSkeleton } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import OverflowMarquee from './跑马灯.vue'
@@ -68,7 +69,7 @@ onMounted(() => {
           />
         </div>
         <div class="announcement-meta">
-          <span class="announcement-date">{{ new Date(item.created_at).toLocaleString() }}</span>
+          <span class="announcement-date">{{ 格式化站点日期时间(item.created_at) }}</span>
           <ElIcon
             class="announcement-toggle-icon"
             :class="{ 'is-collapsed': isAnnouncementCollapsed(item.id) }"

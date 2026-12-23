@@ -7,6 +7,7 @@
     "./auth": "./src/auth/index.ts",
     "./calendar": "./src/calendar/index.ts",
     "./phone-usage": "./src/phone-usage/index.ts",
+    "./site-config": "./src/site-config/index.ts",
     "./system": "./src/system/index.ts",
     "./todos": "./src/todos/index.ts"
   },

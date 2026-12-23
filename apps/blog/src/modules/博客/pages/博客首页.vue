@@ -64,6 +64,7 @@ const {
   blogHomeClass,
   blogHomeStyle,
   backToFeed,
+  goHome,
   scrollToSection,
   switchToArchive,
   switchToAnnouncements,
@@ -143,6 +144,7 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
             @sort-change="selectSort"
             @clear-filters="clearSearchFilters"
             @back="backToFeed"
+            @go-home="goHome"
             @update:article-toc="articleToc = $event"
           />
 

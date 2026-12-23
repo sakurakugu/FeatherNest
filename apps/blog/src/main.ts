@@ -11,6 +11,7 @@ import '@feathernest/theme/base.css'
 import '@feathernest/theme/element-plus.css'
 import 'virtual:uno.css'
 import './shared/styles/app.css'
+import './shared/styles/immersive-reading.css'
 const app = createApp(App)
 const pinia = createPinia()
 配置全局消息()

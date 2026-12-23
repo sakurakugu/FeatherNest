@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { fetchFeedList, type FeedArticleRecord, type FeedItemRecord } from '@feathernest/module-blog/feed'
 import { Icon } from '@iconify/vue'
 import { onMounted, ref } from 'vue'
@@ -45,9 +46,7 @@ async function loadRecentPosts() {
 }
 
 function formatDate(dateStr: string | null): string {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return 格式化站点日期(dateStr)
 }
 
 onMounted(() => {

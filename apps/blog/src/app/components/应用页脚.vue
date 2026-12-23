@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Switch } from '@element-plus/icons-vue';
+import { 获取站点当前日期时间 } from '@feathernest/domain/site-config';
 import { 站点页脚配置 } from '@feathernest/module-blog';
 import { ElIcon, ElTooltip } from 'element-plus';
 import { computed, ref } from 'vue';
@@ -10,7 +11,7 @@ withDefaults(defineProps<{
   showFeatherNest: true,
 })
 
-const currentYear = new Date().getFullYear()
+const currentYear = 获取站点当前日期时间().year
 const 版权署名 = 站点页脚配置.版权署名.trim()
 const 版权文本 = `© ${currentYear}${版权署名 ? ` ${版权署名}` : ''}. All Rights Reserved.`
 const 萌ICP备案号 = 站点页脚配置.萌ICP备案号.trim()

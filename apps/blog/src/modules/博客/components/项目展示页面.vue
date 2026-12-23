@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -63,9 +64,7 @@ function 获取状态元信息(status?: string) {
 }
 
 function 格式化项目日期(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toISOString().slice(0, 10)
+  return 格式化站点日期(value) || value
 }
 
 function 获取外链图标(外链: 项目外链) {

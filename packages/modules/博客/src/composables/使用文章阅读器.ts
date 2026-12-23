@@ -4,6 +4,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { 追踪页面访问 } from '@feathernest/domain/system'
 import {
+  解析文章封面地址,
   获取所有文章元数据,
   获取相关文章,
   获取WikiLink文章索引,
@@ -62,8 +63,9 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
   })
 
   const articleCoverImage = computed(() => {
-    if (!articleStore.current?.cover_url) return null
-    return articleStore.current.cover_url
+    const 文章 = articleStore.current
+    if (!文章?.cover_url) return null
+    return 解析文章封面地址(文章.cover_url, 文章.slug) || null
   })
 
   const articleCommentsPath = computed(() => {
