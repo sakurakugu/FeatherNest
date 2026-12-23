@@ -1,35 +1,34 @@
 <script setup lang="ts">
-import { HomeFilled, House, Monitor, Moon, Plus, Sunny, SwitchButton } from '@element-plus/icons-vue'
+import { Monitor, Moon, Sunny } from '@element-plus/icons-vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
-import { 使用博客外观存储 } from '@feathernest/module-blog/store'
 import { 樱花图标视图框, 樱花图标路径列表 } from '@feathernest/module-blog/cherry-blossom'
 import { 顶栏搜索框 as TopbarSearchInput, 使用下拉面板 } from '@feathernest/ui'
 import { Icon } from '@iconify/vue'
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon } from 'element-plus'
-import type { Component } from 'vue'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElButton, ElIcon } from 'element-plus'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { 使用顶栏玻璃 } from '../../composables/使用顶栏玻璃'
 import { 使用视口 } from '../../../shared/composables/使用视口'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 import { 使用主题存储 } from '../../../shared/stores/theme'
 import { 使用打开桌面端 } from '../../composables/使用打开桌面端'
 import { 判断是否控制台路由 } from '../../router/route-meta'
-import HeaderUserDropdown from './顶栏用户菜单.vue'
 
 const HeaderPalettePanel = defineAsyncComponent(() => import('./顶栏调色板.vue'))
 const HeaderThemePanel = defineAsyncComponent(() => import('./顶栏主题面板.vue'))
+const HeaderNavDrawer = defineAsyncComponent(() => import('./顶栏导航抽屉.vue'))
 
 const emit = defineEmits<{ 'show-login': [] }>()
 const auth = 使用认证存储()
 const settings = 使用设置存储()
 const theme = 使用主题存储()
-const blogAppearance = 使用博客外观存储()
 const router = useRouter()
 const route = useRoute()
 
 const showThemePanel = ref(false)
 const showPlusPanel = ref(false)
 const showPalettePanel = ref(false)
+const showNavDrawer = ref(false)
 
 const themeDropdownRef = ref<globalThis.HTMLElement>()
 const plusDropdownRef = ref<globalThis.HTMLElement>()
@@ -42,19 +41,6 @@ const paletteDropdownRef = ref<globalThis.HTMLElement>()
 ])
 
 const searchKeyword = ref('')
-const navLinks = computed(() => (auth.isAuthenticated
-  ? [{ label: '主页', to: '/blog' }]
-  : []))
-const navLinksWithTools = computed(() => settings.toolsEnabled
-  ? [...navLinks.value, { label: '工具', to: '/admin/tools' }]
-  : navLinks.value)
-
-function isNavLinkActive(path: string) {
-  if (path === '/blog') {
-    return route.path === '/' || route.path.startsWith('/blog')
-  }
-  return route.path.startsWith(path)
-}
 
 function 获取路由搜索词() {
   return typeof route.query.search === 'string' ? route.query.search : ''
@@ -101,113 +87,33 @@ function 当前搜索是否使用替换() {
 const isAuthed = computed(() => auth.isAuthenticated)
 const isDashboardPage = computed(() => 判断是否控制台路由(route))
 const 紧凑头部断点 = 960
-const { width, isMobileViewport } = 使用视口()
+const { width, isDesktopViewport } = 使用视口()
 const isCompactHeader = computed(() => width.value <= 紧凑头部断点)
 const { 正在打开桌面端, 打开桌面端 } = 使用打开桌面端()
 // “打开桌面端”仅在后台页面、已登录且非窄屏时展示（窄屏顶栏空间有限，且手机装不了桌面端）
 const 是否显示打开桌面端 = computed(() => (
   isDashboardPage.value && auth.isAuthenticated && !isCompactHeader.value
 ))
-type UserMenuItem = { label: string; key: string; type?: 'divider'; icon?: Component | string }
-const shouldMergeCollapsedContentIntoUserMenu = computed(() => (
-  auth.isAuthenticated && !isDashboardPage.value && isCompactHeader.value
+
+// 宽屏时把进入后台/退出登录直接放到顶栏上，只显示图标
+const 是否显示进入后台入口 = computed(() => (
+  !isDashboardPage.value && isDesktopViewport.value && auth.isAuthenticated
 ))
-const shouldShowMobileUserEntry = computed(() => (
-  isMobileViewport.value && (isDashboardPage.value || auth.isAuthenticated)
-))
-const shouldShowTopNavigationEntries = computed(() => (
-  !isMobileViewport.value
-  || (!shouldShowMobileUserEntry.value && !shouldMergeCollapsedContentIntoUserMenu.value)
+const 是否显示桌面退出入口 = computed(() => (
+  isDesktopViewport.value && auth.isAuthenticated
 ))
 
-const menuOptions = computed<UserMenuItem[]>(() => {
-  return [
-    { label: '进入后台', key: '/admin/', icon: House },
-    { type: 'divider', key: 'logout-divider', label: '' },
-    { label: '退出登录', key: 'logout', icon: SwitchButton },
-  ]
-})
-
-const headerMenuOptions = computed<UserMenuItem[]>(() => {
-  if (shouldShowTopNavigationEntries.value) {
-    return []
+async function 退出登录() {
+  try {
+    await auth.登出()
+  } catch {
+    // 后端不可达时也要允许本地退出并回到博客页
   }
-
-  const options: UserMenuItem[] = [
-    { label: '主页', key: 'home', icon: HomeFilled },
-  ]
-  if (settings.toolsEnabled) options.push({ label: '工具', key: 'tools', icon: 'fa7-solid:wrench' })
-  return options
-})
-
-async function handleMenu(key: string) {
-  switch (key) {
-    case 'home': router.push('/blog'); break
-    case 'tools': await router.push('/admin/tools'); break
-    case 'logout':
-      try {
-        await auth.登出()
-      } catch {
-        // 后端不可达时也要允许本地退出并回到博客页
-      }
-      await router.push('/blog')
-      break
-    default:
-      if (key.startsWith('/')) {
-        await router.push(key)
-      }
-      break
-  }
+  await router.push('/blog')
 }
 
-function handleGuestMenu(_key: 'login') {
-  emit('show-login')
-}
-
-function handleMobileNav(path: string) {
-  void router.push(path)
-}
-
-const isHomePage = computed(() => route.path === '/blog' || route.path === '/')
-const shouldUseTransparentHeader = computed(() => (
-  isHomePage.value && (blogAppearance.wallpaperMode === 'banner' || blogAppearance.wallpaperMode === 'fullscreen')
-))
-const headerInnerClass = computed(() => {
-  const transparentEnabled = shouldUseTransparentHeader.value
-  const mode = blogAppearance.navbarTransparentMode
-
-  return {
-    'header-inner-transparent': transparentEnabled && mode === 'semi',
-    'header-inner-transparent-full': transparentEnabled && mode === 'full',
-    'header-inner-transparent-dynamic': transparentEnabled && mode === 'semifull' && !isScrolled.value,
-    'header-inner-scrolled': transparentEnabled && mode === 'semifull' && isScrolled.value,
-  }
-})
-const headerInnerStyle = computed(() => {
-  const shouldUseBlogBlur = shouldUseTransparentHeader.value
-  const blurEnabled = shouldUseBlogBlur ? blogAppearance.navbarBlurEnabled : true
-  const blurValue = shouldUseBlogBlur ? blogAppearance.navbarBlur : 20
-  const blurCss = blurEnabled ? `blur(${blurValue}px) saturate(180%)` : 'none'
-
-  return {
-    '--blog-navbar-backdrop': blurCss,
-    '--blog-navbar-webkit-backdrop': blurCss,
-  }
-})
-
-const isScrolled = ref(false)
-function updateScroll() {
-  isScrolled.value = window.scrollY > 10
-}
-
-onMounted(() => {
-  updateScroll()
-  window.addEventListener('scroll', updateScroll, { passive: true })
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateScroll)
-})
+// 顶栏与所有顶栏菜单共用同一套玻璃样式
+const { 玻璃样式 } = 使用顶栏玻璃()
 </script>
 
 <template>
@@ -224,23 +130,27 @@ onBeforeUnmount(() => {
       <header class="app-header" :class="{ 'dashboard-header': isDashboardPage }">
         <div
           class="header-inner"
-          :class="[headerInnerClass, { 'dashboard-header-inner': isDashboardPage }]"
-          :style="headerInnerStyle"
+          :class="{
+            'dashboard-header-inner': isDashboardPage,
+            'header-inner-nav-expanded': isDesktopViewport,
+          }"
+          :style="玻璃样式"
         >
           <!-- 左侧区域 -->
           <div class="header-left">
-            <!-- 移动端左侧用户菜单入口 -->
-            <div v-if="shouldShowMobileUserEntry" class="mobile-user-entry">
-              <HeaderUserDropdown
-                class="mobile-user-dropdown"
-                :mobile="true"
-                :is-authed="isAuthed"
-                :menu-items="menuOptions"
-                :extra-menu-items="headerMenuOptions"
-                @menu-select="handleMenu"
-                @guest-select="handleGuestMenu"
-              />
-            </div>
+            <!-- 窄屏顶栏导航菜单入口（宽屏始终横向展开） -->
+            <button
+              v-if="!isDesktopViewport"
+              type="button"
+              class="header-btn nav-menu-btn"
+              :class="{ 'is-active': showNavDrawer }"
+              aria-label="打开导航菜单"
+              aria-controls="header-nav-drawer"
+              :aria-expanded="showNavDrawer"
+              @click.stop="showNavDrawer = !showNavDrawer"
+            >
+              <Icon icon="material-symbols:menu-rounded" class="nav-menu-icon" />
+            </button>
             <router-link v-if="!isCompactHeader && isAuthed" to="/blog" class="logo logo-desktop">
               <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
                 <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
@@ -253,39 +163,13 @@ onBeforeUnmount(() => {
               </svg>
               <span>Sakurakuguの小窝</span>
             </div>
-            <ElDropdown
-              v-if="navLinksWithTools.length && !shouldShowMobileUserEntry && !shouldMergeCollapsedContentIntoUserMenu"
-              trigger="click"
-              class="mobile-nav-dropdown"
-              @command="handleMobileNav"
-            >
-              <button type="button" class="header-btn mobile-home-trigger" aria-label="打开导航菜单">
-                <ElIcon><HomeFilled /></ElIcon>
-              </button>
-              <template #dropdown>
-                <ElDropdownMenu>
-                  <ElDropdownItem
-                    v-for="item in navLinksWithTools"
-                    :key="item.to"
-                    :command="item.to"
-                  >
-                    {{ item.label }}
-                  </ElDropdownItem>
-                </ElDropdownMenu>
-              </template>
-            </ElDropdown>
-            <nav v-if="navLinksWithTools.length" class="nav-links">
-              <RouterLink
-                v-for="item in navLinksWithTools"
-                :key="item.to"
-                :to="item.to"
-                class="nav-link"
-                :class="{ 'is-active': isNavLinkActive(item.to) }"
-              >
-                {{ item.label }}
-              </RouterLink>
-            </nav>
           </div>
+
+          <!-- 宽屏展开的顶栏导航 / 窄屏抽屉 -->
+          <HeaderNavDrawer
+            v-model:open="showNavDrawer"
+            @show-login="emit('show-login')"
+          />
 
           <!-- 中间搜索框 -->
           <div class="header-search">
@@ -302,17 +186,6 @@ onBeforeUnmount(() => {
 
           <!-- 右侧功能区 -->
           <div class="header-right">
-            <!-- 用户菜单 -->
-            <HeaderUserDropdown
-              v-if="(isDashboardPage || isAuthed) && !isMobileViewport"
-              class="desktop-user-dropdown"
-              :is-authed="isAuthed"
-              :menu-items="menuOptions"
-              :extra-menu-items="headerMenuOptions"
-              @menu-select="handleMenu"
-              @guest-select="handleGuestMenu"
-            />
-
             <ElButton
               v-if="是否显示打开桌面端"
               class="desktop-launch-btn header-btn"
@@ -323,6 +196,26 @@ onBeforeUnmount(() => {
             >
               <ElIcon :size="20"><Monitor /></ElIcon>
             </ElButton>
+
+            <RouterLink
+              v-if="是否显示进入后台入口"
+              to="/admin/"
+              class="header-btn desktop-account-btn"
+              title="进入后台"
+              aria-label="进入后台"
+            >
+              <Icon icon="material-symbols:dashboard-rounded" class="desktop-account-icon" />
+            </RouterLink>
+            <button
+              v-if="是否显示桌面退出入口"
+              type="button"
+              class="header-btn desktop-account-btn"
+              title="退出登录"
+              aria-label="退出登录"
+              @click="退出登录"
+            >
+              <Icon icon="material-symbols:logout-rounded" class="desktop-account-icon" />
+            </button>
 
             <div
               ref="paletteDropdownRef"
@@ -368,8 +261,8 @@ onBeforeUnmount(() => {
               @mouseenter="showPlusPanel = true"
               @mouseleave="showPlusPanel = false"
             >
-              <ElButton class="plus-btn header-btn">
-                <ElIcon :size="20"><Plus /></ElIcon>
+              <ElButton class="plus-btn header-btn" aria-label="打开外观设置">
+                <Icon icon="material-symbols:palette-outline" class="palette-icon" />
               </ElButton>
               <Transition name="dropdown">
                 <div v-if="showPlusPanel" class="custom-dropdown-panel plus-dropdown-panel">
@@ -439,6 +332,7 @@ onBeforeUnmount(() => {
 }
 
 .header-inner {
+  position: relative;
   max-width: 1500px;
   margin: 0 auto;
   padding: 0 16px;
@@ -446,41 +340,28 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: var(--blog-navbar-backdrop, blur(20px) saturate(180%));
-  -webkit-backdrop-filter: var(--blog-navbar-webkit-backdrop, blur(20px) saturate(180%));
+  /* 毛玻璃放到伪元素上，避免顶栏成为背景根导致内部下拉面板的 backdrop-filter 失效 */
+  background: transparent;
   border-radius: 0 0 14px 14px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--navbar-glass-border, rgba(0, 0, 0, 0.06));
   border-top: none;
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--navbar-glass-shadow, 0 6px 30px rgba(0, 0, 0, 0.05));
   transition: all 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 主页 Banner 区域导航栏 */
-.header-inner-transparent {
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: var(--blog-navbar-backdrop, blur(20px) saturate(180%));
-  -webkit-backdrop-filter: var(--blog-navbar-webkit-backdrop, blur(20px) saturate(180%));
-  border-color: rgba(0, 0, 0, 0.06);
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.05);
-}
-
-.header-inner-transparent-full,
-.header-inner-transparent-dynamic {
-  background: transparent;
-  backdrop-filter: var(--blog-navbar-backdrop, blur(20px) saturate(180%));
-  -webkit-backdrop-filter: var(--blog-navbar-webkit-backdrop, blur(20px) saturate(180%));
-  border-color: transparent;
-  box-shadow: none;
-}
-
-/* 主页滚动后导航栏 */
-.header-inner-scrolled {
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: var(--blog-navbar-backdrop, blur(20px) saturate(180%));
-  -webkit-backdrop-filter: var(--blog-navbar-webkit-backdrop, blur(20px) saturate(180%));
-  border-color: rgba(0, 0, 0, 0.06);
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.05);
+.header-inner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--navbar-glass-bg, rgba(255, 255, 255, 0.55));
+  backdrop-filter: var(--navbar-glass-blur, blur(20px) saturate(180%));
+  -webkit-backdrop-filter: var(--navbar-glass-blur, blur(20px) saturate(180%));
+  pointer-events: none;
+  transition:
+    background-color 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 左侧区域 */
@@ -525,16 +406,6 @@ onBeforeUnmount(() => {
 
 .mobile-nav-dropdown {
   display: none;
-}
-
-.mobile-user-entry {
-  display: flex;
-  align-items: center;
-}
-
-.mobile-user-dropdown {
-  margin-right: 0;
-  margin-left: 0;
 }
 
 /* 通用按钮风格 - btn-plain */
@@ -661,11 +532,35 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-/* 中间搜索框 */
+/* 宽屏展开导航时：导航横向占据顶栏中部，搜索放在右侧区域（参考 Firefly 顶栏） */
+.header-inner-nav-expanded .header-search {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  flex: 0 0 auto;
+  width: clamp(160px, 17vw, 240px);
+  margin-right: 4px;
+}
+
+.header-inner-nav-expanded .header-left,
+.header-inner-nav-expanded .header-right {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+/* 中间搜索框：始终相对顶栏居中 */
 .header-search {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 160px));
+}
+
+.header-search :deep(.topbar-search-input) {
+  width: 100%;
+  min-width: 0;
 }
 
 .header-center-spacer {
@@ -775,6 +670,57 @@ onBeforeUnmount(() => {
   height: 20px;
 }
 
+/* 导航菜单按钮（三横线） */
+.nav-menu-btn {
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.nav-menu-btn.is-active,
+.nav-menu-btn:hover {
+  color: var(--header-accent);
+}
+
+.nav-menu-btn.is-active::before,
+.nav-menu-btn:hover::before {
+  background: var(--header-accent-overlay-12);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.nav-menu-btn:active::before {
+  background: var(--header-accent-overlay-18);
+}
+
+.nav-menu-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* 宽屏独立出来的账号图标按钮 */
+.desktop-account-btn {
+  color: rgba(0, 0, 0, 0.7);
+  text-decoration: none;
+}
+
+.desktop-account-btn:hover {
+  color: var(--header-accent);
+}
+
+.desktop-account-btn:hover::before {
+  background: var(--header-accent-overlay-12);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.desktop-account-btn:active::before {
+  background: var(--header-accent-overlay-18);
+}
+
+.desktop-account-icon {
+  width: 20px;
+  height: 20px;
+}
+
 /* 打开桌面端按钮 */
 .desktop-launch-btn {
   color: rgba(0, 0, 0, 0.7);
@@ -856,22 +802,9 @@ onBeforeUnmount(() => {
   margin: 8px 0;
 }
 /* 夜间模式 */
-.dark .header-inner {
-  background: rgba(30, 41, 59, 0.55);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.2);
-}
-
 .dark .app-header {
   --header-btn-plain-bg-hover: color-mix(in srgb, var(--header-accent-bright) 14%, #111827);
   --header-btn-plain-bg-active: color-mix(in srgb, var(--header-accent-bright) 9%, #0f172a);
-}
-
-.dark .header-inner-transparent-full,
-.dark .header-inner-transparent-dynamic {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
 }
 
 .dark .logo {
@@ -976,6 +909,36 @@ onBeforeUnmount(() => {
   background: var(--header-accent-overlay-22);
 }
 
+.dark .desktop-account-btn {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.dark .desktop-account-btn:hover {
+  color: var(--header-accent-bright);
+}
+
+.dark .desktop-account-btn:hover::before {
+  background: var(--header-accent-overlay-15);
+}
+
+.dark .desktop-account-btn:active::before {
+  background: var(--header-accent-overlay-22);
+}
+
+.dark .nav-menu-btn.is-active,
+.dark .nav-menu-btn:hover {
+  color: var(--header-accent-bright);
+}
+
+.dark .nav-menu-btn.is-active::before,
+.dark .nav-menu-btn:hover::before {
+  background: var(--header-accent-overlay-15);
+}
+
+.dark .nav-menu-btn:active::before {
+  background: var(--header-accent-overlay-22);
+}
+
 .dark .palette-btn:hover {
   color: var(--header-accent-bright);
 }
@@ -1050,9 +1013,7 @@ onBeforeUnmount(() => {
     flex: 0 0 auto;
   }
 
-  .logo-desktop,
-  .nav-links,
-  .desktop-user-dropdown {
+  .logo-desktop {
     display: none;
   }
 
@@ -1061,17 +1022,7 @@ onBeforeUnmount(() => {
   }
 
   .header-search {
-    position: static;
-    left: auto;
-    transform: none;
-    flex: 1;
-    min-width: 0;
-    margin: 0 8px;
-  }
-
-  .header-search :deep(.el-input) {
-    width: 100%;
-    min-width: 0;
+    width: min(360px, calc(100% - 116px));
   }
 
   .header-right {
@@ -1093,11 +1044,6 @@ onBeforeUnmount(() => {
   .user-dropdown {
     margin-right: 0;
   }
-
-  .mobile-user-dropdown {
-    margin-left: 2px;
-    margin-right: 2px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -1113,15 +1059,6 @@ onBeforeUnmount(() => {
   .header-right {
     gap: 0;
   }
-}
-
-/* 页面滚动后下拉框更不透明 */
-.header-inner-scrolled .custom-dropdown-panel {
-  background-color: rgba(255, 255, 255, 0.95);
-}
-
-.dark .header-inner-scrolled .custom-dropdown-panel {
-  background-color: rgba(30, 41, 59, 0.88);
 }
 
 </style>

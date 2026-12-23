@@ -126,7 +126,6 @@ function handleGuestSelect(key: 'login') {
 .header-btn {
   --dropdown-panel-min-width: 140px;
   --dropdown-panel-motion-duration: 0.15s;
-  --dropdown-panel-surface-transition-duration: 0.24s;
   --dropdown-item-transition-duration: 0.15s;
   position: relative;
   z-index: 0;

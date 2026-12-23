@@ -302,6 +302,7 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
 .main-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 16px;
   width: 100%;
   padding: 16px 0 24px;

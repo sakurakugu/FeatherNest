@@ -32,20 +32,21 @@
   max-height: var(--panel-max-height, calc(100dvh - 92px));
   padding: var(--dropdown-panel-padding, 8px);
   box-sizing: border-box;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--navbar-glass-border, rgba(0, 0, 0, 0.06));
   border-radius: 14px;
-  background-color: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+  background-color: var(--navbar-glass-bg, rgba(255, 255, 255, 0.85));
+  backdrop-filter: var(--navbar-glass-blur, blur(16px) saturate(180%));
+  -webkit-backdrop-filter: var(--navbar-glass-blur, blur(16px) saturate(180%));
+  box-shadow: var(--navbar-glass-shadow, 0 12px 40px rgba(0, 0, 0, 0.12));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 4100;
   transition:
-    background-color var(--dropdown-panel-surface-transition-duration, 0.2s) ease,
-    border-color var(--dropdown-panel-surface-transition-duration, 0.2s) ease,
-    box-shadow var(--dropdown-panel-surface-transition-duration, 0.2s) ease;
+    background-color var(--dropdown-panel-surface-transition-duration, 0.36s) var(--dropdown-panel-surface-transition-easing, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--dropdown-panel-surface-transition-duration, 0.36s) var(--dropdown-panel-surface-transition-easing, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow var(--dropdown-panel-surface-transition-duration, 0.36s) var(--dropdown-panel-surface-transition-easing, cubic-bezier(0.22, 1, 0.36, 1)),
+    backdrop-filter var(--dropdown-panel-surface-transition-duration, 0.36s) var(--dropdown-panel-surface-transition-easing, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .dropdown-wrapper--align-end .custom-dropdown-panel {
@@ -87,9 +88,9 @@
 }
 
 .dark .custom-dropdown-panel {
-  background-color: rgba(30, 41, 59, 0.88);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  background-color: var(--navbar-glass-bg, rgba(30, 41, 59, 0.88));
+  border-color: var(--navbar-glass-border, rgba(255, 255, 255, 0.08));
+  box-shadow: var(--navbar-glass-shadow, 0 12px 40px rgba(0, 0, 0, 0.35));
 }
 
 .dark .dropdown-item {

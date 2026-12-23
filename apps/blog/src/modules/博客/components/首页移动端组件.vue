@@ -9,7 +9,6 @@ import {
   BlogTagCloudWidget,
 } from '@feathernest/module-blog/widgets'
 import ProfileCard from './个人资料卡.vue'
-import NavCard from './导航卡片.vue'
 
 defineProps<{
   rootClass: string
@@ -64,7 +63,6 @@ onBeforeUnmount(() => {
   <div ref="rootRef" :class="rootClass">
     <div v-if="shouldRenderWidgets" class="mobile-bottom-widgets">
       <ProfileCard />
-      <NavCard />
       <BlogTagCloudWidget :tags="popularTags" @tag-click="emit('tagClick', $event)" />
       <BlogCategoryListWidget :categories="categories" @category-click="emit('categoryClick', $event)" />
       <BlogSiteStatsWidget />
