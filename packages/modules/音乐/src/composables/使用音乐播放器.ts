@@ -1,9 +1,12 @@
+import api, { 解析当前API基地址 } from '@feathernest/api'
 import { useEventListener, useStorage } from '@vueuse/core'
 import { computed, effectScope, onBeforeUnmount, onMounted, readonly, ref } from 'vue'
-import { 默认音乐播放列表, 默认音乐播放模式, 默认音乐音量 } from '../config'
-import type { MusicLyricLine, MusicPlayMode, MusicTrack } from '../types'
+import type { MusicLyricLine, MusicPlayMode, MusicTrack, 公开音乐配置 } from '../types'
 
 const 音量存储键 = 'feathernest-music-volume'
+
+// 后台配置加载前的播放器初始值，歌单内容完全来自后台配置。
+const 初始音量 = 0.7
 
 type 播放器状态 = {
   playlist: MusicTrack[]
@@ -14,6 +17,8 @@ type 播放器状态 = {
   isMuted: boolean
   currentTime: number
   duration: number
+  /** 是否允许显示歌词入口（由后台配置控制）。 */
+  lyricsEnabled: boolean
   lyrics: MusicLyricLine[]
   lyricStatus: 'none' | 'loading' | 'loaded' | 'failed'
   currentLyricIndex: number
@@ -22,14 +27,15 @@ type 播放器状态 = {
 }
 
 const 状态 = ref<播放器状态>({
-  playlist: 默认音乐播放列表,
+  playlist: [],
   currentIndex: 0,
   isPlaying: false,
-  playMode: 默认音乐播放模式,
-  volume: 默认音乐音量,
+  playMode: 'list',
+  volume: 初始音量,
   isMuted: false,
   currentTime: 0,
   duration: 0,
+  lyricsEnabled: true,
   lyrics: [],
   lyricStatus: 'none',
   currentLyricIndex: -1,
@@ -46,7 +52,7 @@ let 当前队列类型: 'config' | 'article' = 'config'
 let 已应用持久音量 = false
 // 播放器跨页面共享，监听器不能跟随首次使用它的组件卸载。
 const 播放器作用域 = effectScope(true)
-const 持久音量 = 播放器作用域.run(() => useStorage(音量存储键, 默认音乐音量, undefined, {
+const 持久音量 = 播放器作用域.run(() => useStorage(音量存储键, 初始音量, undefined, {
   onError: (error) => console.warn('[音乐播放器] 音量读写失败', error),
 }))!
 
@@ -248,7 +254,7 @@ function 确保音频实例() {
   if (!已应用持久音量) {
     const savedVolume = Number.isFinite(持久音量.value)
       ? Math.min(1, Math.max(0, 持久音量.value))
-      : 默认音乐音量
+      : 初始音量
     状态.value.volume = savedVolume
     audio.volume = savedVolume
     audio.muted = 状态.value.isMuted
@@ -360,7 +366,7 @@ function 初始化播放器() {
     return
   }
 
-  状态.value.volume = Number.isFinite(持久音量.value) ? Math.min(1, Math.max(0, 持久音量.value)) : 默认音乐音量
+  状态.value.volume = Number.isFinite(持久音量.value) ? Math.min(1, Math.max(0, 持久音量.value)) : 初始音量
   const currentAudio = 确保音频实例()
   if (!currentAudio) {
     return
@@ -594,6 +600,94 @@ async function 播放指定歌曲(index: number) {
   await 载入歌曲(index, true)
 }
 
+let 远程配置加载任务: Promise<void> | null = null
+
+function 规范化后端地址(base: string, path: string) {
+  return `${base.replace(/\/+$/, '')}${path}`
+}
+
+/** 将公开接口返回的曲目转换为播放器曲目，后端歌词代理路径转换为当前接口地址。 */
+function 转换公开曲目(item: 公开音乐配置['playlist'][number]): MusicTrack {
+  const 接口基地址 = 解析当前API基地址()
+  const lrc = item.lrc
+    ? (item.lrc.startsWith('/music/') ? 规范化后端地址(接口基地址, item.lrc) : item.lrc)
+    : undefined
+  return {
+    id: item.id,
+    name: item.name,
+    artist: item.artist,
+    url: item.url,
+    cover: item.cover || undefined,
+    lrc,
+  }
+}
+
+/** 应用后台保存的播放器配置与歌单，不打断正在播放的队列。 */
+function 应用公开音乐配置(配置: 公开音乐配置) {
+  状态.value.playMode = 配置.play_mode === 'one' || 配置.play_mode === 'random'
+    ? 配置.play_mode
+    : 'list'
+  状态.value.lyricsEnabled = 配置.show_lyrics !== false
+
+  // 仅在用户从未手动调整过音量时采用后台默认音量。
+  let 已保存音量: string | null = null
+  try {
+    已保存音量 = localStorage.getItem(音量存储键)
+  } catch {
+    // 存储受限时视为未保存过音量。
+  }
+  if (已保存音量 === null && Number.isFinite(配置.volume)) {
+    const 配置音量 = Math.min(1, Math.max(0, 配置.volume))
+    状态.value.volume = 配置音量
+    if (audio) {
+      audio.volume = 配置音量
+    }
+  }
+
+  const 曲目列表 = Array.isArray(配置.playlist)
+    ? 配置.playlist.map(转换公开曲目)
+    : []
+  if (配置.error) {
+    console.warn('[音乐播放器] 在线歌单获取失败', 配置.error)
+  }
+
+  const 可以替换配置队列 = 当前队列类型 === 'config'
+    && !状态.value.isPlaying
+    && !当前队列已开始播放
+    && 状态.value.currentTime === 0
+  if (!可以替换配置队列) {
+    return
+  }
+
+  状态.value.playlist = 曲目列表
+  状态.value.currentIndex = 0
+  重置队列状态()
+  if (状态.value.initialized && 曲目列表.length > 0) {
+    载入歌曲(状态.value.playMode === 'random' ? 获取随机索引() : 0)
+  }
+}
+
+/** 从后端读取后台配置的在线歌单或本地歌单，失败时保留默认列表。 */
+function 加载远程音乐配置(): Promise<void> {
+  if (远程配置加载任务) {
+    return 远程配置加载任务
+  }
+  远程配置加载任务 = (async () => {
+    try {
+      const { data } = await api.get<公开音乐配置>('/music/public/config')
+      应用公开音乐配置(data)
+      console.info('[音乐播放器] 后台配置加载完成', {
+        mode: data.mode,
+        曲目数: data.playlist.length,
+        错误: data.error ?? undefined,
+      })
+    } catch (error) {
+      console.warn('[音乐播放器] 读取后台音乐配置失败', error)
+    }
+  })()
+  return 远程配置加载任务
+}
+
 function 计算进度() {
   if (状态.value.duration <= 0) {
     return 0
@@ -612,6 +706,7 @@ export function 使用音乐播放器() {
   onMounted(() => {
     mounted.value = true
     void 初始化播放器()
+    void 加载远程音乐配置()
   })
 
   onBeforeUnmount(() => {

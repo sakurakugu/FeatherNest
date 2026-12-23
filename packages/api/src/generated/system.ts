@@ -2768,6 +2768,70 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/music/public/config': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u516C\u5F00\u97F3\u4E50\u914D\u7F6E_api_v1_music_public_config_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/music/public/lyric/{track_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u516C\u5F00\u6B4C\u8BCD_api_v1_music_public_lyric__track_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/music/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8BFB\u53D6\u97F3\u4E50\u8BBE\u7F6E_api_v1_music_settings_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations['\u66F4\u65B0\u97F3\u4E50\u8BBE\u7F6E_api_v1_music_settings_patch']
+    trace?: never
+  }
+  '/music/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u9884\u89C8\u5728\u7EBF\u6B4C\u5355_api_v1_music_preview_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/notifications/friend-link-channels': {
     parameters: {
       query?: never
@@ -4755,6 +4819,78 @@ export interface components {
       deleted_at?: string | null
       last_edited_at: string
       updated_at: string
+    }
+    app__modules__music__schemas__________1: {
+      name: string
+      artist?: string
+      url: string
+      cover?: string
+      lrc?: string
+    }
+    app__modules__music__schemas__________2: {
+      mode?: ('meting' | 'local') | null
+      volume?: number | null
+      play_mode?: ('list' | 'one' | 'random') | null
+      show_lyrics?: boolean | null
+      meting?: components['schemas']['app__modules__music__schemas____________1'] | null
+      local_playlist?: components['schemas']['app__modules__music__schemas__________1'][] | null
+    }
+    app__modules__music__schemas__________3: {
+      id: string
+      name: string
+      artist: string
+      url: string
+      cover?: string
+      lrc?: string
+    }
+    app__modules__music__schemas__________4: {
+      mode: 'meting' | 'local'
+      volume: number
+      play_mode: 'list' | 'one' | 'random'
+      show_lyrics: boolean
+      meting: components['schemas']['app__modules__music__schemas____________4']
+      local_playlist?: components['schemas']['app__modules__music__schemas__________1'][]
+      updated_at?: string | null
+    }
+    app__modules__music__schemas____________1: {
+      api?: string | null
+      server?: ('netease' | 'tencent' | 'kugou' | 'xiami' | 'baidu') | null
+      type?: ('song' | 'playlist' | 'album' | 'search' | 'artist') | null
+      id?: string | null
+      auth?: string | null
+      fallback_apis?: string[] | null
+      cache_ttl_seconds?: number | null
+    }
+    app__modules__music__schemas____________2: {
+      api?: string | null
+      server?: ('netease' | 'tencent' | 'kugou' | 'xiami' | 'baidu') | null
+      type?: ('song' | 'playlist' | 'album' | 'search' | 'artist') | null
+      id?: string | null
+      auth?: string | null
+      fallback_apis?: string[] | null
+    }
+    app__modules__music__schemas____________3: {
+      mode: 'meting' | 'local'
+      volume: number
+      play_mode: 'list' | 'one' | 'random'
+      show_lyrics: boolean
+      playlist?: components['schemas']['app__modules__music__schemas__________3'][]
+      error?: string | null
+    }
+    app__modules__music__schemas____________4: {
+      api: string
+      server: 'netease' | 'tencent' | 'kugou' | 'xiami' | 'baidu'
+      type: 'song' | 'playlist' | 'album' | 'search' | 'artist'
+      id: string
+      auth_configured?: boolean
+      fallback_apis?: string[]
+      cache_ttl_seconds?: number
+    }
+    app__modules__music__schemas____________5: {
+      ok: boolean
+      message: string
+      count?: number
+      tracks?: components['schemas']['app__modules__music__schemas__________3'][]
     }
     app__modules__notifications__api__________: {
       channel_ids?: string[]
@@ -11447,6 +11583,135 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__moments__schemas______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u516C\u5F00\u97F3\u4E50\u914D\u7F6E_api_v1_music_public_config_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__music__schemas____________3']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u516C\u5F00\u6B4C\u8BCD_api_v1_music_public_lyric__track_id__get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        track_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8BFB\u53D6\u97F3\u4E50\u8BBE\u7F6E_api_v1_music_settings_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__music__schemas__________4']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u97F3\u4E50\u8BBE\u7F6E_api_v1_music_settings_patch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__music__schemas__________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__music__schemas__________4']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u9884\u89C8\u5728\u7EBF\u6B4C\u5355_api_v1_music_preview_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__music__schemas____________2']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__music__schemas____________5']
         }
       }
       422: {

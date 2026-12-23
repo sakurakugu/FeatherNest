@@ -196,6 +196,7 @@ watch(
               {{ currentTrack?.name || '暂无歌曲' }}
             </div>
             <button
+              v-if="state.lyricsEnabled"
               class="icon-button subtle"
               :class="{ active: showLyrics }"
               type="button"
@@ -272,7 +273,7 @@ watch(
         </button>
       </div>
 
-      <div class="drawer-shell" :class="{ open: showLyrics }">
+      <div v-if="state.lyricsEnabled" class="drawer-shell" :class="{ open: showLyrics }">
         <div class="drawer-inner">
           <div class="drawer-panel">
             <div ref="lyricContainerRef" class="lyrics-list">

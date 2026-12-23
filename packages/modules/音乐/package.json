@@ -3,13 +3,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./admin": "./src/admin.ts"
   },
   "dependencies": {
+    "@feathernest/api": "*",
+    "@feathernest/ui": "*",
     "@vueuse/core": "^15.0.0"
   },
   "peerDependencies": {
+    "@element-plus/icons-vue": "^2.0.0",
     "@iconify/vue": "^5.0.0",
-    "vue": "^3.5.0"
+    "axios": "^1.0.0",
+    "element-plus": "^2.0.0",
+    "vue": "^3.5.0",
+    "vue-router": "^5.0.0"
   }
 }

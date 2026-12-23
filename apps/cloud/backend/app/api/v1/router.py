@@ -31,6 +31,7 @@ from app.modules.files.protocols_api import router as file_protocols_router
 from app.modules.friend_links.api import router as friend_links_router
 from app.modules.media.api import router as media_router
 from app.modules.moments.api import router as moments_router
+from app.modules.music.api import router as music_router
 from app.modules.notifications.api import router as notifications_router
 from app.modules.scheduled_tasks.api import router as scheduled_tasks_router
 from app.modules.stats.api import router as stats_router
@@ -79,6 +80,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         rss_router,
         atom_router,
         moments_router,
+        music_router,
         notifications_router,
         scheduled_tasks_router,
         banner_router,
