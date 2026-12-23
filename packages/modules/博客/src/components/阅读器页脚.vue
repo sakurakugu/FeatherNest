@@ -1,16 +1,9 @@
 <script setup lang="ts">
 import type { ArticleMetaRecord, ArticleNavigationRecord } from '@feathernest/module-articles'
-import ArticleLicense from './文章许可.vue'
 import ArticleNav from './文章导航.vue'
 import ArticleRelated from './相关文章.vue'
 
 defineProps<{
-  title: string
-  author: string
-  authorHref?: string | null
-  sourceUrl?: string | null
-  articleUrl: string
-  pubDate: string | null | undefined
   prevArticle: ArticleNavigationRecord | null
   nextArticle: ArticleNavigationRecord | null
   relatedArticles: ArticleMetaRecord[]
@@ -25,15 +18,6 @@ const emit = defineEmits<{
 
 <template>
   <div class="article-footer-section">
-    <ArticleLicense
-      :title="title"
-      :author="author"
-      :author-href="authorHref"
-      :source-url="sourceUrl"
-      :url="articleUrl"
-      :pub-date="pubDate"
-    />
-
     <ArticleNav
       :prev="prevArticle"
       :next="nextArticle"

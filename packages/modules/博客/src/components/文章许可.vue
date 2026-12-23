@@ -84,21 +84,14 @@ function formatDate(date: string | null | undefined) {
 .article-license {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-large);
-  background: var(--card-bg-transparent);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 12px 28px rgba(148, 163, 184, 0.14);
-  background-color: rgba(255, 255, 255, var(--overlay-card-opacity)) !important;
+  border-radius: 0.75rem;
+  background: rgba(0, 0, 0, 0.03);
   padding: 1.25rem 1.5rem;
   margin: 0;
-  transition: transform var(--transition-base), box-shadow var(--transition-base), background-color var(--transition-base), border-color var(--transition-base);
 }
 
 .dark .article-license {
-  border-color: rgba(148, 163, 184, 0.16);
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
-  background-color: rgba(15, 23, 42, var(--overlay-card-opacity)) !important;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .license-title {

@@ -2,7 +2,7 @@
 import { Icon } from '@iconify/vue'
 import { 使用文章存储, type CategoryRecord } from '@feathernest/module-articles'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
-import { 格式化阅读时间, 计算阅读时间, type BlogViewMode } from '@feathernest/module-blog/view'
+import type { BlogViewMode } from '@feathernest/module-blog/view'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { 使用横幅图片 } from '../composables/使用横幅图片'
@@ -109,16 +109,6 @@ const typewriterTexts = computed(() => {
   return defaultTypewriterTexts
 })
 
-/* ==================== 文章页元信息 ==================== */
-const readingTimeInfo = computed(() => {
-  if (!articleStore.current?.content) return null
-  return 计算阅读时间(articleStore.current.content, articleStore.current.word_count)
-})
-
-function formatDate(date: string | null | undefined) {
-  if (!date) return ''
-  return new Date(date).toISOString().slice(0, 10)
-}
 </script>
 
 <template>
@@ -167,23 +157,21 @@ function formatDate(date: string | null | undefined) {
             <div v-if="isPostPage && articleStore.current" class="banner-post-meta-overlay">
               <div class="banner-text-content">
                 <div class="banner-post-title">{{ articleStore.current.title }}</div>
-                <div class="banner-post-meta-list">
-                  <span class="banner-meta-item">
-                    <Icon icon="material-symbols:calendar-month-outline-rounded" class="banner-meta-icon" />
-                    <span>发布于 {{ formatDate(articleStore.current.published_at || articleStore.current.created_at) }}</span>
-                  </span>
-                  <span v-if="articleStore.current.updated_at && new Date(articleStore.current.updated_at).getTime() !== new Date(articleStore.current.published_at || articleStore.current.created_at).getTime()" class="banner-meta-item">
-                    <Icon icon="material-symbols:update-rounded" class="banner-meta-icon" />
-                    <span>更新于 {{ formatDate(articleStore.current.updated_at) }}</span>
-                  </span>
-                  <span v-if="typeof readingTimeInfo?.words === 'number'" class="banner-meta-item">
-                    <Icon icon="material-symbols:ink-pen-outline-rounded" class="banner-meta-icon" />
-                    <span>{{ readingTimeInfo.words }} 字</span>
-                  </span>
-                  <span v-if="readingTimeInfo" class="banner-meta-item">
-                    <Icon icon="material-symbols:schedule-outline-rounded" class="banner-meta-icon" />
-                    <span>{{ 格式化阅读时间(readingTimeInfo.minutes) }} · 阅读时间</span>
-                  </span>
+                <div v-if="articleStore.current.excerpt" class="banner-post-description-wrap">
+                  <div class="banner-post-description-divider" aria-hidden="true" />
+                  <div class="banner-post-description">
+                    <Icon
+                      icon="material-symbols:format-quote-rounded"
+                      class="banner-post-description-quote banner-post-description-quote-start"
+                      aria-hidden="true"
+                    />
+                    {{ articleStore.current.excerpt }}
+                    <Icon
+                      icon="material-symbols:format-quote-rounded"
+                      class="banner-post-description-quote banner-post-description-quote-end"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -479,26 +467,52 @@ function formatDate(date: string | null | undefined) {
   animation: banner-fadeInUp 0.6s ease-out both;
 }
 
-.banner-post-meta-list {
+.banner-post-description-wrap {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem 1.25rem;
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+  gap: 0.75rem;
   animation: banner-fadeInUp 0.6s ease-out 0.2s both;
 }
 
-.banner-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
+.banner-post-description-divider {
+  height: 1px;
+  width: 3rem;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
 
-.banner-meta-icon {
-  font-size: 1.05em;
+.banner-post-description {
+  position: relative;
+  max-width: min(50rem, 78vw);
+  padding: 0.85rem 2.25rem;
+  border-radius: var(--radius-large);
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 0.95rem;
+  line-height: 1.7;
+  font-weight: 400;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+  text-wrap: pretty;
+}
+
+.banner-post-description-quote {
+  position: absolute;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 1.5rem;
+  pointer-events: none;
+}
+
+.banner-post-description-quote-start {
+  top: 0.45rem;
+  left: 0.5rem;
+  transform: rotate(180deg);
+}
+
+.banner-post-description-quote-end {
+  right: 0.5rem;
+  bottom: 0.45rem;
 }
 
 /* 其他页面标题层 */

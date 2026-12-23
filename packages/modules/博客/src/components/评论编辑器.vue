@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
 import { 获取API错误消息 } from '@feathernest/api'
+import { Icon } from '@iconify/vue'
 import { onClickOutside } from '@vueuse/core'
 import { ElButton, ElInput, ElMessage } from 'element-plus'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -342,7 +342,7 @@ onMounted(() => {
         v-model="邮箱"
         class="comment-editor-field"
         maxlength="255"
-        placeholder="邮箱（可选，不公开）"
+        placeholder="邮箱（可选，用于接收回复）"
         autocomplete="email"
       />
     </div>

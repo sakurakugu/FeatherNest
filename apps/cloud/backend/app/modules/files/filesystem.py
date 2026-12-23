@@ -454,11 +454,16 @@ async def 保存文件内容(
     if_none_match: str | None = None,
     if_unmodified_since: str | None = None,
     commit: bool = True,
+    自动重命名: bool = False,
 ) -> tuple[File, bool]:
     """将临时文件保存为普通文件记录，返回记录及是否新建。"""
     校验资源名称(name)
     await 锁定文件事务(db)
     await 校验父目录有效(db, parent_id)
+    if 自动重命名:
+        from app.modules.files.system_folders import 生成唯一文件名
+
+        name = await 生成唯一文件名(db, parent_id, name)
     await 校验节点写权限(db, parent_id, name)
 
     sibling_folder = await 查找同级文件夹(db, parent_id, name)

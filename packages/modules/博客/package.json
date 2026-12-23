@@ -11,7 +11,8 @@
     "./view": "./src/view.ts",
     "./widgets": "./src/widgets.ts",
     "./friend-links/*": "./src/friend-links/*.ts",
-    "./utils/*": "./src/utils/*.ts"
+    "./utils/*": "./src/utils/*.ts",
+    "./cherry-blossom": "./src/cherry-blossom.ts"
   },
   "dependencies": {
     "@feathernest/api": "*",

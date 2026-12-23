@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -100,24 +101,40 @@ async def _生成唯一文件夹名称(
     return f"{desired} ({uuid4().hex[:8]})"
 
 
-async def 生成唯一文件名(db: AsyncSession, folder_id: UUID | None, desired: str) -> str:
-    """在同一目录下生成不重名的文件名。"""
+def _构建编号文件名(stem: str, suffix: str, tag: str) -> str:
+    """拼接带序号的文件名，超长时截断主体部分。"""
+    最大长度 = 500
+    可用主体长度 = 最大长度 - len(tag) - len(suffix)
+    if 可用主体长度 <= 0:
+        return f"{tag}{suffix}"
+    return f"{stem[:可用主体长度]}{tag}{suffix}"
+
+
+async def 生成唯一文件名(
+    db: AsyncSession,
+    folder_id: UUID | None,
+    desired: str,
+    *,
+    exclude_file_id: UUID | None = None,
+) -> str:
+    """在同一目录下生成不重名的文件名，重名时追加(1)、(2)等序号。"""
     from app.modules.files.filesystem import 查找同级文件, 查找同级文件夹
 
     name = (desired or "").strip() or "未命名文件"
-    stem, dot, suffix = name.rpartition(".")
-    if not dot:
-        stem, suffix = name, ""
-    index = 2
-    for _ in range(100):
-        if (
-            await 查找同级文件(db, folder_id, name) is None
-            and await 查找同级文件夹(db, folder_id, name) is None
-        ):
+    path = PurePosixPath(name)
+    suffix = path.suffix
+    stem = path.stem if suffix else name
+    index = 1
+    for _ in range(1000):
+        file_conflict = await 查找同级文件(
+            db, folder_id, name, exclude_file_id=exclude_file_id
+        )
+        folder_conflict = await 查找同级文件夹(db, folder_id, name)
+        if file_conflict is None and folder_conflict is None:
             return name
-        name = f"{stem} ({index}).{suffix}" if suffix else f"{stem} ({index})"
+        name = _构建编号文件名(stem, suffix, f"({index})")
         index += 1
-    return f"{stem} ({uuid4().hex[:8]}).{suffix}" if suffix else f"{stem} ({uuid4().hex[:8]})"
+    return _构建编号文件名(stem, suffix, f"({uuid4().hex[:8]})")
 
 
 async def 获取或创建文章图片文件夹(db: AsyncSession, article) -> FileFolder:

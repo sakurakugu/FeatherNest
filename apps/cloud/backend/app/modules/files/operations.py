@@ -201,6 +201,7 @@ async def 上传文件(
         record, _ = await 保存文件内容(
             db, user, parent_id=folder_id, name=file.filename or "file",
             mime_type=file.content_type, temp_path=temp_path, size=size, overwrite=False,
+            自动重命名=True,
         )
         return 构建文件读取(record, 公开可缓存=await 文件夹是否公开缓存(db, record.folder_id))
     finally:

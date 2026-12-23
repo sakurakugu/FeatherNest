@@ -49,7 +49,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     { label: '正文', value: 'markdown' },
     { label: '思维导图', value: 'mindmap' },
   ] as const
-  const siteTitle = 'Sakurakugu'
+  const siteTitle = 'Sakurakuguの小窝'
 
   const readingTimeInfo = computed(() => {
     if (!articleStore.current?.content) return null

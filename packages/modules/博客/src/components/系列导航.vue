@@ -70,16 +70,10 @@ const expanded = ref(false)
 <style scoped>
 .series-nav {
   border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
-  border-radius: var(--radius-large);
-  background: var(--card-bg-transparent);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 12px 28px rgba(148, 163, 184, 0.12);
+  border-radius: 0.75rem;
+  background: transparent;
   overflow: hidden;
   transition: border-radius 0.2s ease, box-shadow 0.2s ease;
-}
-
-.dark .series-nav {
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.26);
 }
 
 .series-nav-toggle {
@@ -89,7 +83,7 @@ const expanded = ref(false)
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border: none;
-  border-radius: var(--radius-large);
+  border-radius: 0.75rem;
   background: var(--btn-regular-bg);
   color: var(--text-primary);
   cursor: pointer;

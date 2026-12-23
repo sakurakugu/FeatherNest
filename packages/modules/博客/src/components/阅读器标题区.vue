@@ -1,45 +1,39 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { ElButton } from 'element-plus'
 import { computed } from 'vue'
-import { SegmentedSwitch } from '@feathernest/ui'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
-import { 使用赞赏存储 } from '../sponsor/store'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
-import SharePoster from './分享海报.vue'
 import { 格式化阅读时间 } from '../utils/阅读时间'
-
-const 赞赏 = 使用赞赏存储()
-void 赞赏.ensureSponsorLoaded()
 
 const props = defineProps<{
   article: ArticleRecord
   readingTimeInfo: { minutes: number; words: number } | null
   articleViewMode: 'markdown' | 'mindmap'
   articleViewModeOptions: readonly { label: string; value: 'markdown' | 'mindmap' }[]
-  articleCoverImage: string | null
-  articleUrl: string
-  siteTitle: string
-  articleLiking: boolean
 }>()
 
 const emit = defineEmits<{
   tagClick: [name: string]
-  like: []
-  sponsor: []
   'update:articleViewMode': [value: 'markdown' | 'mindmap']
 }>()
+
+const 阅读模式图标: Record<'markdown' | 'mindmap', string> = {
+  markdown: 'material-symbols:article-outline-rounded',
+  mindmap: 'material-symbols:account-tree-outline-rounded',
+}
 
 const authorLink = computed(() => 解析文章署名链接(props.article.author_name))
 const authorName = computed(() => authorLink.value.text || 站点作者名)
 const sourceLink = computed(() => 解析文章署名链接(props.article.source_url))
 
-const articleViewModeModel = computed({
-  get: () => props.articleViewMode,
-  set: (value: 'markdown' | 'mindmap') => emit('update:articleViewMode', value),
-})
+const articleViewModeModel = computed(() => props.articleViewMode)
+
+function 切换阅读模式(value: 'markdown' | 'mindmap') {
+  if (props.articleViewMode === value) return
+  emit('update:articleViewMode', value)
+}
 </script>
 
 <template>
@@ -84,7 +78,27 @@ const articleViewModeModel = computed({
       :tags="article.tags"
       :status="article.status"
       @tag-click="emit('tagClick', $event)"
-    />
+    >
+      <template #extra>
+        <div class="article-view-switch" role="group" aria-label="文章查看模式">
+          <button
+            v-for="option in articleViewModeOptions"
+            :key="option.value"
+            type="button"
+            class="view-switch-btn"
+            :class="{ 'is-active': articleViewModeModel === option.value }"
+            :aria-pressed="articleViewModeModel === option.value"
+            :title="option.label"
+            @click="切换阅读模式(option.value)"
+          >
+            <span class="view-switch-icon">
+              <Icon :icon="阅读模式图标[option.value]" class="view-switch-icon-svg" />
+            </span>
+            <span class="view-switch-label">{{ option.label }}</span>
+          </button>
+        </div>
+      </template>
+    </ArticleMeta>
 
     <div v-if="sourceLink.text" class="post-source">
       <Icon icon="material-symbols:link-rounded" class="post-source-icon" />
@@ -99,52 +113,6 @@ const articleViewModeModel = computed({
       <span v-else>{{ sourceLink.text }}</span>
     </div>
 
-    <div class="post-actions-bar">
-      <div class="post-actions-left">
-        <SharePoster
-          :title="article.title"
-          :author="authorName"
-          :description="article.excerpt || ''"
-          :pub-date="article.published_at || article.created_at"
-          :cover-image="articleCoverImage"
-          :url="articleUrl"
-          :site-title="siteTitle"
-          avatar="/头像.avif"
-        />
-        <ElButton
-          v-if="赞赏.data.show_button_in_post"
-          size="small"
-          class="sponsor-btn"
-          aria-label="赞助支持"
-          title="赞助支持"
-          @click="emit('sponsor')"
-        >
-          <Icon icon="material-symbols:local-cafe-outline-rounded" class="sponsor-btn-icon" />
-        </ElButton>
-        <ElButton
-          v-if="article.status !== 'private'"
-          size="small"
-          class="like-btn"
-          :loading="articleLiking"
-          :aria-label="article.liked ? '取消点赞' : '点赞文章'"
-          :title="article.liked ? '取消点赞' : '点赞文章'"
-          @click="emit('like')"
-        >
-          <Icon :icon="article.liked ? 'material-symbols:favorite-rounded' : 'material-symbols:favorite-outline-rounded'" class="like-btn-icon" />
-          <span class="like-btn-count">{{ article.like_count }}</span>
-        </ElButton>
-      </div>
-      <div class="article-view-switch">
-        <SegmentedSwitch
-          v-model="articleViewModeModel"
-          aria-label="文章查看模式"
-          :options="articleViewModeOptions"
-          active-color="var(--el-color-primary)"
-          size="small"
-        />
-      </div>
-    </div>
-
     <div v-if="article.cover_url" class="post-cover">
       <ArticleCoverImage :url="article.cover_url" :alt="article.title" preview />
     </div>
@@ -153,26 +121,8 @@ const articleViewModeModel = computed({
 
 <style scoped>
 .post-header {
-  padding: 1.5rem 1.5rem 1rem;
-  border-radius: var(--radius-large);
-  background: var(--card-bg-transparent);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 12px 28px rgba(148, 163, 184, 0.14);
-  background-color: rgba(255, 255, 255, var(--overlay-card-opacity)) !important;
-  transition: transform var(--transition-base), box-shadow var(--transition-base), background-color var(--transition-base), border-color var(--transition-base);
-}
-
-@media (min-width: 768px) {
-  .post-header {
-    padding: 1.5rem 2.25rem 1rem;
-  }
-}
-
-.dark .post-header {
-  border-color: rgba(148, 163, 184, 0.16);
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
-  background-color: rgba(15, 23, 42, var(--overlay-card-opacity)) !important;
+  padding: 0 0 1rem;
+  border-bottom: 1px dashed var(--line-divider);
 }
 
 .post-header-top {
@@ -283,17 +233,6 @@ const articleViewModeModel = computed({
   display: block;
 }
 
-.post-actions-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  padding-top: 0.75rem;
-  margin-top: 0.75rem;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-}
-
 .post-source {
   display: flex;
   align-items: center;
@@ -320,78 +259,81 @@ const articleViewModeModel = computed({
   text-decoration: underline;
 }
 
-.dark .post-actions-bar {
-  border-top-color: rgba(255, 255, 255, 0.08);
-}
-
-.post-actions-left {
-  display: flex;
+/* 正文 / 思维导图切换：与元信息图标保持一致的浅色圆角方块风格 */
+.article-view-switch {
+  display: inline-flex;
   align-items: center;
-  gap: 0.625rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-left: auto;
 }
 
-.sponsor-btn {
+.view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-base) ease;
+}
+
+.view-switch-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  padding: 0;
-  color: var(--el-color-primary);
-  border: none;
   border-radius: 0.375rem;
-  background: rgba(var(--el-color-primary-rgb), 0.1);
-  transition: color var(--transition-base) ease, background-color var(--transition-base) ease, transform var(--transition-base) ease;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-secondary);
+  margin-right: 0.5rem;
+  transition: color var(--transition-base) ease, background-color var(--transition-base) ease;
 }
 
-.like-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.75rem 0 0.625rem;
-  min-height: 2rem;
-  color: var(--el-color-primary);
-  border: none;
-  border-radius: 0.375rem;
-  background: rgba(var(--el-color-primary-rgb), 0.1);
-  transition: color var(--transition-base) ease, background-color var(--transition-base) ease, transform var(--transition-base) ease;
-}
-
-.like-btn:hover,
-.sponsor-btn:hover {
-  color: var(--el-color-primary);
-  background: rgba(var(--el-color-primary-rgb), 0.16);
-}
-
-.dark .sponsor-btn {
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(var(--el-color-primary-rgb), 0.16);
-}
-
-.dark .like-btn {
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(var(--el-color-primary-rgb), 0.16);
-}
-
-.dark .like-btn:hover,
-.dark .sponsor-btn:hover {
-  color: #fff;
-  background: rgba(var(--el-color-primary-rgb), 0.22);
-}
-
-.like-btn-icon,
-.sponsor-btn-icon {
+.view-switch-icon-svg {
   font-size: 1.25rem;
-  line-height: 1;
 }
 
-.like-btn-count {
-  margin-left: 0.45rem;
+.view-switch-btn:hover .view-switch-icon {
+  background: rgba(var(--el-color-primary-rgb), 0.08);
+  color: var(--el-color-primary);
+}
+
+.view-switch-btn.is-active {
+  color: var(--el-color-primary);
+}
+
+.view-switch-btn.is-active .view-switch-icon {
+  background: rgba(var(--el-color-primary-rgb), 0.1);
+  color: var(--el-color-primary);
+}
+
+.dark .view-switch-icon {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.dark .view-switch-btn:hover .view-switch-icon,
+.dark .view-switch-btn.is-active .view-switch-icon {
+  background: rgba(var(--el-color-primary-rgb), 0.16);
+  color: #fff;
+}
+
+.dark .view-switch-btn.is-active {
+  color: #fff;
 }
 
 @media (max-width: 576px) {
   .post-title {
     font-size: 1.375rem;
+  }
+
+  .article-view-switch {
+    gap: 0.5rem;
   }
 }
 </style>

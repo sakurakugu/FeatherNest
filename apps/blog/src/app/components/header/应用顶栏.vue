@@ -2,6 +2,7 @@
 import { HomeFilled, House, Monitor, Moon, Plus, Sunny, SwitchButton } from '@element-plus/icons-vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
+import { 樱花图标视图框, 樱花图标路径列表 } from '@feathernest/module-blog/cherry-blossom'
 import { 顶栏搜索框 as TopbarSearchInput, 使用下拉面板 } from '@feathernest/ui'
 import { Icon } from '@iconify/vue'
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon } from 'element-plus'
@@ -239,11 +240,15 @@ onBeforeUnmount(() => {
               />
             </div>
             <router-link v-if="!isCompactHeader && isAuthed" to="/blog" class="logo logo-desktop">
-              <img class="logo-mark" src="/favicon/icon-192.png" alt="" aria-hidden="true" />
+              <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
+                <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
+              </svg>
               <span>Sakurakuguの小窝</span>
             </router-link>
             <div v-else-if="!isCompactHeader" class="logo logo-desktop logo-static" aria-label="Sakurakuguの小窝">
-              <img class="logo-mark" src="/favicon/icon-192.png" alt="" aria-hidden="true" />
+              <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
+                <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
+              </svg>
               <span>Sakurakuguの小窝</span>
             </div>
             <ElDropdown
@@ -503,13 +508,17 @@ onBeforeUnmount(() => {
   background: rgba(0, 0, 0, 0.05);
 }
 
-/* 站点图标替代原先的房子图标，尺寸跟文字字号联动 */
+/* 空心樱花站点图标，颜色跟随 Logo 文字，尺寸与字号联动 */
 .logo-mark {
   width: 1.4em;
   height: 1.4em;
-  border-radius: 4px;
-  object-fit: cover;
   flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 30;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  overflow: visible;
 }
 
 .mobile-nav-dropdown {

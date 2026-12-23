@@ -103,6 +103,11 @@ const hasUpdate = updatedStr && updatedStr !== publishedStr
         >约 {{ 格式化阅读时间(readingTimeInfo.minutes) }} · {{ readingTimeInfo.words }} 字</span
       >
     </div>
+
+    <!-- 右侧扩展内容（如阅读模式切换） -->
+    <div v-if="$slots.extra" class="meta-extra">
+      <slot name="extra" />
+    </div>
   </div>
 </template>
 
@@ -162,5 +167,11 @@ const hasUpdate = updatedStr && updatedStr !== publishedStr
 .meta-tag-divider {
   margin: 0 0.375rem;
   color: var(--border-color);
+}
+
+.meta-extra {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
 }
 </style>

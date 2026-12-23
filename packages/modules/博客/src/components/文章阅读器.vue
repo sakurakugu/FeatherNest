@@ -5,6 +5,8 @@ import { 使用设置存储 } from '@feathernest/domain/system'
 import { ElButton, ElEmpty, ElSkeleton } from 'element-plus'
 import ArticleReaderContentSection from './阅读器内容区.vue'
 import ArticleReaderFooterSection from './阅读器页脚.vue'
+import ArticleActionCard from './文章互动卡片.vue'
+import ArticleLicense from './文章许可.vue'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleReaderHeaderSection from './阅读器标题区.vue'
 import SeriesNav from './系列导航.vue'
@@ -70,13 +72,7 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
             :reading-time-info="readingTimeInfo"
             :article-view-mode="articleViewMode"
             :article-view-mode-options="articleViewModeOptions"
-            :article-cover-image="articleCoverImage"
-            :article-url="articleUrl"
-            :site-title="siteTitle"
-            :article-liking="articleLiking"
             @tag-click="emit('tagClick', $event)"
-            @like="handleLikeArticle"
-            @sponsor="goSponsor"
             @update:article-view-mode="articleViewMode = $event"
           />
 
@@ -96,27 +92,41 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
             @rendered="syncArticleToc"
           />
 
-          <ArticleReaderFooterSection
+          <ArticleActionCard
+            :article="articleStore.current"
+            :author-name="currentAuthorLink.text || 站点作者名"
+            :article-cover-image="articleCoverImage"
+            :article-url="articleUrl"
+            :site-title="siteTitle"
+            :article-liking="articleLiking"
+            @like="handleLikeArticle"
+            @sponsor="goSponsor"
+          />
+
+          <ArticleLicense
             :title="articleStore.current.title"
             :author="currentAuthorLink.text || 站点作者名"
             :author-href="currentAuthorLink.href"
             :source-url="articleStore.current.source_url"
-            :article-url="articleUrl"
+            :url="articleUrl"
             :pub-date="articleStore.current.published_at || articleStore.current.created_at"
-            :prev-article="prevArticle"
-            :next-article="nextArticle"
-            :related-articles="relatedArticles"
-            :random-articles="randomArticles"
-            @navigate="handleArticleNav"
-            @article-click="handleRelatedClick"
-          />
-
-          <CommentsPanel
-            :path="articleCommentsPath"
-            :target-title="articleStore.current.title"
-            :visibility="settings.commentVisibility"
           />
         </div>
+
+        <ArticleReaderFooterSection
+          :prev-article="prevArticle"
+          :next-article="nextArticle"
+          :related-articles="relatedArticles"
+          :random-articles="randomArticles"
+          @navigate="handleArticleNav"
+          @article-click="handleRelatedClick"
+        />
+
+        <CommentsPanel
+          :path="articleCommentsPath"
+          :target-title="articleStore.current.title"
+          :visibility="settings.commentVisibility"
+        />
       </template>
 
       <ElEmpty v-else-if="!articleStore.loading && articleAccessDenied" description="该文章需要登录后查看">
@@ -138,5 +148,25 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  padding: 1.5rem 1.5rem 1.25rem;
+  border-radius: var(--radius-large);
+  background: var(--card-bg-transparent);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 28px rgba(148, 163, 184, 0.14);
+  background-color: rgba(255, 255, 255, var(--overlay-card-opacity)) !important;
+  transition: transform var(--transition-base), box-shadow var(--transition-base), background-color var(--transition-base), border-color var(--transition-base);
+}
+
+@media (min-width: 768px) {
+  .post-container {
+    padding: 1.5rem 2.25rem 1.5rem;
+  }
+}
+
+.dark .post-container {
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
+  background-color: rgba(15, 23, 42, var(--overlay-card-opacity)) !important;
 }
 </style>

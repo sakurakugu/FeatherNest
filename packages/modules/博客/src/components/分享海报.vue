@@ -4,6 +4,8 @@ import { Icon } from '@iconify/vue'
 import { ElButton, ElMessage } from 'element-plus'
 import QRCode from 'qrcode'
 import { nextTick, ref, watch } from 'vue'
+import { 站点作者名 } from '../constants/siteProfile'
+import { 构建樱花图标数据URL } from '../cherry-blossom'
 
 const props = defineProps<{
   title: string
@@ -19,13 +21,17 @@ const props = defineProps<{
 const showDialog = ref(false)
 const posterImage = ref<string | null>(null)
 const generating = ref(false)
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
 const themeColor = ref('#e3769b')
+const 文字深色 = '#1f2937'
 const 通用头像字体 = `'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Avenir Next', 'Hiragino Sans GB', sans-serif`
 
 interface 海报资源 {
   qrImg: HTMLImageElement | null
   coverImg: HTMLImageElement | null
   avatarImg: HTMLImageElement | null
+  logoImg: HTMLImageElement | null
 }
 
 interface 日期信息 {
@@ -96,6 +102,19 @@ function getLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
     lines.push(currentLine)
   }
   return lines
+}
+
+/** 文本过长时裁切并补省略号，对齐 Firefly 原版海报。 */
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text
+
+  const ellipsis = '...'
+  const fittedChars = Array.from(text)
+  while (fittedChars.length > 0 && ctx.measureText(`${fittedChars.join('')}${ellipsis}`).width > maxWidth) {
+    fittedChars.pop()
+  }
+
+  return fittedChars.length > 0 ? `${fittedChars.join('')}${ellipsis}` : ellipsis
 }
 
 function 获取头像回退文字(text: string) {
@@ -174,13 +193,14 @@ async function 加载海报资源(scale: number): Promise<海报资源> {
     color: { dark: '#000000', light: '#ffffff' },
   })
 
-  const [qrImg, coverImg, avatarImg] = await Promise.all([
+  const [qrImg, coverImg, avatarImg, logoImg] = await Promise.all([
     loadImage(qrCodeUrl),
     props.coverImage ? loadImage(props.coverImage) : Promise.resolve(null),
     props.avatar ? loadImage(props.avatar) : Promise.resolve(null),
+    loadImage(构建樱花图标数据URL(文字深色)),
   ])
 
-  return { qrImg, coverImg, avatarImg }
+  return { qrImg, coverImg, avatarImg, logoImg }
 }
 
 function 解析发布日期(pubDate: string): 日期信息 | null {
@@ -206,7 +226,7 @@ function 创建海报布局(
 ): 海报布局 {
   const { scale, width, padding, hasCover } = options
   const contentWidth = width - padding * 2
-  const coverHeight = (hasCover ? 200 : 120) * scale
+  const coverHeight = (hasCover ? 200 : 64) * scale
 
   ctx.font = `700 ${24 * scale}px 'Roboto', sans-serif`
   const titleLines = getLines(ctx, props.title, contentWidth)
@@ -221,16 +241,18 @@ function 创建海报布局(
 
   const titleHeight = titleLines.length * titleLineHeight
   const descHeight = descLines.length > 0 ? descLines.length * descLineHeight : 0
-  const footerHeight = 64 * scale
+  // 页脚高度 = 二维码 + 间距 + 说明文字
+  const footerHeight = 112 * scale
   const canvasHeight = (
     coverHeight
     + padding
     + titleHeight
     + 16 * scale
     + (descHeight || 8 * scale)
-    + 24 * scale
+    + 8 * scale
+    + 8 * scale
     + footerHeight
-    + padding
+    + 12 * scale
   )
 
   return {
@@ -268,6 +290,7 @@ function 绘制封面与日期(
   ctx: CanvasRenderingContext2D,
   layout: 海报布局,
   coverImg: HTMLImageElement | null,
+  logoImg: HTMLImageElement | null,
   dateInfo: 日期信息 | null,
 ) {
   if (coverImg) {
@@ -298,34 +321,53 @@ function 绘制封面与日期(
     ctx.restore()
   }
 
-  if (!dateInfo) {
-    return
+  // 顶部半透明信息栏：左侧 Logo + 站点名，右侧日期（对齐 Firefly 原版海报）
+  const headerHeight = (coverImg ? 44 : 64) * layout.scale
+  const headerCenterY = headerHeight / 2
+  const dateText = dateInfo ? `${dateInfo.year}.${dateInfo.month}.${dateInfo.day}` : ''
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.76)'
+  ctx.fillRect(0, 0, layout.width, headerHeight)
+
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = 'rgba(31, 41, 55, 0.68)'
+  ctx.font = `${11 * layout.scale}px 'Roboto', sans-serif`
+  const dateWidth = dateText ? ctx.measureText(dateText).width : 0
+  if (dateText) {
+    ctx.fillText(dateText, layout.width - layout.padding, headerCenterY)
   }
 
-  const dateBoxW = 60 * layout.scale
-  const dateBoxH = 60 * layout.scale
-  const dateBoxX = layout.padding
-  const dateBoxY = layout.coverHeight - dateBoxH
+  ctx.textAlign = 'left'
+  ctx.fillStyle = 文字深色
+  ctx.font = `700 ${16 * layout.scale}px 'Roboto', sans-serif`
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
-  drawRoundedRect(ctx, dateBoxX, dateBoxY, dateBoxW, dateBoxH, 4 * layout.scale)
-  ctx.fill()
-
-  ctx.fillStyle = '#ffffff'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = `700 ${30 * layout.scale}px 'Roboto', sans-serif`
-  ctx.fillText(dateInfo.day, dateBoxX + dateBoxW / 2, dateBoxY + 24 * layout.scale)
-
-  ctx.beginPath()
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'
-  ctx.lineWidth = 1 * layout.scale
-  ctx.moveTo(dateBoxX + 10 * layout.scale, dateBoxY + 42 * layout.scale)
-  ctx.lineTo(dateBoxX + dateBoxW - 10 * layout.scale, dateBoxY + 42 * layout.scale)
-  ctx.stroke()
-
-  ctx.font = `${10 * layout.scale}px 'Roboto', sans-serif`
-  ctx.fillText(`${dateInfo.year} ${dateInfo.month}`, dateBoxX + dateBoxW / 2, dateBoxY + 51 * layout.scale)
+  const logoBox = 22 * layout.scale
+  const logoGap = 8 * layout.scale
+  let logoW = 0
+  let logoH = 0
+  if (logoImg) {
+    const ratio = logoImg.width && logoImg.height ? logoImg.width / logoImg.height : 1
+    logoW = ratio >= 1 ? logoBox : logoBox * ratio
+    logoH = ratio >= 1 ? logoBox / ratio : logoBox
+  }
+  const siteTitleX = logoImg ? layout.padding + logoW + logoGap : layout.padding
+  const siteTitleText = fitText(
+    ctx,
+    props.siteTitle,
+    layout.contentWidth - (siteTitleX - layout.padding) - (dateWidth > 0 ? dateWidth + 16 * layout.scale : 0),
+  )
+  if (logoImg) {
+    // 以标题文字的实际字形高度作为居中基准，避免字体行高导致的视觉错位
+    const metrics = ctx.measureText(siteTitleText)
+    const ascent = metrics.actualBoundingBoxAscent
+    const descent = metrics.actualBoundingBoxDescent
+    const titleCenterY = Number.isFinite(ascent) && Number.isFinite(descent)
+      ? headerCenterY + (descent - ascent) / 2
+      : headerCenterY
+    ctx.drawImage(logoImg, layout.padding, titleCenterY - logoH / 2, logoW, logoH)
+  }
+  ctx.fillText(siteTitleText, siteTitleX, headerCenterY)
 }
 
 function 绘制正文(ctx: CanvasRenderingContext2D, layout: 海报布局) {
@@ -356,7 +398,7 @@ function 绘制正文(ctx: CanvasRenderingContext2D, layout: 海报布局) {
     drawY += 8 * layout.scale
   }
 
-  drawY += 24 * layout.scale
+  drawY += 8 * layout.scale
   ctx.beginPath()
   ctx.strokeStyle = '#f3f4f6'
   ctx.lineWidth = 1 * layout.scale
@@ -364,7 +406,7 @@ function 绘制正文(ctx: CanvasRenderingContext2D, layout: 海报布局) {
   ctx.lineTo(layout.width - layout.padding, drawY)
   ctx.stroke()
 
-  return drawY + 24 * layout.scale
+  return drawY + 8 * layout.scale
 }
 
 function 生成头像画布(options: {
@@ -416,26 +458,34 @@ function 绘制页脚(
   ctx: CanvasRenderingContext2D,
   layout: 海报布局,
   footerY: number,
-  avatarCanvas: HTMLCanvasElement,
+  avatarCanvas: HTMLCanvasElement | null,
   qrImg: HTMLImageElement | null,
 ) {
-  const avatarSize = avatarCanvas.width
-  const avatarX = layout.padding
-  const textCenterY = footerY + 32 * layout.scale
-  ctx.drawImage(avatarCanvas, avatarX, footerY, avatarSize, avatarSize)
+  const textCenterY = footerY + 48 * layout.scale
+  let authorTextX = layout.padding
+  ctx.textBaseline = 'middle'
 
-  const authorTextX = avatarX + avatarSize + 16 * layout.scale
+  // 只有本人作者才显示头像
+  if (avatarCanvas) {
+    const avatarSize = avatarCanvas.width
+    ctx.drawImage(avatarCanvas, layout.padding, textCenterY - avatarSize / 2, avatarSize, avatarSize)
+    authorTextX = layout.padding + avatarSize + 16 * layout.scale
+  }
+
   ctx.fillStyle = '#9ca3af'
   ctx.font = `${12 * layout.scale}px 'Roboto', sans-serif`
   ctx.textAlign = 'left'
-  ctx.fillText('作者', authorTextX, textCenterY - 20 * layout.scale)
+  ctx.fillText(avatarCanvas ? '作者' : '转载于作者', authorTextX, textCenterY - 13 * layout.scale)
+
+  const qrSize = 96 * layout.scale
+  const qrX = layout.width - layout.padding - qrSize
 
   ctx.fillStyle = '#1f2937'
   ctx.font = `700 ${20 * layout.scale}px 'Roboto', sans-serif`
-  ctx.fillText(props.author, authorTextX, textCenterY + 4 * layout.scale)
+  const authorMaxWidth = qrX - 24 * layout.scale - authorTextX
+  ctx.fillText(fitText(ctx, props.author, authorMaxWidth), authorTextX, textCenterY + 9 * layout.scale)
 
-  const qrSize = 64 * layout.scale
-  const qrX = layout.width - layout.padding - qrSize
+  // 二维码放大，说明文字放在二维码下方
   ctx.fillStyle = '#ffffff'
   ctx.shadowColor = 'rgba(0, 0, 0, 0.05)'
   ctx.shadowBlur = 4 * layout.scale
@@ -443,22 +493,20 @@ function 绘制页脚(
   drawRoundedRect(ctx, qrX, footerY, qrSize, qrSize, 4 * layout.scale)
   ctx.fill()
   ctx.shadowColor = 'transparent'
+  ctx.shadowBlur = 0
+  ctx.shadowOffsetY = 0
 
-  const qrInnerSize = 56 * layout.scale
+  const qrInnerSize = 88 * layout.scale
   const qrPadding = (qrSize - qrInnerSize) / 2
   if (qrImg) {
     ctx.drawImage(qrImg, qrX + qrPadding, footerY + qrPadding, qrInnerSize, qrInnerSize)
   }
 
-  const siteInfoX = qrX - 16 * layout.scale
-  ctx.textAlign = 'right'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'top'
   ctx.fillStyle = '#9ca3af'
-  ctx.font = `${12 * layout.scale}px 'Roboto', sans-serif`
-  ctx.fillText('扫码阅读', siteInfoX, textCenterY - 20 * layout.scale)
-
-  ctx.fillStyle = '#1f2937'
-  ctx.font = `700 ${20 * layout.scale}px 'Roboto', sans-serif`
-  ctx.fillText(props.siteTitle, siteInfoX, textCenterY + 4 * layout.scale)
+  ctx.font = `${10 * layout.scale}px 'Roboto', sans-serif`
+  ctx.fillText(fitText(ctx, '扫码阅读文章', qrSize), qrX + qrSize / 2, footerY + qrSize + 6 * layout.scale)
 }
 
 async function generatePoster() {
@@ -485,15 +533,18 @@ async function generatePoster() {
     canvas.height = 布局.canvasHeight
 
     绘制海报背景(ctx, 布局)
-    绘制封面与日期(ctx, 布局, 资源.coverImg, 解析发布日期(props.pubDate))
+    绘制封面与日期(ctx, 布局, 资源.coverImg, 资源.logoImg, 解析发布日期(props.pubDate))
     const footerY = 绘制正文(ctx, 布局)
-    const 头像画布 = 生成头像画布({
-      size: 64 * scale,
-      image: 资源.avatarImg,
-      text: props.author,
-      primaryColor: themeColor.value,
-      scale,
-    })
+    const 是否本人作者 = props.author.trim() === 站点作者名
+    const 头像画布 = 是否本人作者
+      ? 生成头像画布({
+          size: 64 * scale,
+          image: 资源.avatarImg,
+          text: props.author,
+          primaryColor: themeColor.value,
+          scale,
+        })
+      : null
     绘制页脚(ctx, 布局, footerY, 头像画布, 资源.qrImg)
 
     posterImage.value = canvas.toDataURL('image/png')
@@ -528,7 +579,12 @@ async function copyLink() {
       document.body.removeChild(textarea)
       if (!successful) throw new Error('execCommand copy failed')
     }
-    ElMessage.success('链接已复制到剪贴板')
+    copied.value = true
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copied.value = false
+      copiedTimer = null
+    }, 2000)
   } catch {
     ElMessage.error('复制失败，请手动复制链接')
   }
@@ -582,23 +638,27 @@ watch(showDialog, (val) => {
         </div>
 
         <div class="poster-dialog-footer">
-          <ElButton
+          <button
+            type="button"
             class="poster-action-btn"
             @click="copyLink"
           >
-            <Icon icon="material-symbols:link" class="poster-action-icon" />
-            <span>复制链接</span>
-          </ElButton>
-          <ElButton
-            type="primary"
+            <Icon
+              :icon="copied ? 'material-symbols:check' : 'material-symbols:link'"
+              class="poster-action-icon"
+            />
+            <span>{{ copied ? '已复制' : '复制链接' }}</span>
+          </button>
+          <button
+            type="button"
             class="poster-action-btn primary"
+            :style="{ backgroundColor: themeColor }"
             :disabled="!posterImage"
-            :style="{ backgroundColor: themeColor, borderColor: themeColor }"
             @click="downloadPoster"
           >
             <Icon icon="material-symbols:download" class="poster-action-icon" />
             <span>保存海报</span>
-          </ElButton>
+          </button>
         </div>
       </div>
     </div>
@@ -744,35 +804,58 @@ watch(showDialog, (val) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0.5rem;
   width: 100%;
   min-height: 48px;
   margin: 0;
-}
-
-.poster-action-btn:not(.primary) {
+  padding: 0.75rem 1rem;
+  border: none;
+  border-radius: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 500;
   color: #374151;
-  border-color: transparent;
   background: #f3f4f6;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
-.poster-action-btn:not(.primary):hover {
-  color: #111827;
+.poster-action-btn:hover {
   background: #e5e7eb;
 }
 
-.dark .poster-action-btn:not(.primary) {
+.poster-action-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.poster-action-btn.primary {
+  color: #ffffff;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+}
+
+.poster-action-btn.primary:hover {
+  background: transparent;
+  filter: brightness(0.9);
+}
+
+.poster-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dark .poster-action-btn {
   color: #e5e7eb;
   background: #374151;
 }
 
-.dark .poster-action-btn:not(.primary):hover {
-  color: #f9fafb;
+.dark .poster-action-btn:hover {
   background: #4b5563;
 }
 
+.dark .poster-action-btn.primary:hover {
+  background: transparent;
+}
+
 .poster-action-icon {
-  font-size: 1rem;
-  margin-right: 6px;
+  font-size: 1.25rem;
 }
 </style>
