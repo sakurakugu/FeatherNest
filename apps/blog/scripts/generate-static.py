@@ -992,6 +992,20 @@ async def 生成(
                 await 上下文.route("**/*", 代理请求)
                 页面 = await 上下文.new_page()
                 页面.on("pageerror", lambda 错误: 页面错误.append(str(错误)))
+                活跃请求: set[Any] = set()
+
+                def 需要等待请求(请求) -> bool:
+                    if 是否静态生成统计上报(请求.method, urlsplit(请求.url).path):
+                        return False
+                    if urlsplit(请求.url).path.startswith("/api/v1/"):
+                        return True
+                    if 请求.resource_type in ("image", "media", "font"):
+                        return False
+                    return urlsplit(请求.url).netloc == urlsplit(本地地址).netloc
+
+                页面.on("request", lambda 请求: 活跃请求.add(请求) if 需要等待请求(请求) else None)
+                页面.on("requestfinished", lambda 请求: 活跃请求.discard(请求))
+                页面.on("requestfailed", lambda 请求: 活跃请求.discard(请求))
                 try:
                     for 路由 in 待渲染路由列表:
                         文章 = 全部路由映射.get(路由)
@@ -999,20 +1013,30 @@ async def 生成(
                         页面错误.clear()
                         try:
                             try:
-                                await 页面.goto(本地地址 + 路由, wait_until="networkidle", timeout=60000)
+                                await 页面.goto(本地地址 + 路由, wait_until="networkidle", timeout=20000)
                             except PlaywrightTimeoutError:
-                                if not 文章 or 进行中接口 or 页面.url != 本地地址 + 路由:
+                                # 媒体、图标等被中止的请求以及部分外部资源可能长期占用连接，
+                                # 导致页面正文已就绪仍等不到 networkidle；此处改用页面节点与接口状态判断。
+                                if 页面.url != 本地地址 + 路由 or 失败请求:
                                     raise
-                                # 网络空闲等待超时后，以接口状态和正文节点判断文章是否可导出。
                                 await 页面.wait_for_load_state("domcontentloaded", timeout=5000)
-                                await 页面.locator(".article-markdown-preview").wait_for(timeout=5000)
-                                print(f"[SSG] 网络空闲等待超时，正文已就绪，继续生成：{路由}", flush=True)
+                                print(f"[SSG] 网络空闲等待超时，按页面就绪状态继续：{路由}", flush=True)
+                            await 页面.locator(".blog-home").wait_for(timeout=30000)
+                            if 文章:
+                                await 页面.locator(".article-markdown-preview").wait_for(timeout=30000)
+                                await 页面.locator(".post-container").wait_for(timeout=30000)
+                            截止时刻 = time.monotonic() + 60
+                            静默开始 = time.monotonic()
+                            while True:
+                                if 活跃请求 or 进行中接口:
+                                    静默开始 = time.monotonic()
+                                elif time.monotonic() - 静默开始 >= 0.6:
+                                    break
+                                if time.monotonic() >= 截止时刻:
+                                    raise RuntimeError(f"页面请求等待超时：{路由}")
+                                await asyncio.sleep(0.1)
                             if 失败请求:
                                 raise RuntimeError("接口请求失败")
-                            await 页面.locator(".blog-home").wait_for()
-                            if 文章:
-                                await 页面.locator(".article-markdown-preview").wait_for()
-                                await 页面.locator(".post-container").wait_for()
                             await 页面.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                         except (PlaywrightError, RuntimeError):
                             if 失败请求 or 页面错误:
