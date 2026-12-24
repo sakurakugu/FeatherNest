@@ -54,58 +54,87 @@ class MCP接入基础测试(unittest.TestCase):
             校验设备权限范围(设备会话类型.desktop, 设备会话范围.mcp_full)
 
     def test_openai_工具名会映射回_mcp_工具名(self) -> None:
-        """OpenAI 函数名兼容 MCP 点分工具名。"""
+        """OpenAI 函数名兼容 MCP 点分工具名，合并后的工具名可正常解析。"""
         tools = 构建OpenAI工具定义()
         tool_names = {item["function"]["name"] for item in tools}
-        self.assertIn("todos__create", tool_names)
-        self.assertIn("articles__content__patch", tool_names)
-        self.assertIn("operations__undo", tool_names)
-        self.assertIn("stats__blog__overview", tool_names)
-        self.assertIn("stats__content__overview", tool_names)
-        self.assertIn("stats__activity__trend", tool_names)
-        self.assertIn("moments__create", tool_names)
-        self.assertIn("moments__update", tool_names)
-        self.assertIn("media__list", tool_names)
-        self.assertIn("media__facets__get", tool_names)
-        self.assertIn("media__get", tool_names)
-        self.assertIn("media__create", tool_names)
-        self.assertIn("media__metadata__update", tool_names)
-        self.assertIn("media__delete", tool_names)
-        self.assertIn("media__restore", tool_names)
-        self.assertIn("materials__list", tool_names)
-        self.assertIn("materials__get", tool_names)
-        self.assertIn("materials__tags__list", tool_names)
-        self.assertIn("materials__create", tool_names)
-        self.assertIn("materials__convert__to_material", tool_names)
-        self.assertIn("materials__convert__to_article", tool_names)
-        self.assertIn("materials__convert__to_todo", tool_names)
-        self.assertIn("materials__update", tool_names)
-        self.assertIn("materials__delete", tool_names)
-        self.assertIn("materials__restore", tool_names)
-        self.assertIn("files__list", tool_names)
-        self.assertIn("files__search", tool_names)
-        self.assertIn("files__metadata__get", tool_names)
-        self.assertIn("files__trash__list", tool_names)
-        self.assertIn("files__folder__create", tool_names)
-        self.assertIn("files__folder__rename", tool_names)
-        self.assertIn("files__folder__move", tool_names)
-        self.assertIn("files__folder__delete", tool_names)
-        self.assertIn("files__folder__restore", tool_names)
-        self.assertIn("files__file__rename", tool_names)
-        self.assertIn("files__file__move", tool_names)
-        self.assertIn("files__file__delete", tool_names)
-        self.assertIn("files__file__restore", tool_names)
-        self.assertEqual(从OpenAI工具名解析("todos__create"), "todos.create")
+        expected_names = {
+            "articles__list",
+            "articles__get",
+            "articles__create",
+            "articles__metadata__update",
+            "articles__content__replace",
+            "articles__content__patch",
+            "blogs__list",
+            "blogs__publish",
+            "blogs__withdraw",
+            "files__list",
+            "files__search",
+            "files__get",
+            "files__trash__list",
+            "files__manage",
+            "materials__list",
+            "materials__get",
+            "materials__tags__list",
+            "materials__create",
+            "materials__update",
+            "materials__convert",
+            "materials__manage",
+            "media__list",
+            "media__facets__get",
+            "media__get",
+            "media__create",
+            "media__metadata__update",
+            "media__manage",
+            "moments__list",
+            "moments__get",
+            "moments__create",
+            "moments__update",
+            "moments__manage",
+            "todos__list",
+            "todos__get",
+            "todos__create",
+            "todos__update",
+            "todos__manage",
+            "stats__blog__overview",
+            "stats__content__overview",
+            "stats__activity__trend",
+            "operations__list",
+            "operations__get",
+            "operations__undo",
+            "system__status",
+        }
+        self.assertEqual(tool_names, expected_names)
+        self.assertEqual(从OpenAI工具名解析("todos__update"), "todos.update")
+        self.assertEqual(从OpenAI工具名解析("articles__get"), "articles.get")
         self.assertEqual(从OpenAI工具名解析("articles__content__patch"), "articles.content.patch")
         self.assertEqual(从OpenAI工具名解析("stats__activity__trend"), "stats.activity.trend")
-        self.assertEqual(从OpenAI工具名解析("moments__update"), "moments.update")
+        self.assertEqual(从OpenAI工具名解析("moments__manage"), "moments.manage")
         self.assertEqual(从OpenAI工具名解析("media__facets__get"), "media.facets.get")
-        self.assertEqual(从OpenAI工具名解析("media__create"), "media.create")
-        self.assertEqual(从OpenAI工具名解析("media__metadata__update"), "media.metadata.update")
-        self.assertEqual(从OpenAI工具名解析("materials__update"), "materials.update")
-        self.assertEqual(从OpenAI工具名解析("materials__convert__to_article"), "materials.convert.to_article")
-        self.assertEqual(从OpenAI工具名解析("files__folder__create"), "files.folder.create")
-        self.assertEqual(从OpenAI工具名解析("files__file__rename"), "files.file.rename")
+        self.assertEqual(从OpenAI工具名解析("materials__convert"), "materials.convert")
+        self.assertEqual(从OpenAI工具名解析("files__manage"), "files.manage")
+
+    def test_工具可按模块和权限过滤(self) -> None:
+        """工具注册表支持按启用模块与权限筛选，并拒绝未知模块。"""
+        from app.mcp.registry import 列出工具, 规范化模块列表
+
+        self.assertEqual(规范化模块列表(None), None)
+        self.assertEqual(规范化模块列表(["todos", "todos", "media"]), ["todos", "media"])
+        with self.assertRaises(ValueError):
+            规范化模块列表(["unknown"])
+        with self.assertRaises(ValueError):
+            规范化模块列表([])
+
+        todo_tools = 列出工具(modules=["todos"])
+        self.assertTrue(todo_tools)
+        self.assertEqual({tool.module for tool in todo_tools}, {"todos"})
+        readonly_todo_tools = 列出工具(modules=["todos"], permission="readonly")
+        self.assertEqual({tool.name for tool in readonly_todo_tools}, {"todos.list", "todos.get"})
+
+        openai_tools = 构建OpenAI工具定义(permission="readonly", modules=["stats"])
+        self.assertEqual(
+            {item["function"]["name"] for item in openai_tools},
+            {"stats__blog__overview", "stats__content__overview", "stats__activity__trend"},
+        )
 
     def test_stats_工具都是只读权限(self) -> None:
         """统计工具只能作为只读工具注册。"""
@@ -137,15 +166,16 @@ class MCP接入基础测试(unittest.TestCase):
             ],
         )
 
-    def test_文章列表和摘要工具_schema_不包含正文(self) -> None:
-        """文章列表和摘要工具入参不会要求正文，避免默认泄露正文。"""
+    def test_文章列表和读取工具_schema_不包含正文入参(self) -> None:
+        """文章列表和读取工具入参不会要求正文，避免默认泄露正文。"""
         tools = {item["function"]["name"]: item["function"] for item in 构建OpenAI工具定义()}
 
         list_schema = tools["articles__list"]["parameters"]
-        summary_schema = tools["articles__summary__get"]["parameters"]
+        get_schema = tools["articles__get"]["parameters"]
 
         self.assertNotIn("content", list_schema.get("properties", {}))
-        self.assertNotIn("content", summary_schema.get("properties", {}))
+        self.assertNotIn("content", get_schema.get("properties", {}))
+        self.assertIn("mode", get_schema.get("properties", {}))
 
     def test_文章列表工具支持多个标签筛选(self) -> None:
         """MCP 文章列表使用 tag_ids 数组，与站内文章列表的筛选能力一致。"""
@@ -279,35 +309,44 @@ class MCP接入基础测试(unittest.TestCase):
             校验资料更新时间(actual, "2026-06-06T01:01:00+00:00")
 
     def test_资料库标签和转换工具_schema_可发现(self) -> None:
-        """资料库 MCP 支持查看标签和转换到资料库、文章、待办。"""
+        """资料库 MCP 支持查看标签并通过统一转换工具转为资料、文章或待办。"""
         tools = {item["function"]["name"]: item["function"] for item in 构建OpenAI工具定义()}
 
         tags_schema = tools["materials__tags__list"]["parameters"]
-        to_material_schema = tools["materials__convert__to_material"]["parameters"]
-        to_article_schema = tools["materials__convert__to_article"]["parameters"]
-        to_todo_schema = tools["materials__convert__to_todo"]["parameters"]
+        convert_schema = tools["materials__convert"]["parameters"]
+        properties = convert_schema.get("properties", {})
 
         self.assertIn("is_deleted", tags_schema.get("properties", {}))
-        self.assertIn("material_id", to_material_schema.get("required", []))
-        self.assertIn("include_assets", to_material_schema.get("properties", {}))
-        self.assertIn("tag_names", to_article_schema.get("properties", {}))
-        self.assertIn("category_id", to_article_schema.get("properties", {}))
-        self.assertIn("importance", to_todo_schema.get("properties", {}))
-        self.assertIn("urgency", to_todo_schema.get("properties", {}))
+        self.assertIn("material_id", convert_schema.get("required", []))
+        self.assertEqual(properties["target"]["enum"], ["material", "article", "todo"])
+        self.assertIn("include_assets", properties)
+        self.assertIn("tag_names", properties)
+        self.assertIn("category_id", properties)
+        self.assertIn("importance", properties)
+        self.assertIn("urgency", properties)
+        self.assertIn("tags", properties)
+        manage_properties = tools["materials__manage"]["parameters"]["properties"]
+        self.assertIn("action", manage_properties)
+        self.assertIn("material_id", manage_properties)
 
     def test_文件写工具只开放普通文件整理字段(self) -> None:
-        """文件 MCP 写入只允许普通文件和普通文件夹低风险整理。"""
+        """文件 MCP 写入统一走整理工具，且只开放普通文件整理字段。"""
         tools = {item["function"]["name"]: item["function"] for item in 构建OpenAI工具定义()}
 
-        metadata_schema = tools["files__metadata__get"]["parameters"]
-        rename_schema = tools["files__file__rename"]["parameters"]
-        move_schema = tools["files__file__move"]["parameters"]
+        metadata_schema = tools["files__get"]["parameters"]
+        manage_schema = tools["files__manage"]["parameters"]
+        manage_properties = manage_schema.get("properties", {})
         trash_schema = tools["files__trash__list"]["parameters"]
 
         self.assertIn("purpose", metadata_schema.get("properties", {}))
-        self.assertIn("expected_updated_at", rename_schema.get("required", []))
-        self.assertIn("expected_updated_at", move_schema.get("required", []))
-        self.assertNotIn("content", rename_schema.get("properties", {}))
+        self.assertEqual(manage_schema.get("required", []), ["action"])
+        self.assertEqual(
+            manage_properties["action"]["enum"],
+            ["create_folder", "rename", "move", "delete", "restore"],
+        )
+        self.assertIn("expected_updated_at", manage_properties)
+        self.assertIn("parent_id", manage_properties)
+        self.assertNotIn("content", manage_properties)
         self.assertEqual(trash_schema.get("additionalProperties"), False)
 
     def test_文件更新时间不一致会拒绝(self) -> None:
@@ -392,6 +431,31 @@ class MCP接入基础测试(unittest.TestCase):
         self.assertEqual(captured.exception.detail, "该操作已超过撤销期限")
 
 
+class MCP模块配置测试(unittest.TestCase):
+    """MCP 模块启用在 AI 配置与令牌请求中的校验测试。"""
+
+    def test_ai配置可限制启用工具模块(self) -> None:
+        """AI 运行配置支持全部模块与指定模块两种模式，并拒绝未知模块。"""
+        from pydantic import ValidationError
+
+        from app.modules.ai_chat.schemas import AI运行配置
+        from app.modules.auth.device_schemas import MCP令牌创建请求
+
+        default = AI运行配置()
+        self.assertIsNone(default.tool_modules)
+        restricted = AI运行配置(tool_modules=["todos", "articles", "todos"])
+        self.assertEqual(restricted.tool_modules, ["todos", "articles"])
+        with self.assertRaises(ValidationError):
+            AI运行配置(tool_modules=["unknown"])
+        with self.assertRaises(ValidationError):
+            AI运行配置(tool_modules=[])
+
+        token_request = MCP令牌创建请求(mcp_modules=["todos"])
+        self.assertEqual(token_request.mcp_modules, ["todos"])
+        with self.assertRaises(ValidationError):
+            MCP令牌创建请求(mcp_modules=["unknown"])
+
+
 class MCP动态撤销测试(unittest.IsolatedAsyncioTestCase):
     """MCP 动态撤销分发测试。"""
 
@@ -423,6 +487,40 @@ class MCP动态撤销测试(unittest.IsolatedAsyncioTestCase):
         restore_mock.assert_awaited_once_with(db, user, target_id, operation.before_json)
         self.assertEqual(result["summary"], "已撤销动态更新")
         self.assertEqual(result["target"]["type"], "moment")
+
+
+class MCP待办撤销测试(unittest.IsolatedAsyncioTestCase):
+    """MCP 待办合并工具撤销分发测试。"""
+
+    async def test_待办完成动作撤销会取消完成记录(self) -> None:
+        """todos.update(action=complete) 撤销走取消完成服务。"""
+        operation_id = str(uuid4())
+        target_id = str(uuid4())
+        user = _测试用户()
+        operation = MCP操作日志(
+            id=uuid4(),
+            tool_name="todos.update",
+            status=MCP操作状态.success,
+            target_type="todo",
+            target_id=target_id,
+            args_json={"action": "complete", "todo_id": target_id, "occurred_on": "2026-06-06"},
+            duration_ms=1,
+            is_undoable=True,
+            undoable_until=_未来可撤销时间(),
+        )
+        db = AsyncMock()
+        db.add = lambda _value: None
+
+        with (
+            patch("app.mcp.operation_log._获取操作或404", AsyncMock(return_value=operation)),
+            patch("app.mcp.operation_log.取消完成待办", AsyncMock()) as uncomplete_mock,
+        ):
+            result = await 撤销操作(db, user, operation_id=operation_id, device_session=None)
+
+        uncomplete_mock.assert_awaited_once()
+        self.assertEqual(uncomplete_mock.call_args.kwargs["occurred_on"].isoformat(), "2026-06-06")
+        self.assertEqual(result["summary"], "已撤销待办完成")
+        self.assertEqual(result["target"]["type"], "todo")
 
 
 class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
@@ -493,10 +591,11 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="media.delete",
+            tool_name="media.manage",
             status=MCP操作状态.success,
             target_type="media",
             target_id=target_id,
+            args_json={"action": "delete", "media_id": target_id},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),
@@ -521,10 +620,11 @@ class MCP文娱撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="media.restore",
+            tool_name="media.manage",
             status=MCP操作状态.success,
             target_type="media",
             target_id=target_id,
+            args_json={"action": "restore", "media_id": target_id},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),
@@ -583,10 +683,11 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="materials.delete",
+            tool_name="materials.manage",
             status=MCP操作状态.success,
             target_type="material",
             target_id=target_id,
+            args_json={"action": "delete", "material_id": target_id},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),
@@ -611,10 +712,11 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="materials.convert.to_article",
+            tool_name="materials.convert",
             status=MCP操作状态.success,
             target_type="article",
             target_id=target_id,
+            args_json={"target": "article", "material_id": str(uuid4())},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),
@@ -639,10 +741,11 @@ class MCP资料库撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="materials.convert.to_todo",
+            tool_name="materials.convert",
             status=MCP操作状态.success,
             target_type="todo",
             target_id=target_id,
+            args_json={"target": "todo", "material_id": str(uuid4())},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),
@@ -671,10 +774,11 @@ class MCP文件撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="files.file.rename",
+            tool_name="files.manage",
             status=MCP操作状态.success,
             target_type="file",
             target_id=target_id,
+            args_json={"action": "rename", "kind": "file", "target_id": target_id},
             before_json={"original_name": "旧文件名.txt"},
             duration_ms=1,
             is_undoable=True,
@@ -701,10 +805,11 @@ class MCP文件撤销测试(unittest.IsolatedAsyncioTestCase):
         user = _测试用户()
         operation = MCP操作日志(
             id=uuid4(),
-            tool_name="files.folder.delete",
+            tool_name="files.manage",
             status=MCP操作状态.success,
             target_type="file_folder",
             target_id=target_id,
+            args_json={"action": "delete", "kind": "folder", "target_id": target_id},
             duration_ms=1,
             is_undoable=True,
             undoable_until=_未来可撤销时间(),

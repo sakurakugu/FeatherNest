@@ -15,9 +15,11 @@ from app.modules.ai_chat.schemas import (
     AI设置更新,
     AI测试请求,
     AI测试响应,
+    AI工具模块信息,
 )
 from app.modules.ai_chat.service import (
     列出AI调用日志,
+    列出AI工具模块,
     发现AI模型,
     执行AI测试,
     更新AI设置,
@@ -59,6 +61,14 @@ async def 保存AI设置(
 ) -> AI设置读取:
     """完整保存配置及可选的新密钥。"""
     return await 更新AI设置(db, body)
+
+
+@router.get("/ai/tool-modules", response_model=list[AI工具模块信息])
+async def 获取AI工具模块(
+    current_user: 用户 = Depends(要求当前用户),
+) -> list[AI工具模块信息]:
+    """列出可启用的内置工具模块。"""
+    return 列出AI工具模块()
 
 
 @router.post("/ai/models", response_model=list[AI模型读取])

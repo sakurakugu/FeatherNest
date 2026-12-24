@@ -67,6 +67,13 @@ class 动态更新参数(BaseModel):
     is_published: bool | None = Field(default=None, description="发布状态，true 发布，false 转为未发布")
 
 
+class 动态管理参数(BaseModel):
+    """动态回收站操作参数。"""
+
+    action: Literal["delete", "restore"] = Field(description="delete 移入回收站，restore 从回收站恢复")
+    moment_id: str = Field(description="动态 ID")
+
+
 def _获取MCP会话(context: MCP调用上下文):
     """获取当前 MCP 运行时数据库会话。"""
     if context.db is None:
@@ -283,7 +290,7 @@ async def moments_create(args: dict[str, Any], context: MCP调用上下文) -> d
         "summary": f"已创建动态：{构建动态摘要标题(reloaded)}",
         "target": {"type": "moment", "id": str(reloaded.id)},
         "undoable": True,
-        "undo_tool_name": "moments.delete",
+        "undo_tool_name": "moments.manage",
         "after": after,
         "data": _动态读取(reloaded, context.user),
     }
@@ -312,41 +319,37 @@ async def moments_update(args: dict[str, Any], context: MCP调用上下文) -> d
     }
 
 
-async def moments_delete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """软删除动态。"""
-    body = 动态ID参数.model_validate(args)
+async def moments_manage(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """统一处理动态移入回收站与恢复。"""
+    body = 动态管理参数.model_validate(args)
     db = _获取MCP会话(context)
-    moment = await 获取我的动态或404(context, body.moment_id)
-    before = _动态快照(await _重新加载动态(context, body.moment_id))
-    title = 构建动态摘要标题(moment)
-    await 删除动态(db, body.moment_id, context.user, permanent=False)
-    deleted = await _重新加载动态(context, body.moment_id, is_deleted=True)
-    return {
-        "summary": f"已移入回收站：{title}",
-        "target": {"type": "moment", "id": str(deleted.id)},
-        "undoable": True,
-        "undo_tool_name": "moments.restore",
-        "before": before,
-        "after": _动态快照(deleted),
-    }
-
-
-async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复动态。"""
-    body = 动态ID参数.model_validate(args)
-    before_moment = await 获取已删动态或404(_获取MCP会话(context), body.moment_id)
+    if body.action == "delete":
+        moment = await 获取我的动态或404(context, body.moment_id)
+        before = _动态快照(await _重新加载动态(context, body.moment_id))
+        title = 构建动态摘要标题(moment)
+        await 删除动态(db, body.moment_id, context.user, permanent=False)
+        deleted = await _重新加载动态(context, body.moment_id, is_deleted=True)
+        return {
+            "summary": f"已移入回收站：{title}",
+            "target": {"type": "moment", "id": str(deleted.id)},
+            "undoable": True,
+            "undo_tool_name": "moments.manage",
+            "before": before,
+            "after": _动态快照(deleted),
+        }
+    before_moment = await 获取已删动态或404(db, body.moment_id)
     确保动态写入权限(before_moment, context.user)
     if not before_moment.is_published:
-        await _确保可设为草稿(_获取MCP会话(context), before_moment, context.user)
+        await _确保可设为草稿(db, before_moment, context.user)
     before = _动态快照(await _重新加载动态(context, body.moment_id, is_deleted=True))
-    restored = await 恢复动态(_获取MCP会话(context), body.moment_id, context.user)
+    restored = await 恢复动态(db, body.moment_id, context.user)
     reloaded = await _重新加载动态(context, str(restored.id))
     after = _动态快照(reloaded)
     return {
         "summary": f"已恢复动态：{构建动态摘要标题(reloaded)}",
         "target": {"type": "moment", "id": str(reloaded.id)},
         "undoable": True,
-        "undo_tool_name": "moments.delete",
+        "undo_tool_name": "moments.manage",
         "before": before,
         "after": after,
         "data": _动态读取(reloaded, context.user),
@@ -356,6 +359,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.list",
+        module="moments",
         description="查询当前用户动态列表，默认包含未删除的草稿和已发布动态。",
         input_schema=动态列表参数.model_json_schema(),
         permission="readonly",
@@ -365,6 +369,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.get",
+        module="moments",
         description="读取当前用户的一条动态详情。",
         input_schema=动态ID参数.model_json_schema(),
         permission="readonly",
@@ -374,6 +379,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.create",
+        module="moments",
         description="为当前用户创建动态（支持位置、置顶与可见性），未指定 is_published 时创建未发布动态。",
         input_schema=动态创建参数.model_json_schema(),
         permission="full",
@@ -383,6 +389,7 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="moments.update",
+        module="moments",
         description="更新当前用户动态的正文、位置、置顶、可见性或发布状态，必须提供 expected_last_edited_at。",
         input_schema=动态更新参数.model_json_schema(),
         permission="full",
@@ -391,19 +398,11 @@ async def moments_restore(args: dict[str, Any], context: MCP调用上下文) -> 
 )
 注册工具(
     MCP工具定义(
-        name="moments.delete",
-        description="将当前用户的一条动态移入回收站，不执行永久删除。",
-        input_schema=动态ID参数.model_json_schema(),
+        name="moments.manage",
+        module="moments",
+        description="管理动态回收站：action=delete 移入回收站，action=restore 从回收站恢复。",
+        input_schema=动态管理参数.model_json_schema(),
         permission="full",
-        handler=moments_delete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="moments.restore",
-        description="从回收站恢复当前用户的一条动态。",
-        input_schema=动态ID参数.model_json_schema(),
-        permission="full",
-        handler=moments_restore,
+        handler=moments_manage,
     )
 )

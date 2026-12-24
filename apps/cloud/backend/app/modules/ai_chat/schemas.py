@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.mcp.registry import 规范化模块列表
+
 AI接口协议 = Literal["responses", "chat_completions"]
 AI工具权限 = Literal["off", "readonly", "full"]
 
@@ -67,6 +69,9 @@ class AI运行配置(BaseModel):
     )
     reasoning_effort: str = Field(default="", max_length=32, pattern=r"^[a-z0-9_]*$")
     tool_scope: AI工具权限 = "readonly"
+    tool_modules: list[str] | None = Field(
+        default=None, description="启用的内置工具模块 ID 列表，留空表示全部模块"
+    )
     max_tool_rounds: int = Field(default=8, ge=1, le=32)
 
     @field_validator("base_url", "model", "system_prompt", "reasoning_effort")
@@ -74,6 +79,12 @@ class AI运行配置(BaseModel):
     def 规范化文本(cls, value: str) -> str:
         """清理配置字段的首尾空白。"""
         return value.strip()
+
+    @field_validator("tool_modules")
+    @classmethod
+    def 校验工具模块(cls, value: list[str] | None) -> list[str] | None:
+        """校验并规范化启用的工具模块列表。"""
+        return 规范化模块列表(value)
 
     @field_validator("base_url")
     @classmethod
@@ -104,6 +115,14 @@ class AI设置读取(AI运行配置):
     has_secret: bool
     secret_updated_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class AI工具模块信息(BaseModel):
+    """可启用的内置工具模块。"""
+
+    id: str
+    name: str
+    description: str
 
 
 class AI模型发现请求(BaseModel):

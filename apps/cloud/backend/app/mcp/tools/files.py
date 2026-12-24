@@ -24,7 +24,6 @@ from app.modules.files.presentation import (
     构建文娱图片路径,
     构建文娱资源文件读取,
 )
-from app.modules.files.schemas import FileFolderCreate, FileFolderMove, FileFolderRename, FileMove, FileRename
 from app.modules.files.trash import 列出回收站资源, 恢复回收站文件夹子树, 恢复回收站文件记录
 from app.modules.media.models import 文娱条目, 文娱资源
 from app.modules.moments.models import 动态, 动态图片
@@ -54,48 +53,28 @@ class 文件元信息参数(BaseModel):
     is_deleted: bool = Field(default=False, description="是否读取回收站中的普通文件或普通文件夹")
 
 
-class 文件夹ID参数(BaseModel):
-    """文件夹 ID 参数。"""
+class 文件管理参数(BaseModel):
+    """文件或文件夹整理操作参数。"""
 
-    folder_id: UUID = Field(description="普通文件夹 ID")
-
-
-class 文件ID参数(BaseModel):
-    """文件 ID 参数。"""
-
-    file_id: UUID = Field(description="普通文件 ID")
-
-
-class MCP文件夹创建参数(FileFolderCreate):
-    """创建普通文件夹参数。"""
-
-
-class MCP文件夹重命名参数(FileFolderRename):
-    """重命名普通文件夹参数。"""
-
-    folder_id: UUID = Field(description="普通文件夹 ID")
-    expected_updated_at: str = Field(description="调用方读取到的 updated_at")
-
-
-class MCP文件夹移动参数(FileFolderMove):
-    """移动普通文件夹参数。"""
-
-    folder_id: UUID = Field(description="普通文件夹 ID")
-    expected_updated_at: str = Field(description="调用方读取到的 updated_at")
-
-
-class MCP文件重命名参数(FileRename):
-    """重命名普通文件参数。"""
-
-    file_id: UUID = Field(description="普通文件 ID")
-    expected_updated_at: str = Field(description="调用方读取到的 updated_at")
-
-
-class MCP文件移动参数(FileMove):
-    """移动普通文件参数。"""
-
-    file_id: UUID = Field(description="普通文件 ID")
-    expected_updated_at: str = Field(description="调用方读取到的 updated_at")
+    action: Literal["create_folder", "rename", "move", "delete", "restore"] = Field(
+        description="操作类型；create_folder 仅支持文件夹，其余需提供 kind 与 target_id"
+    )
+    kind: Literal["file", "folder"] | None = Field(
+        default=None, description="资源类型；create_folder 不需要，其余操作必填"
+    )
+    target_id: UUID | None = Field(default=None, description="文件或文件夹 ID；create_folder 不需要")
+    name: str | None = Field(
+        default=None,
+        max_length=500,
+        description="新名称；rename 必填（文件即新的 original_name）",
+    )
+    parent_id: UUID | None = Field(
+        default=None,
+        description="目标父文件夹 ID，空值表示根目录；create_folder 与 move 使用",
+    )
+    expected_updated_at: str | None = Field(
+        default=None, description="rename 与 move 必须提供读取到的 updated_at"
+    )
 
 
 def _获取MCP会话(context: MCP调用上下文):
@@ -244,7 +223,7 @@ async def files_search(args: dict[str, Any], context: MCP调用上下文) -> dic
     return _模型JSON(data)
 
 
-async def files_metadata_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+async def files_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
     """读取单个文件或文件夹元信息。"""
     body = 文件元信息参数.model_validate(args)
     db = _获取MCP会话(context)
@@ -301,191 +280,195 @@ async def files_trash_list_handler(args: dict[str, Any], context: MCP调用上�
     return _模型JSON(data)
 
 
-async def files_folder_create_handler(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """创建普通文件夹。"""
-    body = MCP文件夹创建参数.model_validate(args)
-    folder = await 创建文件夹(_获取MCP会话(context), context.user, name=body.name, parent_id=body.parent_id, commit=False)
-    return {
-        "summary": f"已创建文件夹：{folder.name}",
-        "target": {"type": "file_folder", "id": str(folder.id)},
-        "undoable": True,
-        "undo_tool_name": "files.folder.delete",
-        "after": _文件夹快照(folder),
-        "data": _文件夹快照(folder),
-    }
+async def files_manage(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """统一处理文件与文件夹的创建、重命名、移动、删除和恢复。"""
+    body = 文件管理参数.model_validate(args)
+    db = _获取MCP会话(context)
+    action = body.action
+
+    if action == "create_folder":
+        if body.kind not in (None, "folder"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="create_folder 仅支持文件夹")
+        if not body.name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="create_folder 必须提供 name")
+        folder = await 创建文件夹(db, context.user, name=body.name, parent_id=body.parent_id, commit=False)
+        return {
+            "summary": f"已创建文件夹：{folder.name}",
+            "target": {"type": "file_folder", "id": str(folder.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "after": _文件夹快照(folder),
+            "data": _文件夹快照(folder),
+        }
+
+    if body.kind is None or body.target_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="必须提供 kind 与 target_id")
+
+    if body.kind == "folder":
+        return await _管理文件夹(body, context)
+    return await _管理文件(body, context)
 
 
-async def files_folder_rename_handler(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """重命名普通文件夹。"""
-    body = MCP文件夹重命名参数.model_validate(args)
-    before_folder = await _读取文件夹(context, body.folder_id)
-    校验文件更新时间(before_folder.updated_at, body.expected_updated_at)
-    before = _文件夹快照(before_folder)
-    folder = await 重命名文件夹(
-        _获取MCP会话(context),
-        context.user,
-        folder_id=body.folder_id,
-        name=body.name,
-        commit=False,
-    )
-    return {
-        "summary": f"已重命名文件夹：{folder.name}",
-        "target": {"type": "file_folder", "id": str(folder.id)},
-        "undoable": True,
-        "undo_tool_name": "files.folder.rename",
-        "before": before,
-        "after": _文件夹快照(folder),
-        "data": _文件夹快照(folder),
-    }
+async def _管理文件夹(body: 文件管理参数, context: MCP调用上下文) -> dict[str, Any]:
+    """处理文件夹的整理操作。"""
+    db = _获取MCP会话(context)
+    folder_id = body.target_id
+    assert folder_id is not None
+
+    if body.action == "rename":
+        if not body.name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rename 必须提供 name")
+        if not body.expected_updated_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rename 必须提供 expected_updated_at")
+        before_folder = await _读取文件夹(context, folder_id)
+        校验文件更新时间(before_folder.updated_at, body.expected_updated_at)
+        before = _文件夹快照(before_folder)
+        folder = await 重命名文件夹(db, context.user, folder_id=folder_id, name=body.name, commit=False)
+        return {
+            "summary": f"已重命名文件夹：{folder.name}",
+            "target": {"type": "file_folder", "id": str(folder.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _文件夹快照(folder),
+            "data": _文件夹快照(folder),
+        }
+
+    if body.action == "move":
+        if not body.expected_updated_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="move 必须提供 expected_updated_at")
+        before_folder = await _读取文件夹(context, folder_id)
+        校验文件更新时间(before_folder.updated_at, body.expected_updated_at)
+        before = _文件夹快照(before_folder)
+        folder = await 移动文件夹(
+            db, context.user, folder_id=folder_id, parent_id=body.parent_id, commit=False
+        )
+        return {
+            "summary": f"已移动文件夹：{folder.name}",
+            "target": {"type": "file_folder", "id": str(folder.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _文件夹快照(folder),
+            "data": _文件夹快照(folder),
+        }
+
+    if body.action == "delete":
+        before_folder = await _读取文件夹(context, folder_id)
+        before = _文件夹快照(before_folder)
+        await 删除文件夹(db, context.user, folder_id=folder_id, commit=False)
+        deleted = await _读取文件夹(context, folder_id, is_deleted=True)
+        return {
+            "summary": f"已移入回收站：{before_folder.name}",
+            "target": {"type": "file_folder", "id": str(deleted.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _文件夹快照(deleted),
+        }
+
+    if body.action == "restore":
+        before_folder = await _读取文件夹(context, folder_id, is_deleted=True)
+        before = _文件夹快照(before_folder)
+        await 恢复回收站文件夹子树(db, context.user, folder_id, commit=False)
+        restored = await _读取文件夹(context, folder_id)
+        return {
+            "summary": f"已恢复文件夹：{restored.name}",
+            "target": {"type": "file_folder", "id": str(restored.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _文件夹快照(restored),
+            "data": _文件夹快照(restored),
+        }
+
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="文件夹不支持该操作")
 
 
-async def files_folder_move_handler(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """移动普通文件夹。"""
-    body = MCP文件夹移动参数.model_validate(args)
-    before_folder = await _读取文件夹(context, body.folder_id)
-    校验文件更新时间(before_folder.updated_at, body.expected_updated_at)
-    before = _文件夹快照(before_folder)
-    folder = await 移动文件夹(
-        _获取MCP会话(context),
-        context.user,
-        folder_id=body.folder_id,
-        parent_id=body.parent_id,
-        commit=False,
-    )
-    return {
-        "summary": f"已移动文件夹：{folder.name}",
-        "target": {"type": "file_folder", "id": str(folder.id)},
-        "undoable": True,
-        "undo_tool_name": "files.folder.move",
-        "before": before,
-        "after": _文件夹快照(folder),
-        "data": _文件夹快照(folder),
-    }
+async def _管理文件(body: 文件管理参数, context: MCP调用上下文) -> dict[str, Any]:
+    """处理普通文件的整理操作。"""
+    db = _获取MCP会话(context)
+    file_id = body.target_id
+    assert file_id is not None
 
+    if body.action == "rename":
+        if not body.name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rename 必须提供 name")
+        if not body.expected_updated_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rename 必须提供 expected_updated_at")
+        before_record = await _读取普通文件(context, file_id)
+        校验文件更新时间(before_record.updated_at, body.expected_updated_at)
+        before = _普通文件快照(before_record)
+        data = await 重命名文件(
+            db, context.user, file_id=file_id, original_name=body.name, commit=False
+        )
+        after_record = await _读取普通文件(context, file_id)
+        return {
+            "summary": f"已重命名文件：{data.original_name}",
+            "target": {"type": "file", "id": str(data.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _普通文件快照(after_record),
+            "data": _模型JSON(data),
+        }
 
-async def files_folder_delete_handler(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """将普通文件夹移入回收站。"""
-    body = 文件夹ID参数.model_validate(args)
-    before_folder = await _读取文件夹(context, body.folder_id)
-    before = _文件夹快照(before_folder)
-    await 删除文件夹(_获取MCP会话(context), context.user, folder_id=body.folder_id, commit=False)
-    deleted = await _读取文件夹(context, body.folder_id, is_deleted=True)
-    return {
-        "summary": f"已移入回收站：{before_folder.name}",
-        "target": {"type": "file_folder", "id": str(deleted.id)},
-        "undoable": True,
-        "undo_tool_name": "files.folder.restore",
-        "before": before,
-        "after": _文件夹快照(deleted),
-    }
+    if body.action == "move":
+        if not body.expected_updated_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="move 必须提供 expected_updated_at")
+        before_record = await _读取普通文件(context, file_id)
+        校验文件更新时间(before_record.updated_at, body.expected_updated_at)
+        before = _普通文件快照(before_record)
+        data = await 移动文件(
+            db, context.user, file_id=file_id, folder_id=body.parent_id, commit=False
+        )
+        after_record = await _读取普通文件(context, file_id)
+        return {
+            "summary": f"已移动文件：{data.original_name}",
+            "target": {"type": "file", "id": str(data.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _普通文件快照(after_record),
+            "data": _模型JSON(data),
+        }
 
+    if body.action == "delete":
+        before_record = await _读取普通文件(context, file_id)
+        before = _普通文件快照(before_record)
+        await 删除文件(db, context.user, file_id, commit=False)
+        deleted = await _读取普通文件(context, file_id, is_deleted=True)
+        return {
+            "summary": f"已移入回收站：{before_record.original_name}",
+            "target": {"type": "file", "id": str(deleted.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _普通文件快照(deleted),
+        }
 
-async def files_folder_restore_handler(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复普通文件夹。"""
-    body = 文件夹ID参数.model_validate(args)
-    before_folder = await _读取文件夹(context, body.folder_id, is_deleted=True)
-    before = _文件夹快照(before_folder)
-    await 恢复回收站文件夹子树(_获取MCP会话(context), context.user, body.folder_id, commit=False)
-    restored = await _读取文件夹(context, body.folder_id)
-    return {
-        "summary": f"已恢复文件夹：{restored.name}",
-        "target": {"type": "file_folder", "id": str(restored.id)},
-        "undoable": True,
-        "undo_tool_name": "files.folder.delete",
-        "before": before,
-        "after": _文件夹快照(restored),
-        "data": _文件夹快照(restored),
-    }
+    if body.action == "restore":
+        before_record = await _读取普通文件(context, file_id, is_deleted=True)
+        before = _普通文件快照(before_record)
+        await 恢复回收站文件记录(db, context.user, file_id, commit=False)
+        restored = await _读取普通文件(context, file_id)
+        return {
+            "summary": f"已恢复文件：{restored.original_name}",
+            "target": {"type": "file", "id": str(restored.id)},
+            "undoable": True,
+            "undo_tool_name": "files.manage",
+            "before": before,
+            "after": _普通文件快照(restored),
+            "data": _模型JSON(构建文件读取(restored)),
+        }
 
-
-async def files_rename(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """重命名普通文件。"""
-    body = MCP文件重命名参数.model_validate(args)
-    before_record = await _读取普通文件(context, body.file_id)
-    校验文件更新时间(before_record.updated_at, body.expected_updated_at)
-    before = _普通文件快照(before_record)
-    data = await 重命名文件(
-        _获取MCP会话(context),
-        context.user,
-        file_id=body.file_id,
-        original_name=body.original_name,
-        commit=False,
-    )
-    after_record = await _读取普通文件(context, body.file_id)
-    return {
-        "summary": f"已重命名文件：{data.original_name}",
-        "target": {"type": "file", "id": str(data.id)},
-        "undoable": True,
-        "undo_tool_name": "files.file.rename",
-        "before": before,
-        "after": _普通文件快照(after_record),
-        "data": _模型JSON(data),
-    }
-
-
-async def files_move(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """移动普通文件。"""
-    body = MCP文件移动参数.model_validate(args)
-    before_record = await _读取普通文件(context, body.file_id)
-    校验文件更新时间(before_record.updated_at, body.expected_updated_at)
-    before = _普通文件快照(before_record)
-    data = await 移动文件(
-        _获取MCP会话(context),
-        context.user,
-        file_id=body.file_id,
-        folder_id=body.folder_id,
-        commit=False,
-    )
-    after_record = await _读取普通文件(context, body.file_id)
-    return {
-        "summary": f"已移动文件：{data.original_name}",
-        "target": {"type": "file", "id": str(data.id)},
-        "undoable": True,
-        "undo_tool_name": "files.file.move",
-        "before": before,
-        "after": _普通文件快照(after_record),
-        "data": _模型JSON(data),
-    }
-
-
-async def files_delete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """将普通文件移入回收站。"""
-    body = 文件ID参数.model_validate(args)
-    before_record = await _读取普通文件(context, body.file_id)
-    before = _普通文件快照(before_record)
-    await 删除文件(_获取MCP会话(context), context.user, body.file_id, commit=False)
-    deleted = await _读取普通文件(context, body.file_id, is_deleted=True)
-    return {
-        "summary": f"已移入回收站：{before_record.original_name}",
-        "target": {"type": "file", "id": str(deleted.id)},
-        "undoable": True,
-        "undo_tool_name": "files.file.restore",
-        "before": before,
-        "after": _普通文件快照(deleted),
-    }
-
-
-async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复普通文件。"""
-    body = 文件ID参数.model_validate(args)
-    before_record = await _读取普通文件(context, body.file_id, is_deleted=True)
-    before = _普通文件快照(before_record)
-    await 恢复回收站文件记录(_获取MCP会话(context), context.user, body.file_id, commit=False)
-    restored = await _读取普通文件(context, body.file_id)
-    return {
-        "summary": f"已恢复文件：{restored.original_name}",
-        "target": {"type": "file", "id": str(restored.id)},
-        "undoable": True,
-        "undo_tool_name": "files.file.delete",
-        "before": before,
-        "after": _普通文件快照(restored),
-        "data": _模型JSON(构建文件读取(restored)),
-    }
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="文件不支持该操作")
 
 
 注册工具(
     MCP工具定义(
         name="files.list",
+        module="files",
         description="读取资源管理器目录树、当前目录文件夹与文件；文章图片已并入统一目录树，根目录另有动态图片和文娱资源汇总视图。",
         input_schema=文件资源管理器参数.model_json_schema(),
         permission="readonly",
@@ -495,6 +478,7 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="files.search",
+        module="files",
         description="跨文件节点（含文章图片）、文件夹、动态图片和文娱资源搜索。",
         input_schema=文件搜索参数.model_json_schema(),
         permission="readonly",
@@ -503,16 +487,18 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 )
 注册工具(
     MCP工具定义(
-        name="files.metadata.get",
+        name="files.get",
+        module="files",
         description="读取单个文件或文件夹元信息、路径、大小、MIME 和所属业务对象。",
         input_schema=文件元信息参数.model_json_schema(),
         permission="readonly",
-        handler=files_metadata_get,
+        handler=files_get,
     )
 )
 注册工具(
     MCP工具定义(
         name="files.trash.list",
+        module="files",
         description="查看文件节点和文件夹回收站。",
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         permission="readonly",
@@ -521,82 +507,11 @@ async def files_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 )
 注册工具(
     MCP工具定义(
-        name="files.folder.create",
-        description="创建文件夹。",
-        input_schema=MCP文件夹创建参数.model_json_schema(),
+        name="files.manage",
+        module="files",
+        description="整理文件或文件夹：action=create_folder 创建文件夹；rename/move 需 kind、target_id、expected_updated_at，rename 另需 name，move 用 parent_id 指定目标（空值根目录）；delete/restore 只需 kind 与 target_id。动态图片和文娱资源保持只读。",
+        input_schema=文件管理参数.model_json_schema(),
         permission="full",
-        handler=files_folder_create_handler,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.folder.rename",
-        description="重命名文件夹，必须提供 expected_updated_at。",
-        input_schema=MCP文件夹重命名参数.model_json_schema(),
-        permission="full",
-        handler=files_folder_rename_handler,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.folder.move",
-        description="移动文件夹，必须提供 expected_updated_at。",
-        input_schema=MCP文件夹移动参数.model_json_schema(),
-        permission="full",
-        handler=files_folder_move_handler,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.folder.delete",
-        description="将文件夹移入回收站，不执行永久删除。",
-        input_schema=文件夹ID参数.model_json_schema(),
-        permission="full",
-        handler=files_folder_delete_handler,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.folder.restore",
-        description="从回收站恢复文件夹。",
-        input_schema=文件夹ID参数.model_json_schema(),
-        permission="full",
-        handler=files_folder_restore_handler,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.file.rename",
-        description="重命名文件节点，必须提供 expected_updated_at；动态图片和文娱资源保持只读。",
-        input_schema=MCP文件重命名参数.model_json_schema(),
-        permission="full",
-        handler=files_rename,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.file.move",
-        description="移动文件节点到目标文件夹，必须提供 expected_updated_at。",
-        input_schema=MCP文件移动参数.model_json_schema(),
-        permission="full",
-        handler=files_move,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.file.delete",
-        description="将文件节点移入回收站，不执行永久删除。",
-        input_schema=文件ID参数.model_json_schema(),
-        permission="full",
-        handler=files_delete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="files.file.restore",
-        description="从回收站恢复文件节点。",
-        input_schema=文件ID参数.model_json_schema(),
-        permission="full",
-        handler=files_restore,
+        handler=files_manage,
     )
 )

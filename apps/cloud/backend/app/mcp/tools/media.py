@@ -77,6 +77,13 @@ class 文娱元信息更新参数(文娱ID参数):
     is_visible: bool | None = Field(default=None, description="公开可见性")
 
 
+class 文娱管理参数(BaseModel):
+    """文娱回收站操作参数。"""
+
+    action: Literal["delete", "restore"] = Field(description="delete 移入回收站，restore 从回收站恢复")
+    media_id: str = Field(description="文娱条目 ID")
+
+
 def _获取MCP会话(context: MCP调用上下文):
     """获取当前 MCP 运行时数据库会话。"""
     if context.db is None:
@@ -250,7 +257,7 @@ async def media_create(args: dict[str, Any], context: MCP调用上下文) -> dic
         "summary": f"已创建文娱条目：{item.title}",
         "target": {"type": "media", "id": str(item.id)},
         "undoable": True,
-        "undo_tool_name": "media.delete",
+        "undo_tool_name": "media.manage",
         "after": item.model_dump(mode="json"),
         "data": _文娱读取(item),
     }
@@ -277,29 +284,24 @@ async def media_metadata_update(args: dict[str, Any], context: MCP调用上下�
     }
 
 
-async def media_delete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """将当前用户文娱条目移入回收站。"""
-    body = 文娱ID参数.model_validate(args)
+async def media_manage(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """统一处理文娱条目移入回收站与恢复。"""
+    body = 文娱管理参数.model_validate(args)
     db = _获取MCP会话(context)
-    item = await get_media_or_404(db, context.user, body.media_id)
-    before = _文娱元信息快照(item)
-    title = item.title
-    await 删除文娱(db, context.user, body.media_id, permanent=False)
-    deleted = await 获取已删文娱或404(db, context.user, body.media_id)
-    return {
-        "summary": f"已移入回收站：{title}",
-        "target": {"type": "media", "id": str(deleted.id)},
-        "undoable": True,
-        "undo_tool_name": "media.restore",
-        "before": before,
-        "after": _文娱元信息快照(deleted),
-    }
-
-
-async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复当前用户文娱条目。"""
-    body = 文娱ID参数.model_validate(args)
-    db = _获取MCP会话(context)
+    if body.action == "delete":
+        item = await get_media_or_404(db, context.user, body.media_id)
+        before = _文娱元信息快照(item)
+        title = item.title
+        await 删除文娱(db, context.user, body.media_id, permanent=False)
+        deleted = await 获取已删文娱或404(db, context.user, body.media_id)
+        return {
+            "summary": f"已移入回收站：{title}",
+            "target": {"type": "media", "id": str(deleted.id)},
+            "undoable": True,
+            "undo_tool_name": "media.manage",
+            "before": before,
+            "after": _文娱元信息快照(deleted),
+        }
     before_item = await 获取已删文娱或404(db, context.user, body.media_id)
     before = _文娱元信息快照(before_item)
     restored = await 恢复文娱(db, context.user, body.media_id)
@@ -308,7 +310,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
         "summary": f"已恢复文娱条目：{restored.title}",
         "target": {"type": "media", "id": str(restored.id)},
         "undoable": True,
-        "undo_tool_name": "media.delete",
+        "undo_tool_name": "media.manage",
         "before": before,
         "after": _文娱元信息快照(after_item),
         "data": _文娱读取(restored),
@@ -318,6 +320,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="media.list",
+        module="media",
         description="查询当前用户文娱条目列表，支持分类、状态、评分、标签和关键词筛选。",
         input_schema=文娱列表参数.model_json_schema(),
         permission="readonly",
@@ -327,6 +330,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="media.facets.get",
+        module="media",
         description="聚合读取当前用户文娱库的类型、子分类、标签、个人标签和创作者统计。",
         input_schema=文娱聚合筛选参数.model_json_schema(),
         permission="readonly",
@@ -336,6 +340,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="media.get",
+        module="media",
         description="读取当前用户的一条文娱条目详情。",
         input_schema=文娱ID参数.model_json_schema(),
         permission="readonly",
@@ -345,6 +350,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="media.create",
+        module="media",
         description="手动创建当前用户文娱条目，不绑定封面资源；可通过撤销软删除新建条目。",
         input_schema=文娱条目创建.model_json_schema(),
         permission="full",
@@ -354,6 +360,7 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="media.metadata.update",
+        module="media",
         description="更新当前用户文娱条目的标题、状态、评分、简介和标签等低风险元信息，必须提供 expected_updated_at。",
         input_schema=文娱元信息更新参数.model_json_schema(),
         permission="full",
@@ -362,19 +369,11 @@ async def media_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 )
 注册工具(
     MCP工具定义(
-        name="media.delete",
-        description="将当前用户的一条文娱条目移入回收站，只执行软删除，不执行永久删除。",
-        input_schema=文娱ID参数.model_json_schema(),
+        name="media.manage",
+        module="media",
+        description="管理文娱回收站：action=delete 移入回收站，action=restore 恢复，只执行软删除。",
+        input_schema=文娱管理参数.model_json_schema(),
         permission="full",
-        handler=media_delete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="media.restore",
-        description="从回收站恢复当前用户的一条文娱条目。",
-        input_schema=文娱ID参数.model_json_schema(),
-        permission="full",
-        handler=media_restore,
+        handler=media_manage,
     )
 )

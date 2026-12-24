@@ -18,25 +18,49 @@ from starlette.types import Receive, Scope, Send
 from app.core.config import settings
 from app.mcp import tools as _tools  # noqa: F401
 from app.mcp.auth import 设备令牌校验器
-from app.mcp.registry import 列出工具
+from app.mcp.registry import MCP工具权限, 列出工具
 from app.mcp.runtime import 从声明构建MCP上下文, 执行MCP工具
 
 MCP令牌校验器 = 设备令牌校验器()
+
+
+def _当前工具过滤() -> tuple[MCP工具权限 | None, frozenset[str] | None]:
+    """按当前 MCP 令牌的权限范围与模块限制解析工具过滤条件。"""
+    access_token = get_access_token()
+    if access_token is None:
+        return "readonly", None
+    scopes = set(access_token.scopes or [])
+    permission: MCP工具权限 | None = None if "mcp_full" in scopes else "readonly"
+    claims = access_token.claims or {}
+    raw_modules = claims.get("mcp_modules")
+    modules = (
+        frozenset(str(item) for item in raw_modules)
+        if isinstance(raw_modules, list)
+        else None
+    )
+    return permission, modules
 
 
 async def _列出MCP工具(
     _上下文: ServerRequestContext[Any],
     _参数: types.PaginatedRequestParams | None,
 ) -> types.ListToolsResult:
-    """列出 MCP 工具。"""
+    """按令牌权限与模块限制列出 MCP 工具。"""
+    permission, modules = _当前工具过滤()
     return types.ListToolsResult(
         tools=[
             types.Tool(
                 name=tool.name,
                 description=tool.description,
                 input_schema=tool.input_schema,
+                annotations=types.ToolAnnotations(
+                    readOnlyHint=tool.permission == "readonly",
+                    destructiveHint=False,
+                    idempotentHint=tool.permission == "readonly",
+                    openWorldHint=False,
+                ),
             )
-            for tool in 列出工具()
+            for tool in 列出工具(permission=permission, modules=modules)
         ]
     )
 

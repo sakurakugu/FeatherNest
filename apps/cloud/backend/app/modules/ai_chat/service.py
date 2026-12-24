@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp.context import MCP调用上下文
-from app.mcp.registry import 从OpenAI工具名解析, 构建OpenAI工具定义, 获取工具
+from app.mcp.registry import 从OpenAI工具名解析, 构建OpenAI工具定义, 列出工具模块, 获取工具
 from app.mcp.runtime import 执行MCP工具
 from app.modules.ai_chat.models import AI调用日志, AI设置
 from app.modules.ai_chat.provider import AI单轮结果, 校验供应商响应, 读取供应商流
@@ -36,6 +36,7 @@ from app.modules.ai_chat.schemas import (
     AI设置更新,
     AI测试请求,
     AI测试响应,
+    AI工具模块信息,
 )
 from app.modules.users.models import 用户
 from app.shared.db.sorting import 中文自然排序
@@ -118,13 +119,22 @@ async def 更新AI设置(db: AsyncSession, body: AI设置更新) -> AI设置读�
         setting.secret_updated_at = _当前时间()
     await db.flush()
     logger.info(
-        "AI 配置已更新 protocol=%s model=%s tool_scope=%s secret_changed=%s",
+        "AI 配置已更新 protocol=%s model=%s tool_scope=%s tool_modules=%s secret_changed=%s",
         setting.api_format,
         setting.model,
         setting.tool_scope,
+        setting.tool_modules,
         body.secret is not None,
     )
     return _设置响应(setting)
+
+
+def 列出AI工具模块() -> list[AI工具模块信息]:
+    """列出可启用的内置工具模块。"""
+    return [
+        AI工具模块信息(id=item.id, name=item.name, description=item.description)
+        for item in 列出工具模块()
+    ]
 
 
 async def 发现AI模型(db: AsyncSession, body: AI模型发现请求) -> list[AI模型读取]:
@@ -203,7 +213,10 @@ def _构建工具(config: AI运行配置, use_tools: bool) -> list[dict[str, Any
     """按运行配置过滤工具定义。"""
     if not use_tools or config.tool_scope == "off":
         return []
-    return 构建OpenAI工具定义(permission="readonly" if config.tool_scope == "readonly" else None)
+    return 构建OpenAI工具定义(
+        permission="readonly" if config.tool_scope == "readonly" else None,
+        modules=config.tool_modules,
+    )
 
 
 async def _执行工具(
@@ -218,12 +231,26 @@ async def _执行工具(
         config.tool_scope == "readonly" and tool.permission != "readonly"
     ):
         raise ValueError("当前 AI 工具权限不足")
+    if config.tool_modules is not None and tool.module not in config.tool_modules:
+        raise ValueError("当前 AI 未启用该工具模块")
     arguments = json.loads(call.get("arguments") or "{}")
     if not isinstance(arguments, dict):
         raise ValueError("工具参数必须是 JSON 对象")
-    logger.info("AI 工具调用 tool=%s scope=%s", tool.name, config.tool_scope)
+    logger.info(
+        "AI 工具调用 tool=%s scope=%s modules=%s",
+        tool.name,
+        config.tool_scope,
+        config.tool_modules,
+    )
     return await 执行MCP工具(
-        tool.name, arguments, MCP调用上下文(user=user, device_session=None, source="ai_chat")
+        tool.name,
+        arguments,
+        MCP调用上下文(
+            user=user,
+            device_session=None,
+            source="ai_chat",
+            modules=frozenset(config.tool_modules) if config.tool_modules is not None else None,
+        ),
     )
 
 

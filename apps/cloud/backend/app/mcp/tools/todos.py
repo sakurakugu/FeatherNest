@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.mcp.context import MCP调用上下文
@@ -42,10 +43,23 @@ class 待办ID参数(BaseModel):
     todo_id: str = Field(description="待办 ID")
 
 
-class 待办完成参数(待办ID参数):
-    """完成或撤销完成参数。"""
+class 待办更新参数(TodoUpdate):
+    """待办更新、完成或取消完成参数。"""
 
-    occurred_on: date | None = Field(default=None, description="按本地日期记录，格式 YYYY-MM-DD")
+    action: Literal["update", "complete", "uncomplete"] = Field(
+        default="update", description="操作类型：update 普通更新，complete 完成，uncomplete 取消完成"
+    )
+    todo_id: str = Field(description="待办 ID")
+    occurred_on: date | None = Field(
+        default=None, description="完成或取消完成的本地日期，格式 YYYY-MM-DD，仅 complete/uncomplete 使用"
+    )
+
+
+class 待办管理参数(BaseModel):
+    """待办回收站操作参数。"""
+
+    action: Literal["delete", "restore"] = Field(description="delete 移入回收站，restore 从回收站恢复")
+    todo_id: str = Field(description="待办 ID")
 
 
 def _待办读取(todo: Any) -> dict[str, Any]:
@@ -95,22 +109,30 @@ async def todos_create(args: dict[str, Any], context: MCP调用上下文) -> dic
         "summary": f"已创建待办：{todo.title}",
         "target": {"type": "todo", "id": str(todo.id)},
         "undoable": True,
-        "undo_tool_name": "todos.delete",
+        "undo_tool_name": "todos.manage",
         "after": after,
         "data": after,
     }
 
 
 async def todos_update(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """更新待办。"""
-    todo_id = str(args.get("todo_id") or "")
-    if not todo_id:
-        raise ValueError("缺少 todo_id")
-    body = TodoUpdate.model_validate({key: value for key, value in args.items() if key != "todo_id"})
+    """统一处理待办普通更新、完成与取消完成。"""
+    body = 待办更新参数.model_validate(args)
     db = _获取MCP会话(context)
-    before_todo = await get_todo_or_404(db, context.user, todo_id)
+
+    if body.action != "update":
+        extra_fields = body.model_fields_set - {"action", "todo_id", "occurred_on"}
+        if extra_fields:
+            raise HTTPException(400, "完成或取消完成只接受 todo_id 与 occurred_on")
+        return await _处理待办完成动作(body, context, args)
+
+    if body.occurred_on is not None:
+        raise HTTPException(400, "occurred_on 仅用于 complete 或 uncomplete")
+    provided = body.model_dump(include=set(TodoUpdate.model_fields), exclude_unset=True)
+    update_body = TodoUpdate.model_validate(provided)
+    before_todo = await get_todo_or_404(db, context.user, body.todo_id)
     before = _待办读取(before_todo)
-    todo = await update_todo(db, context.user, todo_id, body)
+    todo = await update_todo(db, context.user, body.todo_id, update_body)
     after = _待办读取(todo)
     return {
         "summary": f"已更新待办：{todo.title}",
@@ -123,38 +145,31 @@ async def todos_update(args: dict[str, Any], context: MCP调用上下文) -> dic
     }
 
 
-async def todos_complete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """完成待办。"""
-    body = 待办完成参数.model_validate(args)
+async def _处理待办完成动作(
+    body: 待办更新参数, context: MCP调用上下文, args: dict[str, Any]
+) -> dict[str, Any]:
+    """处理待办的完成与取消完成。"""
     db = _获取MCP会话(context)
     before_todo = await get_todo_or_404(db, context.user, body.todo_id)
     before = _待办读取(before_todo)
-    actual_occurred_on = body.occurred_on or _local_today()
-    args["occurred_on"] = actual_occurred_on.isoformat()
-    todo = await complete_todo(db, context.user, body.todo_id, occurred_on=actual_occurred_on)
-    after = _待办读取(todo)
-    undoable = before != after or body.occurred_on is not None
-    return {
-        "summary": f"已完成待办：{todo.title}",
-        "target": {"type": "todo", "id": str(todo.id)},
-        "undoable": undoable,
-        "undo_tool_name": "todos.uncomplete",
-        "before": before,
-        "after": after,
-        "data": after,
-    }
 
+    if body.action == "complete":
+        actual_occurred_on = body.occurred_on or _local_today()
+        args["occurred_on"] = actual_occurred_on.isoformat()
+        todo = await complete_todo(db, context.user, body.todo_id, occurred_on=actual_occurred_on)
+        after = _待办读取(todo)
+        undoable = before != after or body.occurred_on is not None
+        return {
+            "summary": f"已完成待办：{todo.title}",
+            "target": {"type": "todo", "id": str(todo.id)},
+            "undoable": undoable,
+            "undo_tool_name": "todos.update",
+            "before": before,
+            "after": after,
+            "data": after,
+        }
 
-async def todos_uncomplete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """撤销待办完成记录。"""
-    body = 待办完成参数.model_validate(args)
-    db = _获取MCP会话(context)
-    before_todo = await get_todo_or_404(db, context.user, body.todo_id)
-    before = _待办读取(before_todo)
-    actual_occurred_on = body.occurred_on or await _获取最近完成日(
-        db,
-        todo_id=before_todo.id,
-    )
+    actual_occurred_on = body.occurred_on or await _获取最近完成日(db, todo_id=before_todo.id)
     args["occurred_on"] = actual_occurred_on.isoformat() if actual_occurred_on else None
     todo = await 取消完成待办(db, context.user, body.todo_id, occurred_on=actual_occurred_on)
     after = _待办读取(todo)
@@ -163,37 +178,32 @@ async def todos_uncomplete(args: dict[str, Any], context: MCP调用上下文) ->
         "summary": f"已撤销待办完成：{todo.title}",
         "target": {"type": "todo", "id": str(todo.id)},
         "undoable": undoable,
-        "undo_tool_name": "todos.complete",
+        "undo_tool_name": "todos.update",
         "before": before,
         "after": after,
         "data": after,
     }
 
 
-async def todos_delete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """软删除待办。"""
-    body = 待办ID参数.model_validate(args)
+async def todos_manage(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """统一处理待办移入回收站与恢复。"""
+    body = 待办管理参数.model_validate(args)
     db = _获取MCP会话(context)
-    todo = await get_todo_or_404(db, context.user, body.todo_id)
-    title = todo.title
-    target_id = str(todo.id)
-    before = _待办读取(todo)
-    await delete_todo(db, context.user, body.todo_id, permanent=False)
-    deleted_todo = await 获取已删待办或404(db, context.user, body.todo_id)
-    return {
-        "summary": f"已移入回收站：{title}",
-        "target": {"type": "todo", "id": target_id},
-        "undoable": True,
-        "undo_tool_name": "todos.restore",
-        "before": before,
-        "after": _待办读取(deleted_todo),
-    }
-
-
-async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复待办。"""
-    body = 待办ID参数.model_validate(args)
-    db = _获取MCP会话(context)
+    if body.action == "delete":
+        todo = await get_todo_or_404(db, context.user, body.todo_id)
+        title = todo.title
+        target_id = str(todo.id)
+        before = _待办读取(todo)
+        await delete_todo(db, context.user, body.todo_id, permanent=False)
+        deleted_todo = await 获取已删待办或404(db, context.user, body.todo_id)
+        return {
+            "summary": f"已移入回收站：{title}",
+            "target": {"type": "todo", "id": target_id},
+            "undoable": True,
+            "undo_tool_name": "todos.manage",
+            "before": before,
+            "after": _待办读取(deleted_todo),
+        }
     before_todo = await 获取已删待办或404(db, context.user, body.todo_id)
     before = _待办读取(before_todo)
     todo = await restore_todo(db, context.user, body.todo_id)
@@ -202,7 +212,7 @@ async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> di
         "summary": f"已恢复待办：{todo.title}",
         "target": {"type": "todo", "id": str(todo.id)},
         "undoable": True,
-        "undo_tool_name": "todos.delete",
+        "undo_tool_name": "todos.manage",
         "before": before,
         "after": after,
         "data": after,
@@ -212,6 +222,7 @@ async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="todos.list",
+        module="todos",
         description="查询当前用户的待办列表。",
         input_schema=待办列表参数.model_json_schema(),
         permission="readonly",
@@ -221,6 +232,7 @@ async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="todos.get",
+        module="todos",
         description="读取当前用户的一条待办详情。",
         input_schema=待办ID参数.model_json_schema(),
         permission="readonly",
@@ -230,6 +242,7 @@ async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="todos.create",
+        module="todos",
         description="为当前用户创建一条待办。",
         input_schema=TodoCreate.model_json_schema(),
         permission="full",
@@ -239,50 +252,20 @@ async def todos_restore(args: dict[str, Any], context: MCP调用上下文) -> di
 注册工具(
     MCP工具定义(
         name="todos.update",
-        description="更新当前用户的一条待办。必须提供 todo_id，其余字段按需提供。",
-        input_schema={
-            "type": "object",
-            "properties": {"todo_id": {"type": "string"}, **TodoUpdate.model_json_schema()["properties"]},
-            "required": ["todo_id"],
-            "additionalProperties": False,
-        },
+        module="todos",
+        description="更新当前用户待办：action=update 普通更新字段；action=complete 完成待办；action=uncomplete 撤销完成记录。complete/uncomplete 可指定 occurred_on，且只接受 todo_id 与该参数。",
+        input_schema=待办更新参数.model_json_schema(),
         permission="full",
         handler=todos_update,
     )
 )
 注册工具(
     MCP工具定义(
-        name="todos.complete",
-        description="完成当前用户的一条待办，可选指定 occurred_on。",
-        input_schema=待办完成参数.model_json_schema(),
+        name="todos.manage",
+        module="todos",
+        description="管理待办回收站：action=delete 移入回收站，action=restore 从回收站恢复，不执行永久删除。",
+        input_schema=待办管理参数.model_json_schema(),
         permission="full",
-        handler=todos_complete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="todos.uncomplete",
-        description="撤销当前用户一条待办的完成记录，可选指定 occurred_on。",
-        input_schema=待办完成参数.model_json_schema(),
-        permission="full",
-        handler=todos_uncomplete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="todos.delete",
-        description="将当前用户的一条待办移入回收站，不执行永久删除。",
-        input_schema=待办ID参数.model_json_schema(),
-        permission="full",
-        handler=todos_delete,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="todos.restore",
-        description="从回收站恢复当前用户的一条待办。",
-        input_schema=待办ID参数.model_json_schema(),
-        permission="full",
-        handler=todos_restore,
+        handler=todos_manage,
     )
 )

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +64,8 @@ class 用户设备会话(Base):
         Enum(设备会话范围, name="devicesessionscope"),
         nullable=False,
     )
+    # MCP 令牌可用的工具模块；为空表示启用全部模块。
+    mcp_modules: Mapped[list[str] | None] = mapped_column(JSONB)
     client_version: Mapped[str | None] = mapped_column(String(50))
     platform: Mapped[str | None] = mapped_column(String(50))
     webdav_root_folder_id: Mapped[UUID | None] = mapped_column(

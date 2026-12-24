@@ -114,6 +114,49 @@ class 资料转待办参数(BaseModel):
     tags: list[str] | None = Field(default=None, description="待办标签，默认沿用资料标签")
 
 
+class 资料转换参数(BaseModel):
+    """把现有资料复制转换为资料库条目、文章或待办的统一参数。"""
+
+    target: Literal["material", "article", "todo"] = Field(
+        description="转换目标：material 复制为新资料，article 生成私有文章，todo 生成待办"
+    )
+    material_id: str = Field(description="来源资料 ID")
+    type: 资料类型参数 | None = Field(default=None, description="target=material 时的目标类型，默认沿用来源")
+    title: str | None = Field(default=None, max_length=300, description="目标标题，默认沿用来源")
+    content_text: str | None = Field(default=None, description="target=material 时的目标正文")
+    note: str | None = Field(default=None, description="target=material 时的目标备注")
+    status: 资料状态参数 | None = Field(
+        default=None, description="target=material 时的目标状态，未提供时默认为 pending"
+    )
+    tags: list[str] | None = Field(default=None, description="目标资料或待办标签，默认沿用来源标签")
+    include_assets: bool = Field(
+        default=True, description="target=material/article 时是否沿用附件关系或写入附件链接"
+    )
+    content: str | None = Field(
+        default=None, description="target=article 时的文章正文，默认由资料正文、备注和附件链接组合"
+    )
+    excerpt: str | None = Field(default=None, max_length=500, description="target=article 时的文章摘要")
+    cover_url: str | None = Field(default=None, max_length=500, description="target=article 时的文章封面")
+    category_id: UUID | None = Field(default=None, description="target=article 时的文章分类 ID")
+    tag_ids: list[UUID] | None = Field(default=None, description="target=article 时的文章标签 ID，提供后优先使用")
+    tag_names: list[str] | None = Field(
+        default=None, description="target=article 时的文章标签名称，默认沿用资料标签并自动创建缺失标签"
+    )
+    description: str | None = Field(
+        default=None, description="target=todo 时的待办描述，默认由资料正文、备注和附件链接组合"
+    )
+    importance: int = Field(default=33, ge=0, le=100, description="target=todo 时的重要程度")
+    urgency: int = Field(default=33, ge=0, le=100, description="target=todo 时的紧急程度")
+    is_pinned: bool = Field(default=False, description="target=todo 时是否置顶")
+
+
+class 资料管理参数(BaseModel):
+    """资料库回收站操作参数。"""
+
+    action: Literal["delete", "restore"] = Field(description="delete 移入回收站，restore 从回收站恢复")
+    material_id: str = Field(description="资料 ID")
+
+
 def _获取MCP会话(context: MCP调用上下文):
     """获取当前 MCP 运行时数据库会话。"""
     if context.db is None:
@@ -329,15 +372,35 @@ async def materials_create(args: dict[str, Any], context: MCP调用上下文) ->
         "summary": f"已创建资料：{created.title or created.content_text or created.note or str(created.id)}",
         "target": {"type": "material", "id": str(created.id)},
         "undoable": True,
-        "undo_tool_name": "materials.delete",
+        "undo_tool_name": "materials.manage",
         "after": _资料快照(material),
         "data": _资料读取(created, include_asset_detail=True),
     }
 
 
-async def materials_convert_to_material(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+async def materials_convert(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """把一条现有资料转换为新的资料库条目、文章或待办。"""
+    body = 资料转换参数.model_validate(args)
+    provided = body.model_dump(exclude_unset=True)
+    provided.pop("target", None)
+    if body.target == "material":
+        payload = 资料转资料库参数.model_validate(
+            {key: provided[key] for key in provided if key in 资料转资料库参数.model_fields}
+        )
+        return await _转换资料(payload, context)
+    if body.target == "article":
+        payload = 资料转文章参数.model_validate(
+            {key: provided[key] for key in provided if key in 资料转文章参数.model_fields}
+        )
+        return await _转换文章(payload, context)
+    payload = 资料转待办参数.model_validate(
+        {key: provided[key] for key in provided if key in 资料转待办参数.model_fields}
+    )
+    return await _转换待办(payload, context)
+
+
+async def _转换资料(body: 资料转资料库参数, context: MCP调用上下文) -> dict[str, Any]:
     """把一条资料复制转换为新的资料库条目。"""
-    body = 资料转资料库参数.model_validate(args)
     db = _获取MCP会话(context)
     source = await get_material_or_404(db, context.user, body.material_id)
     payload = 资料创建(
@@ -356,15 +419,14 @@ async def materials_convert_to_material(args: dict[str, Any], context: MCP调用
         "target": {"type": "material", "id": str(created.id)},
         "source": {"type": "material", "id": str(source.id)},
         "undoable": True,
-        "undo_tool_name": "materials.delete",
+        "undo_tool_name": "materials.manage",
         "after": _资料快照(material),
         "data": _资料读取(created, include_asset_detail=True),
     }
 
 
-async def materials_convert_to_article(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+async def _转换文章(body: 资料转文章参数, context: MCP调用上下文) -> dict[str, Any]:
     """把一条资料转换为新文章。"""
-    body = 资料转文章参数.model_validate(args)
     db = _获取MCP会话(context)
     source = await get_material_or_404(db, context.user, body.material_id)
     tag_ids = body.tag_ids
@@ -387,7 +449,7 @@ async def materials_convert_to_article(args: dict[str, Any], context: MCP调用�
         "target": {"type": "article", "id": str(article.id)},
         "source": {"type": "material", "id": str(source.id)},
         "undoable": True,
-        "undo_tool_name": "articles.delete",
+        "undo_tool_name": "operations.undo",
         "after": {
             "id": str(article.id),
             "title": article.title,
@@ -405,9 +467,8 @@ async def materials_convert_to_article(args: dict[str, Any], context: MCP调用�
     }
 
 
-async def materials_convert_to_todo(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+async def _转换待办(body: 资料转待办参数, context: MCP调用上下文) -> dict[str, Any]:
     """把一条资料转换为新待办。"""
-    body = 资料转待办参数.model_validate(args)
     db = _获取MCP会话(context)
     source = await get_material_or_404(db, context.user, body.material_id)
     todo = await create_todo(
@@ -428,7 +489,7 @@ async def materials_convert_to_todo(args: dict[str, Any], context: MCP调用上�
         "target": {"type": "todo", "id": str(todo.id)},
         "source": {"type": "material", "id": str(source.id)},
         "undoable": True,
-        "undo_tool_name": "todos.delete",
+        "undo_tool_name": "todos.manage",
         "after": data,
         "data": data,
     }
@@ -454,29 +515,24 @@ async def materials_update(args: dict[str, Any], context: MCP调用上下文) ->
     }
 
 
-async def materials_delete(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """将当前用户资料库条目移入回收站。"""
-    body = 资料ID参数.model_validate(args)
+async def materials_manage(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+    """统一处理资料移入回收站与恢复。"""
+    body = 资料管理参数.model_validate(args)
     db = _获取MCP会话(context)
-    material = await get_material_or_404(db, context.user, body.material_id)
-    before = _资料快照(material)
-    summary_text = material.title or material.content_text or material.note or str(material.id)
-    await 删除资料(db, context.user, body.material_id, permanent=False)
-    deleted = await 获取已删资料或404(db, context.user, body.material_id)
-    return {
-        "summary": f"已移入回收站：{summary_text}",
-        "target": {"type": "material", "id": str(deleted.id)},
-        "undoable": True,
-        "undo_tool_name": "materials.restore",
-        "before": before,
-        "after": _资料快照(deleted),
-    }
-
-
-async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """从回收站恢复当前用户资料库条目。"""
-    body = 资料ID参数.model_validate(args)
-    db = _获取MCP会话(context)
+    if body.action == "delete":
+        material = await get_material_or_404(db, context.user, body.material_id)
+        before = _资料快照(material)
+        summary_text = material.title or material.content_text or material.note or str(material.id)
+        await 删除资料(db, context.user, body.material_id, permanent=False)
+        deleted = await 获取已删资料或404(db, context.user, body.material_id)
+        return {
+            "summary": f"已移入回收站：{summary_text}",
+            "target": {"type": "material", "id": str(deleted.id)},
+            "undoable": True,
+            "undo_tool_name": "materials.manage",
+            "before": before,
+            "after": _资料快照(deleted),
+        }
     before_material = await 获取已删资料或404(db, context.user, body.material_id)
     before = _资料快照(before_material)
     restored = await 恢复资料(db, context.user, body.material_id)
@@ -485,7 +541,7 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
         "summary": f"已恢复资料：{restored.title or restored.content_text or restored.note or str(restored.id)}",
         "target": {"type": "material", "id": str(restored.id)},
         "undoable": True,
-        "undo_tool_name": "materials.delete",
+        "undo_tool_name": "materials.manage",
         "before": before,
         "after": _资料快照(after_material),
         "data": _资料读取(restored, include_asset_detail=True),
@@ -495,6 +551,7 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 注册工具(
     MCP工具定义(
         name="materials.list",
+        module="materials",
         description="查询当前用户资料库列表，支持状态、类型、标签、关键词和回收站筛选，列表仅返回附件关系摘要。",
         input_schema=资料列表参数.model_json_schema(),
         permission="readonly",
@@ -504,6 +561,7 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 注册工具(
     MCP工具定义(
         name="materials.get",
+        module="materials",
         description="读取当前用户的一条资料库详情，包括标签和附件关系。",
         input_schema=资料ID参数.model_json_schema(),
         permission="readonly",
@@ -513,6 +571,7 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 注册工具(
     MCP工具定义(
         name="materials.tags.list",
+        module="materials",
         description="查看当前用户资料库标签统计，可选择统计回收站标签。",
         input_schema=资料标签列表参数.model_json_schema(),
         permission="readonly",
@@ -522,6 +581,7 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 注册工具(
     MCP工具定义(
         name="materials.create",
+        module="materials",
         description="为当前用户创建文本、链接、图片或文件资料，可通过撤销软删除新建资料。",
         input_schema=资料创建.model_json_schema(),
         permission="full",
@@ -530,34 +590,8 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 )
 注册工具(
     MCP工具定义(
-        name="materials.convert.to_material",
-        description="把一条现有资料复制转换为新的资料库条目，默认保留标题、正文、备注、标签和附件关系。",
-        input_schema=资料转资料库参数.model_json_schema(),
-        permission="full",
-        handler=materials_convert_to_material,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="materials.convert.to_article",
-        description="把一条现有资料转换为新文章，默认生成私有文章，并可沿用资料标签创建或复用文章标签。",
-        input_schema=资料转文章参数.model_json_schema(),
-        permission="full",
-        handler=materials_convert_to_article,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="materials.convert.to_todo",
-        description="把一条现有资料转换为新待办，默认沿用资料标题、正文、备注和标签。",
-        input_schema=资料转待办参数.model_json_schema(),
-        permission="full",
-        handler=materials_convert_to_todo,
-    )
-)
-注册工具(
-    MCP工具定义(
         name="materials.update",
+        module="materials",
         description="更新当前用户资料库条目的标题、正文、备注、状态、标签或附件关系，必须提供 expected_updated_at。",
         input_schema=资料更新参数.model_json_schema(),
         permission="full",
@@ -566,19 +600,21 @@ async def materials_restore(args: dict[str, Any], context: MCP调用上下文) -
 )
 注册工具(
     MCP工具定义(
-        name="materials.delete",
-        description="将当前用户的一条资料库条目移入回收站，不执行永久删除。",
-        input_schema=资料ID参数.model_json_schema(),
+        name="materials.convert",
+        module="materials",
+        description="把一条现有资料转换为 target=material（资料库条目）、article（私有文章）或 todo（待办），各目标的字段按需提供。",
+        input_schema=资料转换参数.model_json_schema(),
         permission="full",
-        handler=materials_delete,
+        handler=materials_convert,
     )
 )
 注册工具(
     MCP工具定义(
-        name="materials.restore",
-        description="从回收站恢复当前用户的一条资料库条目。",
-        input_schema=资料ID参数.model_json_schema(),
+        name="materials.manage",
+        module="materials",
+        description="管理资料回收站：action=delete 移入回收站，action=restore 从回收站恢复，不执行永久删除。",
+        input_schema=资料管理参数.model_json_schema(),
         permission="full",
-        handler=materials_restore,
+        handler=materials_manage,
     )
 )

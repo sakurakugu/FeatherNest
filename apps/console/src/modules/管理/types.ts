@@ -167,7 +167,14 @@ export interface AIConfig {
   system_prompt: string
   reasoning_effort: string
   tool_scope: 'off' | 'readonly' | 'full'
+  tool_modules: string[] | null
   max_tool_rounds: number
+}
+
+export interface AIToolModule {
+  id: string
+  name: string
+  description: string
 }
 
 export type AIConfigPayload = AIConfig & { secret?: string }
@@ -226,6 +233,7 @@ export type MCPScope = 'mcp_readonly' | 'mcp_full'
 export interface MCPTokenCreatePayload {
   device_name: string
   scope: MCPScope
+  mcp_modules?: string[] | null
   client_version?: string | null
   platform?: string | null
 }
@@ -235,6 +243,7 @@ export interface MCPDeviceSession {
   device_name: string
   device_type: 'mcp'
   scope: MCPScope
+  mcp_modules: string[] | null
   client_version: string | null
   platform: string | null
   last_ip: string | null

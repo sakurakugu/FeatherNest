@@ -289,25 +289,7 @@ async def articles_list(args: dict[str, Any], context: MCP调用上下文) -> di
     }
 
 
-async def articles_summary_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """读取文章元信息和摘要，不返回正文。"""
-    body = 文章ID参数.model_validate(args)
-    article = await 获取我的文章(_获取MCP会话(context), body.article_id, context.user)
-    return _文章元信息(article)
-
-
-async def articles_outline_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
-    """读取文章 Markdown 标题大纲。"""
-    body = 文章ID参数.model_validate(args)
-    article = await 获取我的文章(_获取MCP会话(context), body.article_id, context.user)
-    return {
-        "article": _文章元信息(article),
-        "outline": 解析Markdown大纲(article.content),
-        "content_summary": 构建正文摘要(article.content),
-    }
-
-
-async def articles_content_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
+async def articles_get(args: dict[str, Any], context: MCP调用上下文) -> dict[str, Any]:
     """按需读取文章正文。"""
     body = 文章内容读取参数.model_validate(args)
     article = await 获取我的文章(_获取MCP会话(context), body.article_id, context.user)
@@ -372,7 +354,7 @@ async def articles_create(args: dict[str, Any], context: MCP调用上下文) -> 
         "summary": f"已创建文章：{article.title}",
         "target": {"type": "article", "id": str(article.id)},
         "undoable": True,
-        "undo_tool_name": "articles.delete",
+        "undo_tool_name": "operations.undo",
         "after": after,
         "data": _文章元信息(article),
     }
@@ -482,48 +464,27 @@ async def articles_content_patch(args: dict[str, Any], context: MCP调用上下�
 注册工具(
     MCP工具定义(
         name="articles.list",
+        module="articles",
         description="查询当前用户未删除文章列表，只返回元信息和摘要，不返回正文。",
         input_schema=文章列表参数.model_json_schema(),
         permission="readonly",
         handler=articles_list,
     )
 )
-注册工具(MCP工具定义(name="blogs.list", description="管理当前用户博客发布快照，查看文章版本及待发布修改。",
-                    input_schema=博客管理参数.model_json_schema(), permission="readonly", handler=blogs_list))
-注册工具(MCP工具定义(name="blogs.publish", description="显式发布文章完整快照，必须提供读取到的 expected_revision；保存文章不会自动发布。",
-                    input_schema=博客发布参数.model_json_schema(), permission="full", handler=blogs_publish))
-注册工具(MCP工具定义(name="blogs.withdraw", description="撤下博客，保留文章、最近一次发布快照及互动统计。",
-                    input_schema=文章ID参数.model_json_schema(), permission="full", handler=blogs_withdraw))
 注册工具(
     MCP工具定义(
-        name="articles.summary.get",
-        description="读取当前用户一篇文章的元信息、摘要、标签、分类和编辑时间，不返回正文。",
-        input_schema=文章ID参数.model_json_schema(),
-        permission="readonly",
-        handler=articles_summary_get,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="articles.outline.get",
-        description="读取当前用户一篇文章的 Markdown 标题大纲和片段哈希，不返回完整正文。",
-        input_schema=文章ID参数.model_json_schema(),
-        permission="readonly",
-        handler=articles_outline_get,
-    )
-)
-注册工具(
-    MCP工具定义(
-        name="articles.content.get",
-        description="按 metadata、outline、excerpt、heading、line_range 或 full 模式读取文章正文。",
+        name="articles.get",
+        module="articles",
+        description="读取当前用户一篇文章：mode=metadata 返回元信息（默认），outline 返回标题大纲与片段哈希，excerpt 返回正文摘录，heading/line_range 返回定位片段，full 读取完整正文（必须提供 reason）。",
         input_schema=文章内容读取参数.model_json_schema(),
         permission="readonly",
-        handler=articles_content_get,
+        handler=articles_get,
     )
 )
 注册工具(
     MCP工具定义(
         name="articles.create",
+        module="articles",
         description="为当前用户创建文章，创建和保存不会发布到博客。",
         input_schema=文章创建.model_json_schema(),
         permission="full",
@@ -533,6 +494,7 @@ async def articles_content_patch(args: dict[str, Any], context: MCP调用上下�
 注册工具(
     MCP工具定义(
         name="articles.metadata.update",
+        module="articles",
         description="更新当前用户文章的标题、摘要、封面、分类、标签和所属系列，不修改正文。",
         input_schema=文章元信息更新参数.model_json_schema(),
         permission="full",
@@ -542,6 +504,7 @@ async def articles_content_patch(args: dict[str, Any], context: MCP调用上下�
 注册工具(
     MCP工具定义(
         name="articles.content.replace",
+        module="articles",
         description="替换当前用户文章完整正文，必须提供 expected_last_edited_at。",
         input_schema=文章全文替换参数.model_json_schema(),
         permission="full",
@@ -551,9 +514,40 @@ async def articles_content_patch(args: dict[str, Any], context: MCP调用上下�
 注册工具(
     MCP工具定义(
         name="articles.content.patch",
+        module="articles",
         description="局部替换当前用户文章正文，必须提供 expected_last_edited_at、定位参数和 expected_hash。",
         input_schema=文章局部替换参数.model_json_schema(),
         permission="full",
         handler=articles_content_patch,
+    )
+)
+注册工具(
+    MCP工具定义(
+        name="blogs.list",
+        module="blogs",
+        description="管理当前用户博客发布快照，查看文章版本及待发布修改。",
+        input_schema=博客管理参数.model_json_schema(),
+        permission="readonly",
+        handler=blogs_list,
+    )
+)
+注册工具(
+    MCP工具定义(
+        name="blogs.publish",
+        module="blogs",
+        description="显式发布文章完整快照，必须提供读取到的 expected_revision；保存文章不会自动发布。",
+        input_schema=博客发布参数.model_json_schema(),
+        permission="full",
+        handler=blogs_publish,
+    )
+)
+注册工具(
+    MCP工具定义(
+        name="blogs.withdraw",
+        module="blogs",
+        description="撤下博客，保留文章、最近一次发布快照及互动统计。",
+        input_schema=文章ID参数.model_json_schema(),
+        permission="full",
+        handler=blogs_withdraw,
     )
 )

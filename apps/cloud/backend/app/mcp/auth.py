@@ -21,6 +21,9 @@ class 设备令牌校验器:
             scopes = [session.scope.value]
             if session.scope.value == "mcp_full":
                 scopes.append("mcp_readonly")
+            claims: dict[str, object] = {"session_id": str(session.id)}
+            if session.mcp_modules is not None:
+                claims["mcp_modules"] = list(session.mcp_modules)
             await db.commit()
             return AccessToken(
                 token=token,
@@ -28,7 +31,5 @@ class 设备令牌校验器:
                 scopes=scopes,
                 expires_at=int(session.expires_at.timestamp()),
                 subject="owner",
-                claims={
-                    "session_id": str(session.id),
-                },
+                claims=claims,
             )

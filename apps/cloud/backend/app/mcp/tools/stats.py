@@ -338,6 +338,7 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
 注册工具(
     MCP工具定义(
         name="stats.blog.overview",
+        module="stats",
         description="读取博客概览统计，返回文章、分类、标签、字数和最近发布时间。",
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         permission="readonly",
@@ -347,6 +348,7 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
 注册工具(
     MCP工具定义(
         name="stats.content.overview",
+        module="stats",
         description="汇总当前用户文章、动态、资料库、待办、文件和文娱条目的数量。",
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
         permission="readonly",
@@ -356,6 +358,7 @@ async def stats_activity_trend_handler(args: dict[str, Any], context: MCP调用�
 注册工具(
     MCP工具定义(
         name="stats.activity.trend",
+        module="stats",
         description="按日期范围读取当前用户活动趋势，返回每日各模块计数。",
         input_schema=统计活动趋势参数.model_json_schema(),
         permission="readonly",

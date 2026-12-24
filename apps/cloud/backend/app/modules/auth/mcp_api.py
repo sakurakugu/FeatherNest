@@ -28,6 +28,7 @@ async def 创建MCP令牌(
         device_name=body.device_name,
         device_type=设备会话类型.mcp,
         scope=body.scope,
+        mcp_modules=body.mcp_modules,
         client_version=body.client_version,
         platform=body.platform,
         last_ip=request.client.host if request.client else None,

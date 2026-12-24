@@ -38,7 +38,17 @@ async def 从声明构建MCP上下文(claims: dict[str, Any], *, source: str) ->
         device_session: 用户设备会话 | None = None
         if isinstance(session_id, str):
             device_session = await db.get(用户设备会话, UUID(session_id))
-        return MCP调用上下文(user=user, device_session=device_session, source=source)
+        modules = (
+            frozenset(device_session.mcp_modules)
+            if device_session is not None and device_session.mcp_modules is not None
+            else None
+        )
+        return MCP调用上下文(
+            user=user,
+            device_session=device_session,
+            source=source,
+            modules=modules,
+        )
 
 
 async def 执行MCP工具(
@@ -51,6 +61,11 @@ async def 执行MCP工具(
     scope = context.device_session.scope if context.device_session is not None else None
     if not _是否允许调用(scope, tool.permission):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="当前 MCP 权限不足")
+    if context.modules is not None and tool.module not in context.modules:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"当前 MCP 未启用 {tool.module} 模块",
+        )
 
     logger.info(
         "MCP 工具调用开始 source=%s tool=%s user_id=%s session_id=%s",

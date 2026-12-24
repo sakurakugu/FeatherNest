@@ -17,4 +17,5 @@ class MCP调用上下文:
     user: 用户
     device_session: 用户设备会话 | None
     source: str
+    modules: frozenset[str] | None = None
     db: AsyncSession | None = None

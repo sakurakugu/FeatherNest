@@ -8,6 +8,7 @@ import type {
   AIModel,
   AISettings,
   AITestResponse,
+  AIToolModule,
   AnnouncementListQuery,
   AnnouncementListResponse,
   AnnouncementPayload,
@@ -121,6 +122,11 @@ export async function 获取AI设置(): Promise<AISettings> {
 
 export async function 更新AI设置(payload: AIConfigPayload): Promise<AISettings> {
   const { data } = await api.put<AISettings>('/ai/settings', payload)
+  return data
+}
+
+export async function 获取AI工具模块(): Promise<AIToolModule[]> {
+  const { data } = await api.get<AIToolModule[]>('/ai/tool-modules')
   return data
 }
 

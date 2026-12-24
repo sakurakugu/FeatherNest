@@ -368,6 +368,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/ai/tool-modules': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6AI\u5DE5\u5177\u6A21\u5757_api_v1_ai_tool_modules_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/ai/models': {
     parameters: {
       query?: never
@@ -3613,6 +3629,7 @@ export interface components {
     'MCP______-Input': {
       device_name?: string
       scope?: components['schemas']['app__modules__auth__device_models__________2']
+      mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
     }
@@ -3849,6 +3866,7 @@ export interface components {
       system_prompt?: string
       reasoning_effort?: string
       tool_scope?: 'off' | 'readonly' | 'full'
+      tool_modules?: string[] | null
       max_tool_rounds?: number
       secret?: string | null
     }
@@ -3867,6 +3885,7 @@ export interface components {
       system_prompt?: string
       reasoning_effort?: string
       tool_scope?: 'off' | 'readonly' | 'full'
+      tool_modules?: string[] | null
       max_tool_rounds?: number
       has_secret: boolean
       secret_updated_at?: string | null
@@ -3894,6 +3913,11 @@ export interface components {
     }
     app__modules__ai_chat__schemas__AI________2: {
       id: string
+      name: string
+      description: string
+    }
+    app__modules__ai_chat__schemas__AI________3: {
+      id: string
       api_format: string
       model: string
       source: string
@@ -3912,8 +3936,8 @@ export interface components {
       error_message: string | null
       created_at: string
     }
-    app__modules__ai_chat__schemas__AI________3: {
-      items: components['schemas']['app__modules__ai_chat__schemas__AI________2'][]
+    app__modules__ai_chat__schemas__AI________4: {
+      items: components['schemas']['app__modules__ai_chat__schemas__AI________3'][]
       total: number
       page: number
       page_size: number
@@ -4124,6 +4148,7 @@ export interface components {
       device_name: string
       device_type: string
       scope: string
+      mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
       last_ip?: string | null
@@ -4154,6 +4179,7 @@ export interface components {
       device_name: string
       device_type: string
       scope: string
+      mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
       last_ip?: string | null
@@ -6047,6 +6073,25 @@ export interface operations {
       }
     }
   }
+  '\u83B7\u53D6AI\u5DE5\u5177\u6A21\u5757_api_v1_ai_tool_modules_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI________2'][]
+        }
+      }
+    }
+  }
   '\u83B7\u53D6AI\u6A21\u578B_api_v1_ai_models_post': {
     parameters: {
       query?: never
@@ -6139,7 +6184,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI________3']
+          'application/json': components['schemas']['app__modules__ai_chat__schemas__AI________4']
         }
       }
       422: {

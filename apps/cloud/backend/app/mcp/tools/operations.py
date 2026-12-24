@@ -56,6 +56,7 @@ async def operations_undo(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="operations.list",
+        module="operations",
         description="查看当前用户最近的 MCP 写操作和撤销状态。",
         input_schema=最近操作参数.model_json_schema(),
         permission="readonly",
@@ -66,6 +67,7 @@ async def operations_undo(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="operations.get",
+        module="operations",
         description="查看当前用户的一次 MCP 操作详情，包括输入摘要、快照和结果摘要。",
         input_schema=操作ID参数.model_json_schema(),
         permission="readonly",
@@ -76,6 +78,7 @@ async def operations_undo(args: dict[str, Any], context: MCP调用上下文) -> 
 注册工具(
     MCP工具定义(
         name="operations.undo",
+        module="operations",
         description="撤销当前用户的一次可撤销 MCP 操作。只接受 operation_id，不接受自定义反向参数。",
         input_schema=操作ID参数.model_json_schema(),
         permission="full",

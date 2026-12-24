@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.mcp.registry import 规范化模块列表
 from app.modules.auth.device_models import 设备会话范围, 设备会话类型
 from app.modules.users.schemas import 用户信息
 from app.shared.kernel.validation import 校验用户名
@@ -73,6 +74,7 @@ class 设备会话信息(BaseModel):
     device_name: str
     device_type: str
     scope: str
+    mcp_modules: list[str] | None = None
     client_version: str | None = None
     platform: str | None = None
     last_ip: str | None = None
@@ -98,6 +100,7 @@ class 设备会话信息(BaseModel):
             "device_name": getattr(value, "device_name"),
             "device_type": getattr(device_type, "value", device_type),
             "scope": getattr(scope, "value", scope),
+            "mcp_modules": getattr(value, "mcp_modules", None),
             "client_version": getattr(value, "client_version", None),
             "platform": getattr(value, "platform", None),
             "last_ip": getattr(value, "last_ip", None),
@@ -146,6 +149,9 @@ class MCP令牌创建请求(BaseModel):
 
     device_name: str = Field(default="AI MCP", min_length=1, max_length=100)
     scope: 设备会话范围 = 设备会话范围.mcp_readonly
+    mcp_modules: list[str] | None = Field(
+        default=None, description="启用的工具模块 ID 列表，留空表示全部模块"
+    )
     client_version: str | None = Field(default=None, max_length=50)
     platform: str | None = Field(default=None, max_length=50)
 
@@ -165,6 +171,12 @@ class MCP令牌创建请求(BaseModel):
         if value not in (设备会话范围.mcp_readonly, 设备会话范围.mcp_full):
             raise ValueError("MCP 令牌只支持 mcp_readonly 或 mcp_full")
         return value
+
+    @field_validator("mcp_modules")
+    @classmethod
+    def validate_mcp_modules(cls, value: list[str] | None) -> list[str] | None:
+        """校验并规范化启用的 MCP 模块列表。"""
+        return 规范化模块列表(value)
 
 
 class MCP令牌创建响应(BaseModel):

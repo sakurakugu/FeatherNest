@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +30,8 @@ class AI设置(Base):
     system_prompt: Mapped[str] = mapped_column(Text, default="", nullable=False)
     reasoning_effort: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     tool_scope: Mapped[str] = mapped_column(String(16), default="readonly", nullable=False)
+    # 启用的工具模块；为空表示启用全部模块。
+    tool_modules: Mapped[list[str] | None] = mapped_column(JSONB)
     max_tool_rounds: Mapped[int] = mapped_column(Integer, default=8, nullable=False)
     secret_ciphertext: Mapped[str | None] = mapped_column(Text)
     secret_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

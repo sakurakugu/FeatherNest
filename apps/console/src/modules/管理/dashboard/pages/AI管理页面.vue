@@ -24,6 +24,7 @@ import {
   更新AI设置,
   测试AI配置,
   获取AI设置,
+  获取AI工具模块,
   获取AI调用日志,
   获取AI模型,
 } from '../../api'
@@ -34,6 +35,7 @@ import type {
   AIModel,
   AISettings,
   AITestResponse,
+  AIToolModule,
   MCPScope,
   MCPTokenCreateResponse,
 } from '../../types'
@@ -63,8 +65,10 @@ const form = reactive<AIConfig>({
   system_prompt: '你是栖羽，回答要简洁、准确，并优先帮助用户完成实际任务。',
   reasoning_effort: '',
   tool_scope: 'readonly',
+  tool_modules: null,
   max_tool_rounds: 8,
 })
+const toolModules = ref<AIToolModule[]>([])
 const models = ref<AIModel[]>([])
 const selectedModel = computed(() => models.value.find((item) => item.id === form.model))
 const reasoningOptions = computed(() =>
@@ -119,6 +123,7 @@ const sourceOptions = [
 const mcpTokenGenerating = ref(false)
 const mcpDeviceName = ref('本机 MCP')
 const mcpScope = ref<MCPScope>('mcp_readonly')
+const mcpModules = ref<string[]>([])
 const mcpTokenResult = ref<MCPTokenCreateResponse | null>(null)
 const mcpImportApps = ref<MCPImportApp[]>(['codex'])
 const mcpClient = ref('magpie')
@@ -306,6 +311,14 @@ async function loadLogs() {
   }
 }
 
+async function loadToolModules() {
+  try {
+    toolModules.value = await 获取AI工具模块()
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, '工具模块加载失败'))
+  }
+}
+
 async function refreshSettings() {
   const started = performance.now()
   loading.value = true
@@ -408,6 +421,7 @@ async function generateMCPToken() {
     mcpTokenResult.value = await 创建MCP令牌({
       device_name: mcpDeviceName.value.trim(),
       scope: mcpScope.value,
+      mcp_modules: mcpModules.value.length ? mcpModules.value : null,
       platform: 'cloud-frontend',
       client_version: 'gui',
     })
@@ -432,7 +446,10 @@ watch([logStatus, logSource], () => {
 watch(activeTab, (tab) => {
   if (tab === 'logs') void loadLogs()
 })
-onMounted(refreshSettings)
+onMounted(() => {
+  void refreshSettings()
+  void loadToolModules()
+})
 </script>
 
 <template>
@@ -595,6 +612,26 @@ onMounted(refreshSettings)
               </ElSelect>
               <small class="field-hint"
                 >控制聊天模型可调用的栖羽工具，读写权限允许修改和删除数据。</small
+              >
+            </ElFormItem>
+            <ElFormItem v-if="form.tool_scope !== 'off'" label="启用工具模块">
+              <ElSelect
+                :model-value="form.tool_modules ?? []"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="全部模块（留空不限制）"
+                @update:model-value="form.tool_modules = $event.length ? $event : null"
+              >
+                <ElOption
+                  v-for="item in toolModules"
+                  :key="item.id"
+                  :label="item.name"
+                  :value="item.id"
+                />
+              </ElSelect>
+              <small class="field-hint"
+                >留空启用全部模块；只选部分时仅向模型下发所选模块的工具，减少上下文占用。</small
               >
             </ElFormItem>
             <details class="advanced-settings">
@@ -852,6 +889,26 @@ onMounted(refreshSettings)
                   <ElOption label="只读" value="mcp_readonly" />
                   <ElOption label="读写" value="mcp_full" />
                 </ElSelect>
+              </ElFormItem>
+              <ElFormItem label="启用模块">
+                <ElSelect
+                  v-model="mcpModules"
+                  multiple
+                  collapse-tags
+                  collapse-tags-tooltip
+                  placeholder="全部模块（留空不限制）"
+                  style="width: 100%"
+                >
+                  <ElOption
+                    v-for="item in toolModules"
+                    :key="item.id"
+                    :label="item.name"
+                    :value="item.id"
+                  />
+                </ElSelect>
+                <small class="field-hint"
+                  >留空表示该令牌可访问全部模块；也可只勾选需要的模块。</small
+                >
               </ElFormItem>
               <ElFormItem label="客户端">
                 <ElSelect v-model="mcpClient">

@@ -351,6 +351,63 @@ def _校验可撤销(operation: MCP操作日志) -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该操作已超过撤销期限")
 
 
+async def _撤销文件管理(
+    db: AsyncSession,
+    user: 用户,
+    operation: MCP操作日志,
+    target_id: str,
+    args_json: dict[str, Any],
+) -> None:
+    """按操作类型与目标类型撤销文件或文件夹整理。"""
+    action = str(args_json.get("action") or "")
+    is_folder = operation.target_type == "file_folder"
+    target_uuid = UUID(target_id)
+    before_json = operation.before_json or {}
+
+    if action == "create_folder":
+        await 删除文件夹(db, user, folder_id=target_uuid)
+        return
+    if action == "rename":
+        if is_folder:
+            await 重命名文件夹(
+                db, user, folder_id=target_uuid, name=str(before_json.get("name") or "")
+            )
+        else:
+            await 重命名文件(
+                db, user, file_id=target_uuid, original_name=str(before_json.get("original_name") or "")
+            )
+        return
+    if action == "move":
+        if is_folder:
+            await 移动文件夹(
+                db,
+                user,
+                folder_id=target_uuid,
+                parent_id=_解析UUID字符串(before_json.get("parent_id")),
+            )
+        else:
+            await 移动文件(
+                db,
+                user,
+                file_id=target_uuid,
+                folder_id=_解析UUID字符串(before_json.get("folder_id")),
+            )
+        return
+    if action == "delete":
+        if is_folder:
+            await 恢复回收站文件夹(db, user, target_uuid)
+        else:
+            await 恢复回收站文件(db, user, target_uuid)
+        return
+    if action == "restore":
+        if is_folder:
+            await 删除文件夹(db, user, folder_id=target_uuid)
+        else:
+            await 删除文件(db, user, target_uuid)
+        return
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该文件操作暂未实现撤销")
+
+
 async def 撤销操作(
     db: AsyncSession,
     user: 用户,
@@ -366,27 +423,29 @@ async def 撤销操作(
     if not target_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="操作缺少目标对象，无法撤销")
 
+    args_json = operation.args_json or {}
     if operation.tool_name == "todos.create":
         await delete_todo(db, user, target_id, permanent=False)
         summary = "已撤销待办创建"
     elif operation.tool_name == "todos.update":
-        before_json = operation.before_json or {}
-        await update_todo(db, user, target_id, TodoUpdate.model_validate(before_json))
-        summary = "已撤销待办更新"
-    elif operation.tool_name == "todos.complete":
-        args_json = operation.args_json or {}
-        await 取消完成待办(db, user, target_id, occurred_on=_解析日期(args_json.get("occurred_on")))
-        summary = "已撤销待办完成"
-    elif operation.tool_name == "todos.uncomplete":
-        args_json = operation.args_json or {}
-        await complete_todo(db, user, target_id, occurred_on=_解析日期(args_json.get("occurred_on")))
-        summary = "已撤销待办取消完成"
-    elif operation.tool_name == "todos.delete":
-        await restore_todo(db, user, target_id)
-        summary = "已撤销待办删除"
-    elif operation.tool_name == "todos.restore":
-        await delete_todo(db, user, target_id, permanent=False)
-        summary = "已撤销待办恢复"
+        action = args_json.get("action", "update")
+        if action == "complete":
+            await 取消完成待办(db, user, target_id, occurred_on=_解析日期(args_json.get("occurred_on")))
+            summary = "已撤销待办完成"
+        elif action == "uncomplete":
+            await complete_todo(db, user, target_id, occurred_on=_解析日期(args_json.get("occurred_on")))
+            summary = "已撤销待办取消完成"
+        else:
+            before_json = operation.before_json or {}
+            await update_todo(db, user, target_id, TodoUpdate.model_validate(before_json))
+            summary = "已撤销待办更新"
+    elif operation.tool_name == "todos.manage":
+        if args_json.get("action") == "restore":
+            await delete_todo(db, user, target_id, permanent=False)
+            summary = "已撤销待办恢复"
+        else:
+            await restore_todo(db, user, target_id)
+            summary = "已撤销待办删除"
     elif operation.tool_name == "articles.create":
         await 删除文章(db, target_id, user, permanent=False)
         summary = "已撤销文章创建"
@@ -411,15 +470,16 @@ async def 撤销操作(
         before_json = operation.before_json or {}
         await _按快照恢复动态(db, user, target_id, before_json)
         summary = "已撤销动态更新"
-    elif operation.tool_name == "moments.delete":
-        deleted_moment = await 获取已删动态或404(db, target_id)
-        if not deleted_moment.is_published:
-            await _确保动态可恢复为草稿(db, user, target_id)
-        await 恢复动态(db, target_id, user)
-        summary = "已撤销动态删除"
-    elif operation.tool_name == "moments.restore":
-        await 删除动态(db, target_id, user, permanent=False)
-        summary = "已撤销动态恢复"
+    elif operation.tool_name == "moments.manage":
+        if args_json.get("action") == "restore":
+            await 删除动态(db, target_id, user, permanent=False)
+            summary = "已撤销动态恢复"
+        else:
+            deleted_moment = await 获取已删动态或404(db, target_id)
+            if not deleted_moment.is_published:
+                await _确保动态可恢复为草稿(db, user, target_id)
+            await 恢复动态(db, target_id, user)
+            summary = "已撤销动态删除"
     elif operation.tool_name == "media.create":
         await 删除文娱(db, user, target_id, permanent=False)
         summary = "已撤销文娱创建"
@@ -427,62 +487,47 @@ async def 撤销操作(
         before_json = operation.before_json or {}
         await 更新文娱(db, user, target_id, _构建文娱元信息更新(before_json))
         summary = "已撤销文娱元信息更新"
-    elif operation.tool_name == "media.delete":
-        await 恢复文娱(db, user, target_id)
-        summary = "已撤销文娱删除"
-    elif operation.tool_name == "media.restore":
-        await 删除文娱(db, user, target_id, permanent=False)
-        summary = "已撤销文娱恢复"
-    elif operation.tool_name in {"materials.create", "materials.convert.to_material"}:
+    elif operation.tool_name == "media.manage":
+        if args_json.get("action") == "restore":
+            await 删除文娱(db, user, target_id, permanent=False)
+            summary = "已撤销文娱恢复"
+        else:
+            await 恢复文娱(db, user, target_id)
+            summary = "已撤销文娱删除"
+    elif operation.tool_name == "materials.create":
         await 删除资料(db, user, target_id, permanent=False)
         summary = "已撤销资料创建"
-    elif operation.tool_name == "materials.convert.to_article":
-        await 删除文章(db, target_id, user, permanent=False)
-        summary = "已撤销资料转文章"
-    elif operation.tool_name == "materials.convert.to_todo":
-        await delete_todo(db, user, target_id, permanent=False)
-        summary = "已撤销资料转待办"
+    elif operation.tool_name == "materials.convert":
+        target = args_json.get("target")
+        if target == "article":
+            await 删除文章(db, target_id, user, permanent=False)
+            summary = "已撤销资料转文章"
+        elif target == "todo":
+            await delete_todo(db, user, target_id, permanent=False)
+            summary = "已撤销资料转待办"
+        else:
+            await 删除资料(db, user, target_id, permanent=False)
+            summary = "已撤销资料转换"
     elif operation.tool_name == "materials.update":
         before_json = operation.before_json or {}
         await 更新资料(db, user, target_id, _构建资料更新(before_json))
         summary = "已撤销资料更新"
-    elif operation.tool_name == "materials.delete":
-        await 恢复资料(db, user, target_id)
-        summary = "已撤销资料删除"
-    elif operation.tool_name == "materials.restore":
-        await 删除资料(db, user, target_id, permanent=False)
-        summary = "已撤销资料恢复"
-    elif operation.tool_name == "files.folder.create":
-        await 删除文件夹(db, user, folder_id=UUID(target_id))
-        summary = "已撤销文件夹创建"
-    elif operation.tool_name == "files.folder.rename":
-        before_json = operation.before_json or {}
-        await 重命名文件夹(db, user, folder_id=UUID(target_id), name=str(before_json.get("name") or ""))
-        summary = "已撤销文件夹重命名"
-    elif operation.tool_name == "files.folder.move":
-        before_json = operation.before_json or {}
-        await 移动文件夹(db, user, folder_id=UUID(target_id), parent_id=_解析UUID字符串(before_json.get("parent_id")))
-        summary = "已撤销文件夹移动"
-    elif operation.tool_name == "files.folder.delete":
-        await 恢复回收站文件夹(db, user, UUID(target_id))
-        summary = "已撤销文件夹删除"
-    elif operation.tool_name == "files.folder.restore":
-        await 删除文件夹(db, user, folder_id=UUID(target_id))
-        summary = "已撤销文件夹恢复"
-    elif operation.tool_name == "files.file.rename":
-        before_json = operation.before_json or {}
-        await 重命名文件(db, user, file_id=UUID(target_id), original_name=str(before_json.get("original_name") or ""))
-        summary = "已撤销文件重命名"
-    elif operation.tool_name == "files.file.move":
-        before_json = operation.before_json or {}
-        await 移动文件(db, user, file_id=UUID(target_id), folder_id=_解析UUID字符串(before_json.get("folder_id")))
-        summary = "已撤销文件移动"
-    elif operation.tool_name == "files.file.delete":
-        await 恢复回收站文件(db, user, UUID(target_id))
-        summary = "已撤销文件删除"
-    elif operation.tool_name == "files.file.restore":
-        await 删除文件(db, user, UUID(target_id))
-        summary = "已撤销文件恢复"
+    elif operation.tool_name == "materials.manage":
+        if args_json.get("action") == "restore":
+            await 删除资料(db, user, target_id, permanent=False)
+            summary = "已撤销资料恢复"
+        else:
+            await 恢复资料(db, user, target_id)
+            summary = "已撤销资料删除"
+    elif operation.tool_name == "files.manage":
+        await _撤销文件管理(db, user, operation, target_id, args_json)
+        summary = {
+            "create_folder": "已撤销文件夹创建",
+            "rename": "已撤销文件夹重命名" if operation.target_type == "file_folder" else "已撤销文件重命名",
+            "move": "已撤销文件夹移动" if operation.target_type == "file_folder" else "已撤销文件移动",
+            "delete": "已撤销文件夹删除" if operation.target_type == "file_folder" else "已撤销文件删除",
+            "restore": "已撤销文件夹恢复" if operation.target_type == "file_folder" else "已撤销文件恢复",
+        }.get(str(args_json.get("action")), "已撤销文件整理")
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该工具暂未实现撤销")
 
