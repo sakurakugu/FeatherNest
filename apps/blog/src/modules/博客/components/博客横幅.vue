@@ -5,7 +5,9 @@ import { 使用博客外观存储 } from '@feathernest/module-blog/store'
 import type { BlogViewMode } from '@feathernest/module-blog/view'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { siBilibili } from 'simple-icons'
 import { 使用横幅图片 } from '../composables/使用横幅图片'
+import SubscriptionIcon from './订阅图标.vue'
 import TypewriterText from './打字机效果.vue'
 
 const appearance = 使用博客外观存储()
@@ -173,6 +175,33 @@ const typewriterTexts = computed(() => {
   return defaultTypewriterTexts
 })
 
+/* ==================== 横幅快捷链接 ==================== */
+interface 横幅链接项 {
+  name: string
+  icon: string
+  url: string
+  /** 自定义图标类型 */
+  iconType?: 'rss' | 'bilibili'
+  /** 是否默认常驻显示名称（其他链接悬停时仍会收起） */
+  showName?: boolean
+}
+
+const 横幅链接列表: 横幅链接项[] = [
+  { name: 'GitHub', icon: 'fa7-brands:github', url: 'https://github.com/sakurakugu', showName: true },
+  { name: '邮箱', icon: 'fa7-solid:envelope', url: 'mailto:blog@sakurakugu.com' },
+  { name: '哔哩哔哩', icon: 'fa7-brands:bilibili', url: 'https://space.bilibili.com/22731248', iconType: 'bilibili' },
+  { name: '赞助', icon: 'material-symbols:favorite', url: '/sponsor' },
+  { name: 'RSS', icon: 'fa7-solid:rss', url: '/rss', iconType: 'rss' },
+]
+
+function 是否站内链接(url: string) {
+  return url.startsWith('/')
+}
+
+function 是否外链(url: string) {
+  return url.startsWith('http')
+}
+
 </script>
 
 <template>
@@ -225,6 +254,54 @@ const typewriterTexts = computed(() => {
                 <p class="banner-subtitle">
                   <TypewriterText :texts="typewriterTexts" />
                 </p>
+                <!-- 标题下方快捷链接：独立于副标题节点，避免被打字机覆盖 -->
+                <div v-if="appearance.bannerLinksEnabled" class="banner-links">
+                  <template v-for="link in 横幅链接列表" :key="link.name">
+                    <router-link
+                      v-if="是否站内链接(link.url)"
+                      :to="link.url"
+                      class="banner-link"
+                      :class="{ 'banner-link-text': link.showName }"
+                      :aria-label="link.name"
+                      :title="link.name"
+                    >
+                      <SubscriptionIcon v-if="link.iconType === 'rss'" />
+                      <svg
+                        v-else-if="link.iconType === 'bilibili'"
+                        viewBox="0 0 24 24"
+                        width="24"
+                        height="24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                        v-html="siBilibili.svg"
+                      />
+                      <Icon v-else :icon="link.icon" />
+                      <span class="banner-link-name">{{ link.name }}</span>
+                    </router-link>
+                    <a
+                      v-else
+                      :href="link.url"
+                      class="banner-link"
+                      :class="{ 'banner-link-text': link.showName }"
+                      :aria-label="link.name"
+                      :title="link.name"
+                      :target="是否外链(link.url) ? '_blank' : undefined"
+                      :rel="是否外链(link.url) ? 'noopener noreferrer' : undefined"
+                    >
+                      <svg
+                        v-if="link.iconType === 'bilibili'"
+                        viewBox="0 0 24 24"
+                        width="24"
+                        height="24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                        v-html="siBilibili.svg"
+                      />
+                      <Icon v-else :icon="link.icon" />
+                      <span class="banner-link-name">{{ link.name }}</span>
+                    </a>
+                  </template>
+                </div>
               </div>
             </div>
           </Transition>
@@ -590,6 +667,85 @@ const typewriterTexts = computed(() => {
   height: 2.25rem;
   line-height: 2.25rem;
 }
+
+/* 首页横幅标题下方的快捷链接行（半透明圆按钮） */
+.banner-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  animation: banner-fadeInUp 0.3s ease-out 0.5s both;
+}
+
+.banner-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: 9999px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 1.25rem;
+  text-decoration: none;
+  transition: background-color 0.25s ease, color 0.25s ease, padding 0.25s ease;
+}
+
+/* 图标跟随按钮颜色（SVG 默认 fill 为黑，需显式指定） */
+.banner-link svg {
+  flex-shrink: 0;
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+}
+
+.banner-link:hover,
+.banner-link:focus-visible {
+  background: rgba(255, 255, 255, 0.26);
+  color: #fff;
+  padding: 0 1rem;
+}
+
+/* 名称：默认收起，悬停/聚焦时展开 */
+.banner-link-name {
+  max-width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transition: max-width 0.25s ease, margin-left 0.25s ease, opacity 0.2s ease;
+}
+
+.banner-link:hover .banner-link-name,
+.banner-link:focus-visible .banner-link-name,
+.banner-link-text .banner-link-name {
+  max-width: 8rem;
+  margin-left: 0.5rem;
+  opacity: 1;
+}
+
+.banner-link-text {
+  padding: 0 1rem;
+}
+
+/* 悬停或聚焦其他链接时，收起常驻显示的 GitHub */
+.banner-links:has(.banner-link:hover, .banner-link:focus-visible) .banner-link-text:not(:hover):not(:focus-visible) {
+  padding: 0 0.75rem;
+}
+
+.banner-links:has(.banner-link:hover, .banner-link:focus-visible) .banner-link-text:not(:hover):not(:focus-visible) .banner-link-name {
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+}
+
 
 /* 文章页元信息层 */
 .banner-post-meta-overlay {

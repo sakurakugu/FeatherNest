@@ -28,7 +28,7 @@ function 获取音频名称(链接: HTMLAnchorElement, 当前标题: string, 编
 }
 
 export function 使用文章音频(获取文章标题: () => string) {
-  const { state: 播放器状态, 准备播放队列, 播放队列曲目 } = 使用音乐播放器()
+  const { state: 播放器状态, 准备播放队列, 播放队列曲目, 移除文章播放队列 } = 使用音乐播放器()
   const 锚点前缀 = `article-audio-anchor-${++文章音频实例序号}`
   let 当前曲目列表: MusicTrack[] = []
   let 音频根元素: HTMLElement | null = null
@@ -160,6 +160,7 @@ export function 使用文章音频(获取文章标题: () => string) {
   )
 
   onBeforeUnmount(() => {
+    移除文章播放队列(当前曲目列表)
     当前曲目列表 = []
     音频根元素 = null
   })

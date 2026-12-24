@@ -24,6 +24,10 @@ type 播放器状态 = {
   currentLyricIndex: number
   error: string | null
   initialized: boolean
+  /** 当前播放队列来源：后台配置的首页歌单或当前文章的正文音频。 */
+  queueType: 'config' | 'article'
+  /** 当前页面是否存在可切换的文章音频。 */
+  hasArticlePlaylist: boolean
 }
 
 const 状态 = ref<播放器状态>({
@@ -41,6 +45,8 @@ const 状态 = ref<播放器状态>({
   currentLyricIndex: -1,
   error: null,
   initialized: false,
+  queueType: 'config',
+  hasArticlePlaylist: false,
 })
 
 let audio: HTMLAudioElement | null = null
@@ -48,7 +54,8 @@ let 音频框架: HTMLIFrameElement | null = null
 let listenersBound = false
 let 载入版本 = 0
 let 当前队列已开始播放 = false
-let 当前队列类型: 'config' | 'article' = 'config'
+let 配置歌单: MusicTrack[] = []
+let 文章歌单: MusicTrack[] = []
 let 已应用持久音量 = false
 // 播放器跨页面共享，监听器不能跟随首次使用它的组件卸载。
 const 播放器作用域 = effectScope(true)
@@ -532,28 +539,77 @@ function 重置队列状态() {
   当前队列已开始播放 = false
 }
 
+/** 切换到指定来源的播放队列；由用户点击开关时按需继续播放。 */
+function 切换到队列(source: 'config' | 'article', autoPlay = false) {
+  const tracks = source === 'article' ? 文章歌单 : 配置歌单
+  if (tracks.length === 0) {
+    return
+  }
+  状态.value.queueType = source
+  状态.value.playlist = tracks.slice()
+  状态.value.currentIndex = 0
+  重置队列状态()
+  if (状态.value.initialized) {
+    const index = source === 'config' && 状态.value.playMode === 'random' ? 获取随机索引() : 0
+    载入歌曲(index, autoPlay)
+  }
+}
+
+/** 用户通过音乐卡片顶部的开关切换首页歌单与当前文章音频。 */
+function 切换播放队列来源(source: 'config' | 'article') {
+  if (状态.value.queueType === source) {
+    return
+  }
+  const tracks = source === 'article' ? 文章歌单 : 配置歌单
+  if (tracks.length === 0) {
+    return
+  }
+  const 继续播放 = 状态.value.isPlaying
+  切换到队列(source, 继续播放)
+}
+
 /**
  * 为尚未开始播放的播放器准备文章音频队列。
  * 用户已经听完或正在播放别的队列时保持现状，避免切换文章中断播放。
  */
 function 准备播放队列(playlist: MusicTrack[]) {
-  if (playlist.length === 0 || (当前队列类型 === 'config' && 状态.value.playlist.length > 0)) {
+  if (playlist.length === 0) {
     return
   }
-  if (是否相同播放队列(状态.value.playlist, playlist)) {
+  const 相同歌单 = 状态.value.hasArticlePlaylist && 是否相同播放队列(文章歌单, playlist)
+  if (相同歌单) {
     return
   }
+  文章歌单 = playlist.slice()
+  状态.value.hasArticlePlaylist = true
+
+  // 正在播放或已有播放进度时保留当前队列，由顶部开关决定是否切换。
   if (状态.value.isPlaying || 状态.value.currentTime > 0 || 当前队列已开始播放) {
     return
   }
+  切换到队列('article')
+}
 
-  当前队列类型 = 'article'
-  状态.value.playlist = playlist.slice()
-  状态.value.currentIndex = 0
-  重置队列状态()
-  if (状态.value.initialized) {
-    载入歌曲(0)
+/** 离开文章后移除该文章的歌单，避免首页仍展示并播放文章音频。 */
+function 移除文章播放队列(playlist: MusicTrack[]) {
+  if (!状态.value.hasArticlePlaylist || !是否相同播放队列(文章歌单, playlist)) {
+    return
   }
+  文章歌单 = []
+  状态.value.hasArticlePlaylist = false
+  if (状态.value.queueType !== 'article') {
+    return
+  }
+  if (配置歌单.length > 0) {
+    切换到队列('config')
+    return
+  }
+  audio?.pause()
+  状态.value.queueType = 'config'
+  状态.value.playlist = []
+  状态.value.currentIndex = 0
+  状态.value.isPlaying = false
+  重置队列状态()
 }
 
 /**
@@ -575,7 +631,7 @@ async function 播放队列曲目(playlist: MusicTrack[], index: number) {
     return
   }
 
-  当前队列类型 = 'article'
+  状态.value.queueType = 'article'
   状态.value.playlist = playlist.slice()
   状态.value.currentIndex = index
   重置队列状态()
@@ -651,7 +707,8 @@ function 应用公开音乐配置(配置: 公开音乐配置) {
     console.warn('[音乐播放器] 在线歌单获取失败', 配置.error)
   }
 
-  const 可以替换配置队列 = 当前队列类型 === 'config'
+  配置歌单 = 曲目列表.slice()
+  const 可以替换配置队列 = 状态.value.queueType === 'config'
     && !状态.value.isPlaying
     && !当前队列已开始播放
     && 状态.value.currentTime === 0
@@ -659,7 +716,7 @@ function 应用公开音乐配置(配置: 公开音乐配置) {
     return
   }
 
-  状态.value.playlist = 曲目列表
+  状态.value.playlist = 曲目列表.slice()
   状态.value.currentIndex = 0
   重置队列状态()
   if (状态.value.initialized && 曲目列表.length > 0) {
@@ -731,6 +788,8 @@ export function 使用音乐播放器() {
     playTrackByIndex: 播放指定歌曲,
     准备播放队列,
     播放队列曲目,
+    切换播放队列来源,
+    移除文章播放队列,
   }
 }
 

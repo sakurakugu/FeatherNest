@@ -35,6 +35,7 @@ function resetWallpaperMode() {
 
 function resetBannerContent() {
   blogAppearance.setBannerTitleEnabled(true)
+  blogAppearance.setBannerLinksEnabled(true)
   blogAppearance.setBannerCarouselEnabled(true)
   blogAppearance.setBannerWavesEnabled(true)
 }
@@ -211,6 +212,7 @@ function setGridLayout() {
               class="hue-reset"
               :class="{ 'hue-reset-hidden':
                 blogAppearance.bannerTitleEnabled === true &&
+                blogAppearance.bannerLinksEnabled === true &&
                 blogAppearance.bannerCarouselEnabled === true &&
                 blogAppearance.bannerWavesEnabled === true
               }"
@@ -225,6 +227,14 @@ function setGridLayout() {
             <ElSwitch
               :model-value="blogAppearance.bannerTitleEnabled"
               @update:model-value="blogAppearance.setBannerTitleEnabled"
+            />
+          </div>
+          <div class="click-effect-switch-row banner-switch-row">
+            <Icon icon="material-symbols:link-rounded" class="row-icon" />
+            <span class="click-effect-label">快捷链接</span>
+            <ElSwitch
+              :model-value="blogAppearance.bannerLinksEnabled"
+              @update:model-value="blogAppearance.setBannerLinksEnabled"
             />
           </div>
           <div class="click-effect-switch-row banner-switch-row">

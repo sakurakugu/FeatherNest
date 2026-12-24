@@ -13,6 +13,7 @@ interface BlogAppearanceSnapshot {
   navbarBlurEnabled?: boolean
   navbarBlur?: number
   bannerTitleEnabled?: boolean
+  bannerLinksEnabled?: boolean
   bannerCarouselEnabled?: boolean
   bannerWavesEnabled?: boolean
   sakuraEnabled?: boolean
@@ -63,6 +64,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
   const navbarBlurEnabled = ref(DEFAULT_NAVBAR_BLUR_ENABLED)
   const navbarBlur = ref(DEFAULT_NAVBAR_BLUR)
   const bannerTitleEnabled = ref(true)
+  const bannerLinksEnabled = ref(true)
   const bannerCarouselEnabled = ref(true)
   const bannerWavesEnabled = ref(true)
   const sakuraEnabled = ref(DEFAULT_SAKURA_ENABLED)
@@ -79,6 +81,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
       navbarBlurEnabled: navbarBlurEnabled.value,
       navbarBlur: navbarBlur.value,
       bannerTitleEnabled: bannerTitleEnabled.value,
+      bannerLinksEnabled: bannerLinksEnabled.value,
       bannerCarouselEnabled: bannerCarouselEnabled.value,
       bannerWavesEnabled: bannerWavesEnabled.value,
       sakuraEnabled: sakuraEnabled.value,
@@ -105,6 +108,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
       navbarBlurEnabled.value = 解析布尔值(snapshot.navbarBlurEnabled, DEFAULT_NAVBAR_BLUR_ENABLED)
       navbarBlur.value = 限制范围(Number(snapshot.navbarBlur ?? DEFAULT_NAVBAR_BLUR), 0, 40)
       bannerTitleEnabled.value = 解析布尔值(snapshot.bannerTitleEnabled, true)
+      bannerLinksEnabled.value = 解析布尔值(snapshot.bannerLinksEnabled, true)
       bannerCarouselEnabled.value = 解析布尔值(snapshot.bannerCarouselEnabled, true)
       bannerWavesEnabled.value = 解析布尔值(snapshot.bannerWavesEnabled, true)
       sakuraEnabled.value = 解析布尔值(snapshot.sakuraEnabled, DEFAULT_SAKURA_ENABLED)
@@ -119,6 +123,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
       navbarBlurEnabled.value = DEFAULT_NAVBAR_BLUR_ENABLED
       navbarBlur.value = DEFAULT_NAVBAR_BLUR
       bannerTitleEnabled.value = true
+      bannerLinksEnabled.value = true
       bannerCarouselEnabled.value = true
       bannerWavesEnabled.value = true
       sakuraEnabled.value = DEFAULT_SAKURA_ENABLED
@@ -157,6 +162,11 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
 
   function 设置横幅标题启用(value: boolean | string | number) {
     bannerTitleEnabled.value = Boolean(value)
+    持久化()
+  }
+
+  function 设置横幅快捷链接启用(value: boolean | string | number) {
+    bannerLinksEnabled.value = Boolean(value)
     持久化()
   }
 
@@ -202,6 +212,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
     navbarBlurEnabled,
     navbarBlur,
     bannerTitleEnabled,
+    bannerLinksEnabled,
     bannerCarouselEnabled,
     bannerWavesEnabled,
     sakuraEnabled,
@@ -216,6 +227,7 @@ export const 使用博客外观存储 = defineStore('blogAppearance', () => {
     setNavbarBlurEnabled: 设置导航栏模糊启用,
     setNavbarBlur: 设置导航栏模糊度,
     setBannerTitleEnabled: 设置横幅标题启用,
+    setBannerLinksEnabled: 设置横幅快捷链接启用,
     setBannerCarouselEnabled: 设置横幅轮播启用,
     setBannerWavesEnabled: 设置横幅波浪启用,
     setSakuraEnabled: 设置樱花启用,

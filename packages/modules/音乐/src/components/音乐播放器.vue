@@ -19,6 +19,7 @@ const {
   seek,
   seekToTime,
   playTrackByIndex,
+  切换播放队列来源,
 } = 使用音乐播放器()
 
 const showLyrics = ref(false)
@@ -152,6 +153,19 @@ watch(
   <div v-if="hasPlaylist" class="music-player widget-card" role="region" aria-label="音乐播放器">
     <div class="widget-header">
       <span>音乐</span>
+      <button
+        v-if="state.hasArticlePlaylist"
+        type="button"
+        class="source-switch"
+        :aria-label="state.queueType === 'article' ? '当前为文章音频，点击切换到首页歌单' : '当前为首页歌单，点击切换到文章音频'"
+        :title="state.queueType === 'article' ? '切换到首页歌单' : '切换到文章音频'"
+        @click="切换播放队列来源(state.queueType === 'article' ? 'config' : 'article')"
+      >
+        <span class="source-switch-label">{{ state.queueType === 'article' ? '文章' : '首页' }}</span>
+        <span class="source-switch-icon-box" aria-hidden="true">
+          <Icon icon="material-symbols:swap-horiz-rounded" class="source-switch-icon" />
+        </span>
+      </button>
     </div>
 
     <!--
@@ -378,10 +392,67 @@ watch(
   font-size: 1.125rem;
   color: var(--text-primary);
   position: relative;
+  justify-content: space-between;
   margin-left: 32px;
+  margin-right: 16px;
   margin-top: 16px;
   margin-bottom: 8px;
   border-bottom: none;
+}
+
+.source-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 2px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.source-switch-label {
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-switch-icon-box {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  transition: background-color 0.2s;
+}
+
+.source-switch:hover .source-switch-icon-box {
+  background: var(--btn-plain-bg-hover);
+}
+
+.source-switch-icon {
+  font-size: 0.9rem;
+  color: var(--text-tertiary);
+  transition: color 0.2s;
+}
+
+.source-switch:hover .source-switch-icon {
+  color: var(--primary);
+}
+
+.source-switch:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  outline-offset: 2px;
 }
 
 .widget-header::before {

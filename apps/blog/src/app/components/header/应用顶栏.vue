@@ -5,7 +5,7 @@ import { 樱花图标视图框, 樱花图标路径列表 } from '@feathernest/mo
 import { 顶栏搜索框 as TopbarSearchInput, 使用下拉面板 } from '@feathernest/ui'
 import { Icon } from '@iconify/vue'
 import { ElButton, ElIcon } from 'element-plus'
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 使用顶栏玻璃 } from '../../composables/使用顶栏玻璃'
 import { 使用视口 } from '../../../shared/composables/使用视口'
@@ -86,22 +86,81 @@ function 当前搜索是否使用替换() {
 
 const isAuthed = computed(() => auth.isAuthenticated)
 const isDashboardPage = computed(() => 判断是否控制台路由(route))
-const 紧凑头部断点 = 960
-const { width, isDesktopViewport } = 使用视口()
-const isCompactHeader = computed(() => width.value <= 紧凑头部断点)
-const { 正在打开桌面端, 打开桌面端 } = 使用打开桌面端()
-// “打开桌面端”仅在后台页面、已登录且非窄屏时展示（窄屏顶栏空间有限，且手机装不了桌面端）
-const 是否显示打开桌面端 = computed(() => (
-  isDashboardPage.value && auth.isAuthenticated && !isCompactHeader.value
-))
+const { width } = 使用视口()
 
-// 宽屏时把进入后台/退出登录直接放到顶栏上，只显示图标
+/**
+ * 顶栏逐级收敛阶段（前一阶段空间刚好排满后再进入下一阶段）：
+ * 0 完整：导航图标 + 文字 + 下拉箭头，完整 logo，右侧全部按钮
+ * 1 隐藏导航左侧图标（保留下拉箭头）
+ * 2 隐藏下拉箭头，纯文字导航
+ * 3 左侧产品收敛成只剩图标（隐藏站名文字）
+ * 4 产品图标变三横线，工具收进抽屉
+ * 5~9 导航项逐个收进抽屉：关于、我的、社交、文章、首页
+ * 10 合并外观按钮：画板 + 主题 → 单个外观按钮
+ * 11 退出登录收进抽屉
+ * 12 进入后台收进抽屉（右侧只剩外观按钮）
+ */
+const 顶栏阶段断点 = [1268, 1095, 1015, 830, 758, 700, 642, 584, 525, 414, 372, 330]
+const 是否显示工具入口 = computed(() => auth.isAuthenticated && settings.toolsEnabled)
+const 顶栏阶段 = computed(() => {
+  const 账号富余 = auth.isAuthenticated ? 0 : 92
+  const 无工具富余 = [78, 54, 58]
+  const w = width.value
+  for (let i = 0; i < 顶栏阶段断点.length; i++) {
+    let 富余 = 账号富余
+    if (i <= 2 && !是否显示工具入口.value) 富余 += 无工具富余[i]
+    if (w + 富余 >= 顶栏阶段断点[i]) return i
+  }
+  return 顶栏阶段断点.length
+})
+
+/** 顶栏是否仍有内联导航（阶段 9 时全部导航项已收进抽屉） */
+const 导航顶栏展开 = computed(() => 顶栏阶段.value <= 8)
+/** 导航是否已隐藏左侧图标 */
+const 收起导航图标 = computed(() => 顶栏阶段.value >= 1)
+/** 导航是否已隐藏下拉箭头（纯文字） */
+const 收起导航箭头 = computed(() => 顶栏阶段.value >= 2)
+/** 左侧产品图标是否还在（阶段 4 起换成三横线菜单按钮） */
+const 是否显示Logo = computed(() => 顶栏阶段.value <= 3)
+/** logo 只留樱花符号 */
+const logo仅符号 = computed(() => 顶栏阶段.value === 3)
+/** 三横线菜单按钮（阶段 4 起出现） */
+const 是否显示菜单按钮 = computed(() => 顶栏阶段.value >= 4)
+/** 已逐个收进抽屉的导航项（从工具开始） */
+const 已收起导航项 = computed(() => {
+  const 阶段 = 顶栏阶段.value
+  const 列表: string[] = []
+  if (阶段 >= 4) 列表.push('工具')
+  if (阶段 >= 5) 列表.push('关于')
+  if (阶段 >= 6) 列表.push('我的')
+  if (阶段 >= 7) 列表.push('社交')
+  if (阶段 >= 8) 列表.push('文章')
+  if (阶段 >= 9) 列表.push('首页')
+  return 列表
+})
+
+const { 正在打开桌面端, 打开桌面端 } = 使用打开桌面端()
+// 搜索右侧按钮逐个收敛：先合并画板/主题，再逐个收账号入口进抽屉
+const 是否显示打开桌面端 = computed(() => (
+  isDashboardPage.value && auth.isAuthenticated && 顶栏阶段.value <= 10
+))
+const 是否显示打开桌面端入口 = computed(() => (
+  isDashboardPage.value && auth.isAuthenticated && 顶栏阶段.value >= 11
+))
 const 是否显示进入后台入口 = computed(() => (
-  !isDashboardPage.value && isDesktopViewport.value && auth.isAuthenticated
+  !isDashboardPage.value && 顶栏阶段.value <= 11 && auth.isAuthenticated
 ))
 const 是否显示桌面退出入口 = computed(() => (
-  isDesktopViewport.value && auth.isAuthenticated
+  顶栏阶段.value <= 10 && auth.isAuthenticated
 ))
+const 是否显示分散外观按钮 = computed(() => 顶栏阶段.value <= 9)
+const 是否显示合并外观按钮 = computed(() => 顶栏阶段.value >= 10)
+const 是否显示抽屉账号入口 = computed(() => 顶栏阶段.value >= 11)
+
+// 导航恢复横向展开时自动关闭抽屉
+watch(顶栏阶段, (阶段) => {
+  if (阶段 < 4 && showNavDrawer.value) showNavDrawer.value = false
+})
 
 async function 退出登录() {
   try {
@@ -132,15 +191,16 @@ const { 玻璃样式 } = 使用顶栏玻璃()
           class="header-inner"
           :class="{
             'dashboard-header-inner': isDashboardPage,
-            'header-inner-nav-expanded': isDesktopViewport,
+            'header-inner-nav-expanded': 导航顶栏展开,
+            'header-inner-nav-collapsed': !导航顶栏展开,
           }"
           :style="玻璃样式"
         >
           <!-- 左侧区域 -->
           <div class="header-left">
-            <!-- 窄屏顶栏导航菜单入口（宽屏始终横向展开） -->
+            <!-- 三横线菜单按钮（阶段 3 起替代产品图标） -->
             <button
-              v-if="!isDesktopViewport"
+              v-if="是否显示菜单按钮"
               type="button"
               class="header-btn nav-menu-btn"
               :class="{ 'is-active': showNavDrawer }"
@@ -151,24 +211,31 @@ const { 玻璃样式 } = 使用顶栏玻璃()
             >
               <Icon icon="material-symbols:menu-rounded" class="nav-menu-icon" />
             </button>
-            <router-link v-if="!isCompactHeader && isAuthed" to="/blog" class="logo logo-desktop">
+            <router-link v-if="是否显示Logo && isAuthed" to="/blog" class="logo logo-desktop" :class="{ 'logo--mark-only': logo仅符号 }" title="Sakurakuguの小窝">
               <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
                 <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
               </svg>
-              <span>Sakurakuguの小窝</span>
+              <span v-if="!logo仅符号" class="logo-text">Sakurakuguの小窝</span>
             </router-link>
-            <div v-else-if="!isCompactHeader" class="logo logo-desktop logo-static" aria-label="Sakurakuguの小窝">
+            <div v-else-if="是否显示Logo" class="logo logo-desktop logo-static" :class="{ 'logo--mark-only': logo仅符号 }" aria-label="Sakurakuguの小窝" title="Sakurakuguの小窝">
               <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
                 <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
               </svg>
-              <span>Sakurakuguの小窝</span>
+              <span v-if="!logo仅符号" class="logo-text">Sakurakuguの小窝</span>
             </div>
           </div>
 
           <!-- 宽屏展开的顶栏导航 / 窄屏抽屉 -->
           <HeaderNavDrawer
             v-model:open="showNavDrawer"
+            :顶栏横向="导航顶栏展开"
+            :收起图标="收起导航图标"
+            :收起箭头="收起导航箭头"
+            :隐藏项="已收起导航项"
+            :显示账号入口="是否显示抽屉账号入口"
+            :显示打开桌面端入口="是否显示打开桌面端入口"
             @show-login="emit('show-login')"
+            @open-desktop="打开桌面端"
           />
 
           <!-- 中间搜索框 -->
@@ -218,6 +285,7 @@ const { 玻璃样式 } = 使用顶栏玻璃()
             </button>
 
             <div
+              v-if="是否显示分散外观按钮"
               ref="paletteDropdownRef"
               class="dropdown-wrapper dropdown-wrapper--align-end palette-dropdown"
               @mouseenter="showPalettePanel = true"
@@ -234,6 +302,7 @@ const { 玻璃样式 } = 使用顶栏玻璃()
             </div>
 
             <div
+              v-if="是否显示分散外观按钮"
               ref="themeDropdownRef"
               class="dropdown-wrapper dropdown-wrapper--align-end theme-dropdown desktop-theme-dropdown"
               @mouseenter="showThemePanel = true"
@@ -256,6 +325,7 @@ const { 玻璃样式 } = 使用顶栏玻璃()
             </div>
 
             <div
+              v-if="是否显示合并外观按钮"
               ref="plusDropdownRef"
               class="dropdown-wrapper dropdown-wrapper--align-end header-plus-dropdown"
               @mouseenter="showPlusPanel = true"
@@ -541,6 +611,11 @@ const { 玻璃样式 } = 使用顶栏玻璃()
   flex: 0 0 auto;
   width: clamp(160px, 17vw, 240px);
   margin-right: 4px;
+}
+
+/* 允许搜索框随顶栏一同压缩，不再被组件默认的 220px 最小宽度顶住 */
+.header-inner-nav-expanded .header-search :deep(.topbar-search-input) {
+  min-width: 0;
 }
 
 .header-inner-nav-expanded .header-left,
@@ -1007,43 +1082,52 @@ const { 玻璃样式 } = 使用顶栏玻璃()
     border-radius: 0;
   }
 
-  .header-left {
-    width: auto;
-    gap: 8px;
-    flex: 0 0 auto;
-  }
-
-  .logo-desktop {
-    display: none;
-  }
-
   .mobile-nav-dropdown {
     display: inline-flex;
   }
+}
 
-  .header-search {
-    width: min(360px, calc(100% - 116px));
-  }
+/* logo 收敛到只剩樱花符号 */
+.logo--mark-only {
+  padding: 8px;
+}
 
-  .header-right {
-    width: auto;
-    gap: 2px;
-    flex: 0 0 auto;
-  }
+/* 抽屉态（导航全部收进三横线菜单）：左侧菜单、搜索、右侧按钮均为流式布局，不再绝对居中悬浮 */
+.header-inner-nav-collapsed .header-left {
+  width: auto;
+  gap: 8px;
+  flex: 0 0 auto;
+}
 
-  .desktop-notice-btn,
-  .desktop-theme-dropdown,
-  .palette-dropdown {
-    display: none;
-  }
+.header-inner-nav-collapsed .header-search {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 420px;
+  margin: 0 8px;
+}
 
-  .header-plus-dropdown {
-    display: inline-flex;
-  }
+.header-inner-nav-collapsed .header-search :deep(.topbar-search-input) {
+  min-width: 0;
+}
 
-  .user-dropdown {
-    margin-right: 0;
-  }
+.header-inner-nav-collapsed .header-right {
+  width: auto;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.header-inner-nav-collapsed .user-dropdown {
+  margin-right: 0;
+}
+
+/* 合并后的外观按钮在抽屉态展示 */
+.header-inner-nav-collapsed .header-plus-dropdown {
+  display: inline-flex;
 }
 
 @media (max-width: 480px) {

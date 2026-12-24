@@ -210,8 +210,15 @@ watch(
 
 .topbar-search-input :deep(.el-input__wrapper.is-focus) {
   background: rgba(0, 0, 0, 0.06);
-  border-color: color-mix(in srgb, var(--topbar-search-accent, var(--el-color-primary)) 16%, transparent);
+  border-color: rgba(0, 0, 0, 0.07);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* 清除按钮与搜索图标之间留出间距 */
+.topbar-search-input :deep(.el-input__suffix-inner) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .topbar-search-input :deep(input[type='search']::-webkit-search-cancel-button) {
@@ -246,7 +253,7 @@ watch(
 
 :global(.dark) .topbar-search-input :deep(.el-input__wrapper.is-focus) {
   background: rgba(255, 255, 255, 0.09) !important;
-  border-color: color-mix(in srgb, var(--topbar-search-accent-bright, var(--el-color-primary-light-5)) 24%, transparent) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
 }
 

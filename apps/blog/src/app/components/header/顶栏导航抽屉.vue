@@ -4,7 +4,6 @@ import { Icon } from '@iconify/vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 使用顶栏玻璃 } from '../../composables/使用顶栏玻璃'
-import { 使用视口 } from '../../../shared/composables/使用视口'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 
 /** 二级导航项定义 */
@@ -27,16 +26,28 @@ type 导航项 = {
 
 const props = defineProps<{
   open: boolean
+  /** 顶栏是否仍有内联导航项（部分项可能已收进抽屉） */
+  顶栏横向: boolean
+  /** 顶栏导航隐藏左侧图标（保留下拉箭头） */
+  收起图标: boolean
+  /** 顶栏导航隐藏下拉箭头（纯文字） */
+  收起箭头: boolean
+  /** 已收进抽屉的导航项名称，如：工具、关于、我的、社交、文章、首页 */
+  隐藏项: string[]
+  /** 抽屉内是否展示账号入口（进入后台/退出登录） */
+  显示账号入口: boolean
+  /** 抽屉内是否展示“打开桌面端”入口 */
+  显示打开桌面端入口: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'show-login': []
+  'open-desktop': []
 }>()
 
 const route = useRoute()
 const router = useRouter()
-const { isDesktopViewport } = 使用视口()
 const auth = 使用认证存储()
 const settings = 使用设置存储()
 
@@ -89,6 +100,15 @@ const 导航项列表 = computed<导航项[]>(() => {
 /** 已登录且开启了工具入口时，在导航列表底部补一个工具入口 */
 const 是否显示工具入口 = computed(() => auth.isAuthenticated && settings.toolsEnabled)
 
+/** 顶栏内联区域仍保留的导航项 */
+const 顶栏可见导航项 = computed(() => (
+  导航项列表.value.filter((item) => !props.隐藏项.includes(item.label))
+))
+/** 顶栏内联区域是否保留工具入口 */
+const 是否显示顶栏工具入口 = computed(() => (
+  是否显示工具入口.value && !props.隐藏项.includes('工具')
+))
+
 /** 抽屉与顶栏、顶栏菜单共用同一套玻璃样式 */
 const { 玻璃样式: 顶栏玻璃样式 } = 使用顶栏玻璃()
 
@@ -117,8 +137,8 @@ function 分组是否展开(item: 导航项) {
   return Boolean(展开分组.value[item.label])
 }
 
-function 切换分组(item: 导航项) {
-  if (isDesktopViewport.value) return
+function 切换分组(item: 导航项, 抽屉内 = false) {
+  if (!抽屉内 && props.顶栏横向) return
   const next: Record<string, boolean> = {}
   // 手风琴：一次只展开一个分组
   if (!展开分组.value[item.label]) {
@@ -140,6 +160,11 @@ function 关闭() {
 function 打开登录() {
   关闭()
   emit('show-login')
+}
+
+function 打开桌面端() {
+  关闭()
+  emit('open-desktop')
 }
 
 async function 退出登录() {
@@ -176,15 +201,14 @@ function 锁定页面滚动(锁定: boolean) {
   document.body.style.paddingRight = 原页面右内边距
 }
 
-// 宽屏始终横向展开在顶栏；窄屏点击三横线按钮打开左侧抽屉
+// 抽屉打开时锁定页面滚动并监听键盘
 watch(
-  [() => props.open, isDesktopViewport],
-  ([open, desktop]) => {
+  () => props.open,
+  (open) => {
     if (typeof document === 'undefined') return
-    const 抽屉打开 = open && !desktop
-    锁定页面滚动(抽屉打开)
+    锁定页面滚动(open)
     document.removeEventListener('keydown', 处理键盘事件)
-    if (!抽屉打开) return
+    if (!open) return
     同步激活分组()
     document.addEventListener('keydown', 处理键盘事件)
   },
@@ -195,10 +219,8 @@ watch(
 watch(
   () => route.fullPath,
   () => {
-    if (!isDesktopViewport.value) {
-      同步激活分组()
-      if (props.open) 关闭()
-    }
+    if (props.open) 关闭()
+    if (!props.顶栏横向) 同步激活分组()
   },
 )
 
@@ -210,16 +232,84 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body" :disabled="isDesktopViewport">
-    <Transition name="nav-drawer">
-      <div
-        v-if="isDesktopViewport || open"
-        class="nav-drawer-root"
-        :class="{ 'nav-drawer-root--topbar': isDesktopViewport }"
-        :style="顶栏玻璃样式"
-      >
+  <!-- 顶栏内联导航：可只剩部分导航项，其余已逐个收进抽屉 -->
+  <div
+    v-if="顶栏横向"
+    class="nav-drawer-root nav-drawer-root--topbar"
+    :class="{
+      'nav-drawer-root--no-icons': 收起图标,
+      'nav-drawer-root--text-only': 收起箭头,
+    }"
+    :style="顶栏玻璃样式"
+  >
+    <aside class="nav-drawer" role="navigation" aria-label="导航">
+      <nav class="nav-drawer-list">
         <div
-          v-if="!isDesktopViewport"
+          v-for="item in 顶栏可见导航项"
+          :key="item.label"
+          class="nav-drawer-entry"
+          :class="{ 'is-group': item.children && item.children.length }"
+        >
+          <RouterLink
+            v-if="item.to"
+            :to="item.to"
+            :title="item.label"
+            class="nav-drawer-item"
+            :class="{ 'is-active': 是否激活(item) }"
+          >
+            <Icon :icon="item.icon" class="nav-drawer-item-icon" />
+            <span class="nav-drawer-item-label">{{ item.label }}</span>
+          </RouterLink>
+          <template v-else>
+            <button
+              type="button"
+              :title="item.label"
+              class="nav-drawer-item nav-drawer-item--group"
+              :class="{ 'is-active': 分组是否激活(item) }"
+              aria-haspopup="true"
+              @click="切换分组(item)"
+            >
+              <Icon :icon="item.icon" class="nav-drawer-item-icon" />
+              <span class="nav-drawer-item-label">{{ item.label }}</span>
+              <Icon
+                icon="material-symbols:keyboard-arrow-down-rounded"
+                class="nav-drawer-item-arrow"
+              />
+            </button>
+            <div class="nav-drawer-submenu">
+              <RouterLink
+                v-for="child in item.children"
+                :key="child.to"
+                :to="child.to"
+                class="nav-drawer-item nav-drawer-item--child"
+                :class="{ 'is-active': 子项是否激活(child) }"
+              >
+                <Icon :icon="child.icon" class="nav-drawer-item-icon" />
+                <span class="nav-drawer-item-label">{{ child.label }}</span>
+              </RouterLink>
+            </div>
+          </template>
+        </div>
+
+        <RouterLink
+          v-if="是否显示顶栏工具入口"
+          to="/admin/tools"
+          title="工具"
+          class="nav-drawer-item"
+          :class="{ 'is-active': route.path.startsWith('/admin/tools') }"
+        >
+          <Icon icon="fa7-solid:wrench" class="nav-drawer-item-icon" />
+          <span class="nav-drawer-item-label">工具</span>
+        </RouterLink>
+      </nav>
+    </aside>
+  </div>
+
+  <!-- 抽屉：三横线按钮打开，包含完整导航与已收起的入口 -->
+  <Teleport to="body">
+    <Transition name="nav-drawer">
+      <div v-if="open" class="nav-drawer-root" :style="顶栏玻璃样式">
+        <div
           class="nav-drawer-scrim"
           aria-hidden="true"
           @click="关闭"
@@ -227,8 +317,8 @@ onBeforeUnmount(() => {
         <aside
           id="header-nav-drawer"
           class="nav-drawer"
-          :role="isDesktopViewport ? 'navigation' : 'dialog'"
-          :aria-modal="isDesktopViewport ? undefined : 'true'"
+          role="dialog"
+          aria-modal="true"
           aria-label="导航"
         >
           <header class="nav-drawer-header">
@@ -261,7 +351,7 @@ onBeforeUnmount(() => {
                   :class="{ 'is-active': 分组是否激活(item), 'is-expanded': 分组是否展开(item) }"
                   aria-haspopup="true"
                   :aria-expanded="分组是否展开(item)"
-                  @click="切换分组(item)"
+                  @click="切换分组(item, true)"
                 >
                   <Icon :icon="item.icon" class="nav-drawer-item-icon" />
                   <span class="nav-drawer-item-label">{{ item.label }}</span>
@@ -273,7 +363,7 @@ onBeforeUnmount(() => {
                 <div
                   class="nav-drawer-submenu"
                   :class="{ 'is-expanded': 分组是否展开(item) }"
-                  :inert="!isDesktopViewport && !分组是否展开(item)"
+                  :inert="!分组是否展开(item)"
                 >
                   <RouterLink
                     v-for="child in item.children"
@@ -303,9 +393,9 @@ onBeforeUnmount(() => {
               </RouterLink>
             </template>
 
-            <template v-if="!isDesktopViewport">
-              <div class="nav-drawer-divider" role="separator" />
-              <template v-if="auth.isAuthenticated">
+            <template v-if="auth.isAuthenticated">
+              <template v-if="显示账号入口">
+                <div class="nav-drawer-divider" role="separator" />
                 <RouterLink
                   to="/admin/"
                   class="nav-drawer-item"
@@ -329,9 +419,20 @@ onBeforeUnmount(() => {
                   <Icon icon="material-symbols:logout-rounded" class="nav-drawer-item-icon" />
                   <span class="nav-drawer-item-label">退出登录</span>
                 </button>
+                <button
+                  v-if="显示打开桌面端入口"
+                  type="button"
+                  class="nav-drawer-item nav-drawer-item--button"
+                  @click="打开桌面端"
+                >
+                  <Icon icon="material-symbols:computer-rounded" class="nav-drawer-item-icon" />
+                  <span class="nav-drawer-item-label">打开桌面端</span>
+                </button>
               </template>
+            </template>
+            <template v-else>
+              <div class="nav-drawer-divider" role="separator" />
               <button
-                v-else
                 type="button"
                 class="nav-drawer-item nav-drawer-item--button"
                 @click="打开登录"
@@ -694,6 +795,20 @@ onBeforeUnmount(() => {
 .nav-drawer-root--topbar .nav-drawer-entry.is-group:hover > .nav-drawer-item .nav-drawer-item-arrow,
 .nav-drawer-root--topbar .nav-drawer-entry.is-group:focus-within > .nav-drawer-item .nav-drawer-item-arrow {
   transform: rotate(180deg);
+}
+
+/* 隐藏导航左侧图标，保留下拉箭头 */
+.nav-drawer-root--no-icons .nav-drawer-item:not(.nav-drawer-item--child) .nav-drawer-item-icon {
+  display: none;
+}
+
+/* 纯文字导航：再隐藏下拉箭头，只留文字（包括底部的工具入口） */
+.nav-drawer-root--text-only .nav-drawer-item:not(.nav-drawer-item--child) .nav-drawer-item-arrow {
+  display: none;
+}
+
+.nav-drawer-root--text-only .nav-drawer-item:not(.nav-drawer-item--child) {
+  padding: 0 14px;
 }
 
 .nav-drawer-root--topbar .nav-drawer-item--child {
