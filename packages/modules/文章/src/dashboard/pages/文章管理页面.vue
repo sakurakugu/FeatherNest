@@ -198,6 +198,18 @@ const organizationFilterOptions: { value: ArticleOrganizationState | ''; label: 
 let listRequestVersion = 0
 const searchText = ref('')
 const appliedSearch = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (searchText.value === 关键词 && appliedSearch.value === 关键词.trim()) return
+    searchText.value = 关键词
+    appliedSearch.value = 关键词.trim()
+  },
+  { immediate: true },
+)
 const quickContent = ref('')
 const quickSaving = ref(false)
 const quickWordCount = computed(() => quickContent.value.length)

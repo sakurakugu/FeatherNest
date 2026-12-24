@@ -67,6 +67,7 @@ export interface FeedQuery {
   category?: string
   tag?: string
   type?: 'article' | 'moment'
+  page_size?: number
 }
 
 export interface FeedListResponse {
@@ -81,7 +82,7 @@ export async function fetchFeedList(page = 1, query: FeedQuery = {}): Promise<Fe
   const { data } = await api.get<FeedListResponse>('/feed', {
     params: {
       page,
-      page_size: DEFAULT_PAGE_SIZE,
+      page_size: query.page_size ?? DEFAULT_PAGE_SIZE,
       ...query,
     },
   })

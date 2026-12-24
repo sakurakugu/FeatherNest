@@ -3,12 +3,23 @@ import { ArrowDown } from '@element-plus/icons-vue'
 import { 获取公开公告, type AnnouncementRecord } from '@feathernest/domain/system'
 import { 格式化站点日期时间 } from '@feathernest/domain/site-config'
 import { ElCard, ElEmpty, ElIcon, ElSkeleton } from 'element-plus'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import OverflowMarquee from './跑马灯.vue'
 
+const route = useRoute()
 const announcements = ref<AnnouncementRecord[]>([])
 const collapsedAnnouncementIds = ref<Set<string>>(new Set())
 const loading = ref(false)
+const 搜索关键词 = computed(() => (
+  typeof route.query.search === 'string' ? route.query.search.trim().toLowerCase() : ''
+))
+const 筛选后的公告 = computed(() => {
+  if (!搜索关键词.value) return announcements.value
+  return announcements.value.filter((item) => (
+    `${item.title} ${item.content}`.toLowerCase().includes(搜索关键词.value)
+  ))
+})
 
 async function fetchAnnouncements() {
   loading.value = true
@@ -43,13 +54,14 @@ onMounted(() => {
 
 <template>
   <ElSkeleton :loading="loading" animated :rows="3">
-    <div v-if="announcements.length === 0 && !loading" class="empty-state">
-      <ElEmpty description="暂无通知" />
+    <div v-if="筛选后的公告.length === 0 && !loading" class="empty-state">
+      <ElEmpty :description="搜索关键词 ? '没有找到相关公告' : '暂无通知'" />
     </div>
 
     <div class="announcement-list">
       <ElCard
-        v-for="item in announcements"
+        v-for="item in 筛选后的公告"
+        :id="`announcement-${item.id}`"
         :key="item.id"
         class="announcement-item"
         :class="{ 'is-collapsed': isAnnouncementCollapsed(item.id) }"

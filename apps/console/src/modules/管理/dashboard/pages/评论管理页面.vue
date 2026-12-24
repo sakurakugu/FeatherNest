@@ -29,6 +29,7 @@ import {
   ElTooltip,
 } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useInfiniteScroll, useStorage, watchDebounced } from '@vueuse/core'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
@@ -76,11 +77,24 @@ const 统计 = ref<评论统计信息>({
   paths: [],
 })
 
+const route = useRoute()
 // 筛选与排序
 const 状态筛选 = ref<评论筛选状态 | ''>('')
 const 路径筛选 = ref('')
 const 搜索词 = ref('')
 const 已应用搜索 = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (搜索词.value === 关键词 && 已应用搜索.value === 关键词.trim()) return
+    搜索词.value = 关键词
+    已应用搜索.value = 关键词.trim()
+  },
+  { immediate: true },
+)
 const 排序字段 = ref<评论排序字段 | ''>('')
 const 排序方向 = ref<评论排序方向>('desc')
 

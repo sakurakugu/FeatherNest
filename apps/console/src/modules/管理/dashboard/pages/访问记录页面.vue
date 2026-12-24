@@ -4,6 +4,7 @@ import { RefreshButton, SortDirectionIcon, 补足刷新时长 } from '@featherne
 import { Search } from '@element-plus/icons-vue'
 import { ElButton, ElIcon, ElOption, ElPagination, ElSelect } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { watchDebounced } from '@vueuse/core'
 import { 获取API错误消息 } from '../../../../shared/api'
 import { 获取访客访问列表 } from '../../api'
@@ -17,8 +18,24 @@ const 每页条数 = 20
 const 记录列表 = ref<访客访问记录[]>([])
 const 加载中 = ref(false)
 const 加载失败 = ref('')
+const route = useRoute()
 const 搜索词 = ref('')
 const 已应用搜索 = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值, 旧值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (搜索词.value === 关键词 && 已应用搜索.value === 关键词.trim()) return
+    搜索词.value = 关键词
+    已应用搜索.value = 关键词.trim()
+    if (旧值 !== undefined) {
+      void 加载(true)
+    }
+  },
+  { immediate: true },
+)
 const 排序字段 = ref<访客排序字段>('last_visited_at')
 const 排序方向 = ref<'asc' | 'desc'>('desc')
 const 页码 = ref(1)

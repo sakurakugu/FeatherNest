@@ -24,6 +24,7 @@ import {
   Search,
 } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useInfiniteScroll, useStorage, watchDebounced } from '@vueuse/core'
 import {
   批准友链 as 请求批准友链,
@@ -108,9 +109,22 @@ const categoryOptions = computed(() => [
     .filter((item) => item.category)
     .map((item) => ({ value: item.category, label: item.category, count: item.count })),
 ])
+const route = useRoute()
 const exchangeFilter = ref<'' | 'manual' | 'auto'>('')
 const searchText = ref('')
 const appliedSearch = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (value) => {
+    const keyword = typeof value === 'string' ? value : ''
+    if (searchText.value === keyword && appliedSearch.value === keyword.trim()) return
+    searchText.value = keyword
+    appliedSearch.value = keyword.trim()
+  },
+  { immediate: true },
+)
 const sortBy = ref<FriendLinkSortField | ''>('')
 const sortOrder = ref<'asc' | 'desc'>('desc')
 const categories = ref<string[]>([])

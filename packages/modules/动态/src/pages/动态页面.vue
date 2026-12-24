@@ -2,7 +2,7 @@
 import '@feathernest/ui/styles/manager.css'
 import { Icon } from '@iconify/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useInfiniteScroll, useStorage, watchDebounced } from '@vueuse/core'
 import {
   ElButton,
@@ -43,6 +43,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ 'moment-count-change': [count: number] }>()
+const route = useRoute()
 const router = useRouter()
 const store = 使用动态存储()
 
@@ -294,6 +295,18 @@ watchDebounced(
     已应用搜索.value = 值.trim()
   },
   { debounce: 300 },
+)
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (搜索词.value === 关键词 && 已应用搜索.value === 关键词.trim()) return
+    搜索词.value = 关键词
+    已应用搜索.value = 关键词.trim()
+  },
+  { immediate: true },
 )
 
 useInfiniteScroll(列表容器, () => 拉取列表(true), {

@@ -125,6 +125,7 @@ export interface ArticleQuery {
   category?: string
   sort?: string
   is_deleted?: boolean
+  page_size?: number
 }
 
 export interface ArticleEditorPayload {

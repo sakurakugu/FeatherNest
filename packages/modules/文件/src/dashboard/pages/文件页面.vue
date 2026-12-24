@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { 使用路由搜索同步 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import type { TreeInstance } from 'element-plus'
@@ -87,9 +87,21 @@ import { 使用文件页面选择 } from '../composables/page-selection'
 import { 使用文件页面视口 } from '../composables/page-viewport'
 
 const 正在上传 = ref(false)
+const route = useRoute()
 const 搜索关键词 = ref('')
 使用路由搜索同步(搜索关键词)
 const 搜索范围值 = ref<搜索范围>('current')
+
+// 从顶栏全站搜索结果进入时默认做跨目录搜索
+watch(
+  () => route.query.search,
+  (值) => {
+    if (typeof 值 === 'string' && 值.trim()) {
+      搜索范围值.value = 'global'
+    }
+  },
+  { immediate: true },
+)
 const 当前排序 = ref<排序方式>('name-asc')
 const 文件上传输入框 = ref<globalThis.HTMLInputElement | null>(null)
 const 目录上传输入框 = ref<globalThis.HTMLInputElement | null>(null)

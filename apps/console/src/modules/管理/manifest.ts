@@ -5,6 +5,12 @@ export default {
   id: '管理',
   routes: [
     {
+      path: 'search',
+      name: 'DashboardSearch',
+      component: () => import('./dashboard/pages/全局搜索页面.vue'),
+      meta: { title: '全站搜索' },
+    },
+    {
       path: 'scheduled-tasks',
       name: 'ScheduledTasksManage',
       component: () => import('./dashboard/pages/定时任务页面.vue'),

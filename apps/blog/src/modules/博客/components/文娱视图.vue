@@ -3,6 +3,7 @@ import {
   MediaRating,
   获取文娱状态标签,
   获取文娱状态筛选选项,
+  获取公开文娱详情,
   获取公开文娱列表,
   构建公开文娱缓存键,
   读取公开文娱列表缓存,
@@ -19,7 +20,7 @@ import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
 import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { 格式化站点中文日期时间带秒 } from '@feathernest/domain/site-config'
 import { 使用设置存储 } from '../../../shared/stores/settings'
 import MediaDetailDrawer from './文娱详情抽屉.vue'
@@ -41,7 +42,9 @@ let 加载请求序号 = 0
 const selectedItem = ref<MediaRecord | null>(null)
 const drawerVisible = ref(false)
 const route = useRoute()
+const router = useRouter()
 const settings = 使用设置存储()
+let 已处理指定条目 = ''
 const 搜索关键词 = computed(() => {
   return typeof route.query.search === 'string' ? route.query.search.trim() : ''
 })
@@ -80,6 +83,7 @@ function 应用列表响应(listResponse: MediaListResponse) {
   分类数量映射.value = Object.fromEntries((listResponse.media_type_counts ?? []).map((item) => [item.name, item.count]))
   状态数量映射.value = Object.fromEntries((listResponse.status_counts ?? []).map((item) => [item.name, item.count]))
   全部数据最后更新时间.value = listResponse.all_data_updated_at ? 格式化日期时间(listResponse.all_data_updated_at) : ''
+  尝试打开指定条目()
 }
 
 async function 加载列表() {
@@ -129,9 +133,44 @@ function 打开详情(item: MediaRecord) {
   drawerVisible.value = true
 }
 
+/** 根据路由 query.item 自动打开搜索结果对应的作品详情 */
+function 尝试打开指定条目() {
+  const 指定ID = typeof route.query.item === 'string' ? route.query.item : ''
+  if (!指定ID || 指定ID === 已处理指定条目) return
+  已处理指定条目 = 指定ID
+  const 目标 = items.value.find((item) => item.id === 指定ID)
+  if (目标) {
+    打开详情(目标)
+    return
+  }
+  void 获取公开文娱详情(指定ID)
+    .then((item) => {
+      if (route.query.item === 指定ID) {
+        打开详情(item)
+      }
+    })
+    .catch(() => {
+      // 条目不存在或不可见时保持列表展示
+    })
+}
+
 function 详情抽屉离场后处理() {
   selectedItem.value = null
+  已处理指定条目 = ''
+  if (typeof route.query.item === 'string') {
+    const query = { ...route.query }
+    delete query.item
+    void router.replace({ query })
+  }
 }
+
+watch(
+  () => route.query.item,
+  () => {
+    已处理指定条目 = ''
+    尝试打开指定条目()
+  },
+)
 
 function 获取作者信息(item: MediaRecord) {
   if (!item.creator) {

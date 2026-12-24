@@ -5,7 +5,9 @@ import {
   onMounted,
   reactive,
   ref,
+  watch,
 } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   ElButton,
   ElCheckbox,
@@ -103,7 +105,20 @@ type TaskStatusFilter = 'all' | 'enabled' | 'disabled'
 type HistoryTriggerFilter = '' | 'manual' | 'schedule'
 type HistoryStatusFilter =
   '' | 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'timed_out' | 'interrupted'
+const route = useRoute()
 const 任务搜索词 = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (任务搜索词.value === 关键词) return
+    任务搜索词.value = 关键词
+  },
+  { immediate: true },
+)
+
 const 任务运行时筛选 = ref<TaskRuntimeFilter>('all')
 const 任务状态筛选 = ref<TaskStatusFilter>('all')
 const 历史搜索词 = ref('')

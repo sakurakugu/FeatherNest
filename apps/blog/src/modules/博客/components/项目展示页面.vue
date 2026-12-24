@@ -120,7 +120,7 @@ function 获取外链图标(外链: 项目外链) {
     </header>
 
     <div v-if="筛选后项目.length > 0" class="project-grid">
-      <article v-for="项目 in 筛选后项目" :key="项目.id" class="ff-card project-card">
+      <article v-for="项目 in 筛选后项目" :id="`project-${项目.id}`" :key="项目.id" class="ff-card project-card">
         <div class="project-cover" :class="{ 'has-image': Boolean(项目.image) }">
           <img
             v-if="项目.image"

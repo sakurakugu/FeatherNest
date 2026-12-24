@@ -21,7 +21,9 @@ import {
   onMounted,
   reactive,
   ref,
+  watch,
 } from 'vue'
+import { useRoute } from 'vue-router'
 import { useInfiniteScroll, useStorage } from '@vueuse/core'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
@@ -76,8 +78,25 @@ const 加载更多中 = ref(false)
 const 视图 = ref<'table' | 'cards'>('table')
 const 当前标签 = ref<标签值>('all')
 const 回收站模式 = ref(false)
+const route = useRoute()
 const 搜索词 = ref('')
 const 已应用搜索 = ref('')
+
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值, 旧值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (搜索词.value === 关键词 && 已应用搜索.value === 关键词.trim()) return
+    搜索词.value = 关键词
+    已应用搜索.value = 关键词.trim()
+    if (旧值 !== undefined) {
+      当前页.value = 1
+      void 拉取公告()
+    }
+  },
+  { immediate: true },
+)
 const 正文筛选 = ref<正文筛选值>('all')
 const 排序字段 = ref<排序字段值 | ''>('')
 const 排序方向 = ref<排序方向值>('desc')

@@ -2,10 +2,10 @@
 import { Monitor, Moon, Sunny } from '@element-plus/icons-vue'
 import { 使用认证存储 } from '@feathernest/domain/auth'
 import { 樱花图标视图框, 樱花图标路径列表 } from '@feathernest/module-blog/cherry-blossom'
-import { 顶栏搜索框 as TopbarSearchInput, 使用下拉面板 } from '@feathernest/ui'
+import { 顶栏搜索框 as TopbarSearchInput, 使用下拉面板, type 顶栏搜索结果项 } from '@feathernest/ui'
 import { Icon } from '@iconify/vue'
 import { ElButton, ElIcon } from 'element-plus'
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 使用顶栏玻璃 } from '../../composables/使用顶栏玻璃'
 import { 使用视口 } from '../../../shared/composables/使用视口'
@@ -13,6 +13,13 @@ import { 使用设置存储 } from '../../../shared/stores/settings'
 import { 使用主题存储 } from '../../../shared/stores/theme'
 import { 使用打开桌面端 } from '../../composables/使用打开桌面端'
 import { 判断是否控制台路由 } from '../../router/route-meta'
+import {
+  执行前台搜索,
+  获取博客搜索更多目标,
+  解析博客搜索上下文,
+} from '../../search/前台搜索'
+import type { 搜索结果项 } from '../../search/types'
+import { 执行后台搜索 } from '../../../../../console/src/app/search/后台搜索'
 
 const HeaderPalettePanel = defineAsyncComponent(() => import('./顶栏调色板.vue'))
 const HeaderThemePanel = defineAsyncComponent(() => import('./顶栏主题面板.vue'))
@@ -41,6 +48,14 @@ const paletteDropdownRef = ref<globalThis.HTMLElement>()
 ])
 
 const searchKeyword = ref('')
+const 搜索加载中 = ref(false)
+const 搜索预览结果 = ref<顶栏搜索结果项[]>([])
+const 搜索总数 = ref(0)
+let 当前结果映射 = new Map<string, 搜索结果项>()
+let 搜索请求序号 = 0
+let 搜索防抖定时器: number | null = null
+let 上次预览上下文键 = ''
+const 搜索防抖时间 = 280
 
 function 获取路由搜索词() {
   return typeof route.query.search === 'string' ? route.query.search : ''
@@ -57,32 +72,116 @@ onMounted(() => {
   void settings.ensurePublicSettingsLoaded()
 })
 
-function doSearch(replace = false) {
-  const keyword = searchKeyword.value.trim()
-  const 当前搜索目标 = route.meta.searchTarget ?? 'blog'
-  const 搜索目标路径 = 当前搜索目标 === 'current' ? route.path : '/blog'
-  const query = 搜索目标路径 === route.path ? { ...route.query } : {}
-  if (keyword) {
-    query.search = keyword
-  } else {
-    delete query.search
+onBeforeUnmount(() => {
+  清理搜索防抖()
+})
+
+function 清理搜索防抖() {
+  if (搜索防抖定时器 !== null) {
+    window.clearTimeout(搜索防抖定时器)
+    搜索防抖定时器 = null
   }
-  const target = {
-    path: 搜索目标路径,
-    query: Object.keys(query).length ? query : undefined,
-  }
-  const targetFullPath = router.resolve(target).fullPath
-  if (targetFullPath === route.fullPath) return
-  if (replace) {
-    void router.replace(target)
-    return
-  }
-  void router.push(target)
 }
 
-function 当前搜索是否使用替换() {
-  return route.meta.searchTarget === 'current'
+function 清空搜索预览() {
+  搜索加载中.value = false
+  搜索预览结果.value = []
+  搜索总数.value = 0
+  当前结果映射 = new Map()
 }
+
+function 获取搜索上下文键() {
+  return isDashboardPage.value ? 'admin' : `blog:${解析博客搜索上下文(route)}`
+}
+
+async function 执行预览搜索(关键词: string) {
+  const 词 = 关键词.trim()
+  const 请求序号 = ++搜索请求序号
+  if (!词) {
+    清空搜索预览()
+    return
+  }
+  搜索加载中.value = true
+  搜索预览结果.value = []
+  搜索总数.value = 0
+  const 上下文键 = 获取搜索上下文键()
+  try {
+    const 结果 = isDashboardPage.value && auth.isAuthenticated
+      ? await 执行后台搜索(词, 5)
+      : await 执行前台搜索(解析博客搜索上下文(route), 词, 5)
+    if (请求序号 !== 搜索请求序号) return
+    上次预览上下文键 = 上下文键
+    当前结果映射 = new Map(结果.items.map((item) => [item.id, item]))
+    搜索预览结果.value = 结果.items.map(({ id, title, excerpt, badge }) => ({
+      id,
+      title,
+      excerpt,
+      badge,
+    }))
+    搜索总数.value = 结果.total
+  } catch (error) {
+    if (请求序号 !== 搜索请求序号) return
+    console.warn('[顶栏搜索] 搜索预览失败', error)
+    清空搜索预览()
+  } finally {
+    if (请求序号 === 搜索请求序号) {
+      搜索加载中.value = false
+    }
+  }
+}
+
+function 处理搜索结果选择(item: 顶栏搜索结果项) {
+  const 完整结果 = 当前结果映射.get(item.id)
+  if (!完整结果) return
+  if (完整结果.href) {
+    window.open(完整结果.href, '_blank', 'noopener,noreferrer')
+    return
+  }
+  if (完整结果.to) {
+    void router.push(完整结果.to)
+  }
+}
+
+function 处理查看更多搜索() {
+  const 词 = searchKeyword.value.trim()
+  if (!词) return
+  if (isDashboardPage.value && auth.isAuthenticated) {
+    void router.push({ path: '/admin/search', query: { search: 词 } })
+    return
+  }
+  void router.push(获取博客搜索更多目标(解析博客搜索上下文(route), 词))
+}
+
+watch(searchKeyword, (value, oldValue) => {
+  if (value === oldValue) return
+  清理搜索防抖()
+  搜索防抖定时器 = window.setTimeout(() => {
+    void 执行预览搜索(value)
+  }, 搜索防抖时间)
+})
+
+watch(
+  () => 获取路由搜索词(),
+  (value) => {
+    if (searchKeyword.value === value) return
+    searchKeyword.value = value
+  },
+  { immediate: true },
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    清理搜索防抖()
+    if (!searchKeyword.value.trim()) {
+      清空搜索预览()
+      return
+    }
+    if (获取搜索上下文键() !== 上次预览上下文键) {
+      void 执行预览搜索(searchKeyword.value)
+    }
+  },
+)
 
 const isAuthed = computed(() => auth.isAuthenticated)
 const isDashboardPage = computed(() => 判断是否控制台路由(route))
@@ -245,9 +344,11 @@ const { 玻璃样式 } = 使用顶栏玻璃()
               :placeholder="搜索框占位文案"
               input-name="global-site-search"
               :route-full-path="route.fullPath"
-              :get-route-search-value="获取路由搜索词"
-              :on-search="doSearch"
-              :should-replace="当前搜索是否使用替换"
+              :results="搜索预览结果"
+              :total="搜索总数"
+              :loading="搜索加载中"
+              @select="处理搜索结果选择"
+              @more="处理查看更多搜索"
             />
           </div>
 

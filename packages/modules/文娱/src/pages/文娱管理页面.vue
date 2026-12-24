@@ -515,6 +515,18 @@ watchDebounced(
   { debounce: 300 },
 )
 
+// 支持从顶栏全站搜索结果带入关键词
+watch(
+  () => route.query.search,
+  (值) => {
+    const 关键词 = typeof 值 === 'string' ? 值 : ''
+    if (搜索词.value === 关键词 && 已应用搜索.value === 关键词.trim()) return
+    搜索词.value = 关键词
+    已应用搜索.value = 关键词.trim()
+  },
+  { immediate: true },
+)
+
 watch(已应用搜索, () => {
   void 拉取列表()
 })
