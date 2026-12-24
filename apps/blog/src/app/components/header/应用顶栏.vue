@@ -13,11 +13,7 @@ import { 使用设置存储 } from '../../../shared/stores/settings'
 import { 使用主题存储 } from '../../../shared/stores/theme'
 import { 使用打开桌面端 } from '../../composables/使用打开桌面端'
 import { 判断是否控制台路由 } from '../../router/route-meta'
-import {
-  执行前台搜索,
-  获取博客搜索更多目标,
-  解析博客搜索上下文,
-} from '../../search/前台搜索'
+import { 执行前台搜索 } from '../../search/前台搜索'
 import type { 搜索结果项 } from '../../search/types'
 import { 执行后台搜索 } from '../../../../../console/src/app/search/后台搜索'
 
@@ -65,7 +61,7 @@ const 搜索框占位文案 = computed(() => {
   if (typeof route.meta.searchPlaceholder === 'string') {
     return route.meta.searchPlaceholder
   }
-  return '搜索文章...'
+  return '搜索'
 })
 
 onMounted(() => {
@@ -91,7 +87,9 @@ function 清空搜索预览() {
 }
 
 function 获取搜索上下文键() {
-  return isDashboardPage.value ? 'admin' : `blog:${解析博客搜索上下文(route)}`
+  return isDashboardPage.value
+    ? 'admin'
+    : `blog:${auth.isAuthenticated ? 'authenticated' : 'guest'}`
 }
 
 async function 执行预览搜索(关键词: string) {
@@ -108,7 +106,7 @@ async function 执行预览搜索(关键词: string) {
   try {
     const 结果 = isDashboardPage.value && auth.isAuthenticated
       ? await 执行后台搜索(词, 5)
-      : await 执行前台搜索(解析博客搜索上下文(route), 词, 5)
+      : await 执行前台搜索(词, 5)
     if (请求序号 !== 搜索请求序号) return
     上次预览上下文键 = 上下文键
     当前结果映射 = new Map(结果.items.map((item) => [item.id, item]))
@@ -149,7 +147,7 @@ function 处理查看更多搜索() {
     void router.push({ path: '/admin/search', query: { search: 词 } })
     return
   }
-  void router.push(获取博客搜索更多目标(解析博客搜索上下文(route), 词))
+  void router.push({ path: '/search', query: { search: 词 } })
 }
 
 watch(searchKeyword, (value, oldValue) => {
@@ -180,6 +178,14 @@ watch(
     if (获取搜索上下文键() !== 上次预览上下文键) {
       void 执行预览搜索(searchKeyword.value)
     }
+  },
+)
+
+watch(
+  () => auth.isAuthenticated,
+  () => {
+    if (!searchKeyword.value.trim()) return
+    void 执行预览搜索(searchKeyword.value)
   },
 )
 

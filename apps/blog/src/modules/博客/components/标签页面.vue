@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { 获取所有文章元数据 } from '@feathernest/module-articles'
 import '../styles/页面公共.css'
 
@@ -13,10 +13,26 @@ interface 标签统计项 {
 }
 
 const router = useRouter()
+const route = useRoute()
 const 加载中 = ref(true)
 const 标签列表 = ref<标签统计项[]>([])
+const 搜索词 = ref(typeof route.query.search === 'string' ? route.query.search : '')
 
-const 前十个标签 = computed(() => 标签列表.value.slice(0, 10))
+watch(
+  () => route.query.search,
+  (value) => {
+    搜索词.value = typeof value === 'string' ? value : ''
+  },
+)
+
+const 筛选后标签 = computed(() => {
+  const 查询 = 搜索词.value.trim().toLowerCase()
+  if (!查询) return 标签列表.value
+  return 标签列表.value.filter((tag) => (
+    tag.name.toLowerCase().includes(查询) || tag.slug.toLowerCase().includes(查询)
+  ))
+})
+const 前十个标签 = computed(() => 筛选后标签.value.slice(0, 10))
 const 最高数量 = computed(() => 前十个标签.value[0]?.count || 1)
 
 function 按标签查找(tag: 标签统计项) {
@@ -68,13 +84,19 @@ onMounted(() => {
         </div>
         <div>
           <h2>标签</h2>
-          <p>全部标签 · {{ 标签列表.length }} 个标签</p>
+          <p>全部标签 · {{ 筛选后标签.length }} 个标签</p>
         </div>
         <div class="ff-page-count" aria-label="标签总数">
           <Icon icon="material-symbols:tag-rounded" />
-          <strong>{{ 标签列表.length }}</strong>
+          <strong>{{ 筛选后标签.length }}</strong>
           <span>个标签</span>
         </div>
+      </div>
+      <div class="ff-page-filter">
+        <label class="ff-search">
+          <Icon icon="material-symbols:search-rounded" />
+          <input v-model="搜索词" type="search" placeholder="搜索标签名称或标识…" aria-label="搜索标签" />
+        </label>
       </div>
     </header>
 
@@ -83,11 +105,11 @@ onMounted(() => {
       <span>正在加载标签…</span>
     </div>
 
-    <template v-else-if="标签列表.length > 0">
+    <template v-else-if="筛选后标签.length > 0">
       <section class="ff-card tag-cloud-card" aria-label="全部标签">
         <div class="tag-cloud">
           <button
-            v-for="tag in 标签列表"
+            v-for="tag in 筛选后标签"
             :key="tag.id"
             type="button"
             class="tag-cloud-item"
@@ -129,7 +151,7 @@ onMounted(() => {
 
     <div v-else class="ff-card ff-empty">
       <Icon icon="material-symbols:tag-rounded" />
-      <p>暂无标签</p>
+      <p>{{ 搜索词.trim() ? '没有找到相关标签' : '暂无标签' }}</p>
     </div>
   </div>
 </template>

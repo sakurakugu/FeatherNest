@@ -113,14 +113,14 @@ def 构造浏览器请求(
 class 文章服务测试(unittest.TestCase):
     """文章服务纯逻辑测试。"""
 
-    def test_未登录时文章搜索仅匹配标题(self) -> None:
+    def test_未登录时文章搜索也匹配标题摘要和正文(self) -> None:
         条件 = 构建文章搜索条件("关键字", None)
 
         self.assertIsNotNone(条件)
         条件文本 = str(条件)
         self.assertIn("blog_publications.title", 条件文本)
-        self.assertNotIn("blog_publications.excerpt", 条件文本)
-        self.assertNotIn("blog_publications.content", 条件文本)
+        self.assertIn("blog_publications.excerpt", 条件文本)
+        self.assertIn("blog_publications.content", 条件文本)
 
     def test_登录后文章搜索会匹配标题摘要和正文(self) -> None:
         user = 用户(

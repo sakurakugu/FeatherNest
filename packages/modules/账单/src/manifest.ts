@@ -8,7 +8,7 @@ export default {
       path: 'bills',
       name: 'DashboardBills',
       component: () => import('@feathernest/module-bills').then((module) => module.BillsPage),
-      meta: { title: '账单管理', searchPlaceholder: '搜索账单', searchTarget: 'current' },
+      meta: { title: '账单管理', searchPlaceholder: '搜索', searchTarget: 'current' },
     },
   ],
   navigation: [{ routeName: 'DashboardBills', label: '账单管理', icon: CreditCard, order: 13 }],

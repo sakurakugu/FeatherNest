@@ -8,7 +8,7 @@ export default {
       path: 'files',
       name: 'DashboardFiles',
       component: () => import('@feathernest/module-files').then((module) => module.FilesPage),
-      meta: { title: '文件管理', searchPlaceholder: '搜索文件', searchTarget: 'current' },
+      meta: { title: '文件管理', searchPlaceholder: '搜索', searchTarget: 'current' },
     },
   ],
   navigation: [{ routeName: 'DashboardFiles', label: '文件管理', icon: Folder, order: 12 }],

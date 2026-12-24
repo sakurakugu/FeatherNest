@@ -6,7 +6,7 @@ import { 获取我的动态 } from '@feathernest/module-moments'
 import { 搜索文件 } from '@feathernest/module-files'
 import { 获取资料列表 } from '@feathernest/module-materials'
 import { 获取文娱列表 } from '@feathernest/module-media'
-import { 生成摘要, type 搜索分组, type 搜索结果项, type 搜索响应 } from '../../../../blog/src/app/search/types'
+import { 合并分组预览项, 生成摘要, type 搜索分组, type 搜索结果项, type 搜索响应 } from '../../../../blog/src/app/search/types'
 export type { 搜索分组, 搜索结果项, 搜索响应 } from '../../../../blog/src/app/search/types'
 import { 获取公告列表, 获取评论管理列表, 获取访客访问列表 } from '../../modules/管理/api'
 import { 获取脚本任务 } from '../../modules/管理/scheduled-tasks'
@@ -317,7 +317,7 @@ export async function 执行后台搜索(关键词: string, 每组数量 = 5): P
     }
     console.warn('[后台搜索] 模块搜索失败', 搜索提供者列表[index]?.name, 结果.reason)
   })
-  const items = groups.flatMap((group) => group.items.slice(0, 每组数量)).slice(0, 每组数量)
+  const items = 合并分组预览项(groups, 每组数量)
   const total = groups.reduce((sum, group) => sum + group.total, 0)
   return {
     groups,

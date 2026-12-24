@@ -40,6 +40,25 @@ export function 生成摘要(text: string | null | undefined, maxLength = 100): 
   return `${normalized.slice(0, maxLength)}…`
 }
 
+/** 从多个分组中轮流取结果，生成顶栏下拉预览，避免只展示第一个分组 */
+export function 合并分组预览项(groups: 搜索分组[], 数量: number): 搜索结果项[] {
+  const 结果: 搜索结果项[] = []
+  let 索引 = 0
+  while (结果.length < 数量) {
+    let 本轮有新增 = false
+    for (const group of groups) {
+      const item = group.items[索引]
+      if (!item) continue
+      结果.push(item)
+      本轮有新增 = true
+      if (结果.length >= 数量) break
+    }
+    if (!本轮有新增) break
+    索引 += 1
+  }
+  return 结果
+}
+
 /** 获取链接域名，用于书签等只展示域名摘要的场景 */
 export function 获取链接域名(url: string): string {
   try {

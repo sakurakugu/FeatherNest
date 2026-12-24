@@ -8,7 +8,7 @@ export default {
       path: 'media',
       name: 'DashboardMedia',
       component: () => import('@feathernest/module-media').then((module) => module.MediaPage),
-      meta: { title: '作品推荐', searchPlaceholder: '搜索文娱作品', searchTarget: 'current' },
+      meta: { title: '作品推荐', searchPlaceholder: '搜索', searchTarget: 'current' },
     },
     {
       path: 'media/sources',

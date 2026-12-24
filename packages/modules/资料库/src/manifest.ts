@@ -9,7 +9,7 @@ export default {
       name: 'DashboardCollections',
       component: () =>
         import('@feathernest/module-materials').then((module) => module.MaterialsPage),
-      meta: { title: '资料库', searchPlaceholder: '搜索资料', searchTarget: 'current' },
+      meta: { title: '资料库', searchPlaceholder: '搜索', searchTarget: 'current' },
     },
   ],
   navigation: [{ routeName: 'DashboardCollections', label: '资料库', icon: Collection, order: 11 }],

@@ -1,19 +1,34 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
 import { 按系列分组文章, type 系列分组 } from '@feathernest/module-blog/utils/系列'
 import '../styles/页面公共.css'
 
+const route = useRoute()
 const loading = ref(true)
 const loadFailed = ref(false)
 const articles = ref<ArticleMetaRecord[]>([])
 const expandedName = ref<string | null>(null)
 const pageRef = ref<HTMLElement | null>(null)
 const columnCount = ref(1)
+const 搜索词 = ref(typeof route.query.search === 'string' ? route.query.search : '')
 let resizeObserver: ResizeObserver | null = null
 
-const 系列列表 = computed(() => 按系列分组文章(articles.value))
+watch(
+  () => route.query.search,
+  (value) => {
+    搜索词.value = typeof value === 'string' ? value : ''
+  },
+)
+
+const 系列列表 = computed(() => {
+  const 查询 = 搜索词.value.trim().toLowerCase()
+  return 按系列分组文章(articles.value).filter((series) => (
+    !查询 || series.name.toLowerCase().includes(查询)
+  ))
+})
 const 总文章数 = computed(() => 系列列表.value.reduce((sum, series) => sum + series.count, 0))
 // 按列分配，保证同一列卡片独立向下排布，展开某列卡片不会影响其它列。
 const 系列列 = computed<系列分组[][]>(() => {
@@ -84,6 +99,12 @@ onBeforeUnmount(() => {
           <span>个系列</span>
         </div>
       </div>
+      <div class="ff-page-filter">
+        <label class="ff-search">
+          <Icon icon="material-symbols:search-rounded" />
+          <input v-model="搜索词" type="search" placeholder="搜索系列名称…" aria-label="搜索系列" />
+        </label>
+      </div>
     </header>
 
     <div v-if="loading" class="ff-card ff-empty">
@@ -148,7 +169,7 @@ onBeforeUnmount(() => {
 
     <div v-else class="ff-card ff-empty">
       <Icon icon="material-symbols:layers-rounded" />
-      <p>暂无系列</p>
+      <p>{{ 搜索词.trim() ? '没有找到相关系列' : '暂无系列' }}</p>
     </div>
   </div>
 </template>

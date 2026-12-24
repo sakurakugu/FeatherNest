@@ -1,22 +1,38 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { 使用文章分类存储, type CategoryRecord } from '@feathernest/module-articles'
 import '../styles/页面公共.css'
 
 const router = useRouter()
+const route = useRoute()
 const 分类存储 = 使用文章分类存储()
 const { categories } = storeToRefs(分类存储)
+const 搜索词 = ref(typeof route.query.search === 'string' ? route.query.search : '')
+
+watch(
+  () => route.query.search,
+  (value) => {
+    搜索词.value = typeof value === 'string' ? value : ''
+  },
+)
 
 const 总文章数 = computed(() =>
   categories.value.reduce((sum, category) => sum + (category.article_count || 0), 0),
 )
 
-const 分类列表 = computed(() =>
-  [...categories.value].sort((a, b) => (b.article_count || 0) - (a.article_count || 0)),
-)
+const 分类列表 = computed(() => {
+  const 查询 = 搜索词.value.trim().toLowerCase()
+  return [...categories.value]
+    .filter((category) => (
+      !查询 ||
+      category.name.toLowerCase().includes(查询) ||
+      category.slug.toLowerCase().includes(查询)
+    ))
+    .sort((a, b) => (b.article_count || 0) - (a.article_count || 0))
+})
 
 function 打开分类(category: CategoryRecord) {
   void router.push({ name: 'BlogHome', query: { category: category.slug } })
@@ -44,6 +60,12 @@ onMounted(() => {
           <span>个分类</span>
         </div>
       </div>
+      <div class="ff-page-filter">
+        <label class="ff-search">
+          <Icon icon="material-symbols:search-rounded" />
+          <input v-model="搜索词" type="search" placeholder="搜索分类名称或标识…" aria-label="搜索分类" />
+        </label>
+      </div>
     </header>
 
     <div v-if="分类列表.length > 0" class="category-grid">
@@ -68,7 +90,7 @@ onMounted(() => {
 
     <div v-else class="ff-card ff-empty">
       <Icon icon="material-symbols:folder-off" />
-      <p>暂无分类</p>
+      <p>{{ 搜索词.trim() ? '没有找到相关分类' : '暂无分类' }}</p>
     </div>
   </div>
 </template>
