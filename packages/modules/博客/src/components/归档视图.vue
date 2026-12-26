@@ -2,7 +2,7 @@
 import { 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { ElEmpty } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
-import { 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
 
 const emit = defineEmits<{
   click: [slug: string]
@@ -14,7 +14,7 @@ const archiveLoading = ref(false)
 const archiveGroups = computed(() => {
   const map: Record<number, ArticleMetaRecord[]> = {}
   archiveArticles.value.forEach(post => {
-    const 部件 = 获取站点日期时间部件(post.published_at)
+    const 部件 = 获取站点日期时间部件(获取文章显示日期(post))
     if (!部件) return
     const year = 部件.year
     if (!map[year]) map[year] = []
@@ -43,8 +43,10 @@ async function loadArchiveData() {
   try {
     const list = await 获取所有文章元数据()
     archiveArticles.value = list.sort((a, b) => {
-      const ta = a.published_at ? new Date(a.published_at).getTime() : 0
-      const tb = b.published_at ? new Date(b.published_at).getTime() : 0
+      const 日期A = 获取文章显示日期(a)
+      const 日期B = 获取文章显示日期(b)
+      const ta = 日期A ? new Date(日期A).getTime() : 0
+      const tb = 日期B ? new Date(日期B).getTime() : 0
       return tb - ta
     })
   } catch {
@@ -84,7 +86,7 @@ onMounted(() => {
             class="post-item"
             @click="emit('click', post.slug)"
           >
-            <div class="post-date">{{ formatArchiveDate(post.published_at!) }}</div>
+            <div class="post-date">{{ formatArchiveDate(获取文章显示日期(post)!) }}</div>
             <div class="post-line">
               <div class="post-dot" />
             </div>

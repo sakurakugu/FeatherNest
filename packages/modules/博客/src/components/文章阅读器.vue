@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { 解析文章署名链接 } from '@feathernest/module-articles'
+import { 获取文章显示日期, 解析文章署名链接 } from '@feathernest/module-articles'
 import { 使用设置存储 } from '@feathernest/domain/system'
 import { ElButton, ElEmpty, ElSkeleton } from 'element-plus'
 import ArticleReaderContentSection from './阅读器内容区.vue'
@@ -113,7 +113,7 @@ const currentAuthorLink = computed(() => 解析文章署名链接(articleStore.c
             :author-href="currentAuthorLink.href"
             :source-url="articleStore.current.source_url"
             :url="articleUrl"
-            :pub-date="articleStore.current.published_at || articleStore.current.created_at"
+            :pub-date="获取文章显示日期(articleStore.current)"
           />
         </article>
 

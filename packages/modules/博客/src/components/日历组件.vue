@@ -3,7 +3,7 @@ import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { 获取站点当前日期时间, 获取站点日期时间部件 } from '@feathernest/domain/site-config'
-import { 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, 获取所有文章元数据, type ArticleMetaRecord } from '@feathernest/module-articles'
 
 const router = useRouter()
 
@@ -21,8 +21,8 @@ const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8�
 const postDateMap = computed(() => {
   const map: Record<string, ArticleMetaRecord[]> = {}
   articles.value.forEach((post) => {
-    if (!post.published_at) return
-    const date = 获取站点日期时间部件(post.published_at)
+    if (!获取文章显示日期(post)) return
+    const date = 获取站点日期时间部件(获取文章显示日期(post))
     if (!date) return
     const key = `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
     if (!map[key]) map[key] = []
@@ -34,8 +34,8 @@ const postDateMap = computed(() => {
 const availableYears = computed(() => {
   const years = new Set<number>()
   articles.value.forEach((post) => {
-    if (post.published_at) {
-      const date = 获取站点日期时间部件(post.published_at)
+    if (获取文章显示日期(post)) {
+      const date = 获取站点日期时间部件(获取文章显示日期(post))
       if (date) years.add(date.year)
     }
   })
@@ -46,8 +46,8 @@ const availableYears = computed(() => {
 const heatmapData = computed(() => {
   const data = Array.from({ length: 12 }, () => [0, 0, 0, 0])
   for (const post of articles.value) {
-    if (!post.published_at) continue
-    const date = 获取站点日期时间部件(post.published_at)
+    if (!获取文章显示日期(post)) continue
+    const date = 获取站点日期时间部件(获取文章显示日期(post))
     if (!date || date.year !== displayYear.value) continue
     const month = date.month - 1
     const week = Math.min(Math.floor((date.day - 1) / 7), 3)
@@ -125,8 +125,8 @@ const calendarDays = computed(() => {
 
 const currentMonthPosts = computed(() => {
   return articles.value.filter((post) => {
-    if (!post.published_at) return false
-    const date = 获取站点日期时间部件(post.published_at)
+    if (!获取文章显示日期(post)) return false
+    const date = 获取站点日期时间部件(获取文章显示日期(post))
     return Boolean(date && date.year === displayYear.value && date.month - 1 === displayMonth.value)
   })
 })
@@ -204,8 +204,8 @@ function formatPostDate(publishedAt: string) {
 const monthsWithPosts = computed(() => {
   const set = new Set<number>()
   articles.value.forEach((post) => {
-    if (!post.published_at) return
-    const date = 获取站点日期时间部件(post.published_at)
+    if (!获取文章显示日期(post)) return
+    const date = 获取站点日期时间部件(获取文章显示日期(post))
     if (date && date.year === displayYear.value) {
       set.add(date.month - 1)
     }
@@ -345,7 +345,7 @@ onMounted(async () => {
             @click="goArticle(post.slug)"
           >
             <span class="post-title">{{ post.title }}</span>
-            <span v-if="post.published_at" class="post-date">{{ formatPostDate(post.published_at) }}</span>
+            <span v-if="获取文章显示日期(post)" class="post-date">{{ formatPostDate(获取文章显示日期(post) || '') }}</span>
           </div>
         </div>
       </div>

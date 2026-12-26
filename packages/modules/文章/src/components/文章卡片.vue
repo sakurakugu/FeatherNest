@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue'
 import { 格式化站点短日期 } from '@feathernest/domain/site-config'
 import type { ArticleMetaRecord } from '../types'
+import { 获取文章显示日期 } from '../articleDate'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
@@ -98,10 +99,7 @@ const highlightedTitle = computed(() => {
 })
 
 const articleDate = computed(() => {
-  const value = props.article.status === 'private'
-    ? props.article.last_edited_at || props.article.created_at
-    : props.article.published_at || props.article.created_at
-  return 格式化站点短日期(value)
+  return 格式化站点短日期(获取文章显示日期(props.article))
 })
 
 /** 是否转载：来源字段有内容即视为转载。 */

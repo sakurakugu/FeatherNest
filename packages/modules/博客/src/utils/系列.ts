@@ -1,4 +1,4 @@
-import type { ArticleMetaRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, type ArticleMetaRecord } from '@feathernest/module-articles'
 
 export interface 系列分组 {
   name: string
@@ -11,8 +11,9 @@ function 获取系列名称(article: ArticleMetaRecord): string {
 }
 
 function 发布时间戳(article: ArticleMetaRecord): number {
-  if (!article.published_at) return 0
-  const timestamp = Date.parse(article.published_at)
+  const 日期 = 获取文章显示日期(article)
+  if (!日期) return 0
+  const timestamp = Date.parse(日期)
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 

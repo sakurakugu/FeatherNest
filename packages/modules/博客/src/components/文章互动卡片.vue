@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ArticleRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, type ArticleRecord } from '@feathernest/module-articles'
 import { Icon } from '@iconify/vue'
 import { ElButton } from 'element-plus'
 import { 使用赞赏存储 } from '../sponsor/store'
@@ -40,7 +40,7 @@ const emit = defineEmits<{
         :title="article.title"
         :author="authorName"
         :description="article.excerpt || ''"
-        :pub-date="article.published_at || article.created_at"
+        :pub-date="获取文章显示日期(article) || ''"
         :cover-image="articleCoverImage"
         :url="articleUrl"
         :site-title="siteTitle"

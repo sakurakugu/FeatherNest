@@ -2,7 +2,7 @@
 import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
-import { 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
 import { 站点作者名 } from '../constants/siteProfile'
 import ArticleMeta from './文章元信息.vue'
 import { 格式化阅读时间 } from '../utils/阅读时间'
@@ -72,8 +72,7 @@ function 切换阅读模式(value: 'markdown' | 'mindmap') {
     <h1 class="post-title" itemprop="headline">{{ article.title }}</h1>
 
     <ArticleMeta
-      :published-at="article.published_at || article.created_at"
-      :article-created-at="article.article_created_at"
+      :published-at="获取文章显示日期(article)"
       :updated-at="article.last_edited_at || article.updated_at"
       :category="article.category"
       :tags="article.tags"

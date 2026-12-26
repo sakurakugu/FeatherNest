@@ -1,4 +1,5 @@
 export * from './api'
+export * from './articleDate'
 export * from './cover'
 export * from './credit'
 export * from './markdown-schema'

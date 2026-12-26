@@ -5,7 +5,6 @@ import { 格式化阅读时间 } from '../utils/阅读时间'
 
 const props = defineProps<{
   publishedAt: string | null | undefined
-  articleCreatedAt?: string | null | undefined
   updatedAt?: string | null | undefined
   category: { name: string; slug: string } | null | undefined
   tags: { name: string; slug: string }[]
@@ -23,7 +22,6 @@ function formatDate(date: string | null | undefined) {
 }
 
 const publishedStr = formatDate(props.publishedAt)
-const articleCreatedStr = formatDate(props.articleCreatedAt)
 const updatedStr = formatDate(props.updatedAt)
 const hasUpdate = updatedStr && updatedStr !== publishedStr
 </script>
@@ -44,18 +42,6 @@ const hasUpdate = updatedStr && updatedStr !== publishedStr
         <Icon icon="material-symbols:edit-calendar-outline-rounded" class="meta-svg" />
       </div>
       <span class="meta-text">{{ updatedStr }}</span>
-    </div>
-
-    <!-- 文章创建时间（与文件创建时间相互独立） -->
-    <div
-      v-if="articleCreatedStr && articleCreatedStr !== publishedStr"
-      class="meta-item"
-      title="文章创建时间"
-    >
-      <div class="meta-icon">
-        <Icon icon="material-symbols:event-note-outline-rounded" class="meta-svg" />
-      </div>
-      <span class="meta-text">文章创建于 {{ articleCreatedStr }}</span>
     </div>
 
     <!-- 分类 -->

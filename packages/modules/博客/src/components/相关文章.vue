@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import type { ArticleMetaRecord } from '@feathernest/module-articles'
+import { 获取文章显示日期, type ArticleMetaRecord } from '@feathernest/module-articles'
 
 defineProps<{
   relatedArticles: ArticleMetaRecord[]
@@ -38,7 +38,7 @@ const emit = defineEmits<{
               <Icon icon="material-symbols:favorite-outline-rounded" />
               <span>{{ post.like_count }}</span>
             </span>
-            <span class="related-date">{{ post.published_at?.slice(0, 10) || '' }}</span>
+            <span class="related-date">{{ 获取文章显示日期(post)?.slice(0, 10) || '' }}</span>
           </div>
         </div>
         <Icon icon="material-symbols:chevron-right-rounded" class="related-arrow" />
@@ -69,7 +69,7 @@ const emit = defineEmits<{
               <Icon icon="material-symbols:favorite-outline-rounded" />
               <span>{{ post.like_count }}</span>
             </span>
-            <span class="related-date">{{ post.published_at?.slice(0, 10) || '' }}</span>
+            <span class="related-date">{{ 获取文章显示日期(post)?.slice(0, 10) || '' }}</span>
           </div>
         </div>
         <Icon icon="material-symbols:chevron-right-rounded" class="related-arrow" />

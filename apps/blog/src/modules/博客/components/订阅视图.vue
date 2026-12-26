@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { fetchFeedList, type FeedArticleRecord, type FeedItemRecord } from '@feathernest/module-blog/feed'
+import { 获取文章显示日期 } from '@feathernest/module-articles'
 import { Icon } from '@iconify/vue'
 import { onMounted, ref } from 'vue'
 import CopyButton from './复制按钮.vue'
@@ -121,8 +122,8 @@ onMounted(() => {
             {{ post.excerpt }}
           </p>
           <div class="rss-post-meta">
-            <time :datetime="post.published_at || post.created_at">
-              {{ formatDate(post.published_at) }}
+            <time :datetime="获取文章显示日期(post) || undefined">
+              {{ formatDate(获取文章显示日期(post)) }}
             </time>
             <span v-if="post.source_url" class="rss-post-repost-badge">转载</span>
           </div>

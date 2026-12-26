@@ -20,6 +20,7 @@ export interface FeedArticleRecord {
   tags: TagRecord[]
   published_at: string | null
   created_at: string
+  article_created_at?: string | null
   last_edited_at: string
   pinned?: boolean
   author_name?: string | null
