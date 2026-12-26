@@ -33,6 +33,10 @@
 		reverse_proxy backend:8000
 	}
 
+	handle /git/* {
+		reverse_proxy backend:8000
+	}
+
 	handle /dav {
 		reverse_proxy backend:8000
 	}

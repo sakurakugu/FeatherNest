@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
+from app.modules.files.git_store import 后台归档
 
 from sqlalchemy import text
 
@@ -42,7 +45,13 @@ async def lifespan(_app):
     启动定时任务()
     启动SSG定时任务()
 
-    yield
+    git_task = asyncio.create_task(后台归档())
+    try:
+        yield
+    finally:
+        git_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await git_task
 
     await 停止SSG定时任务()
     await 停止定时任务()

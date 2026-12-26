@@ -1,0 +1,173 @@
+"""文件夹 Git 映射、事务变更队列与可重建裸仓库的增量包。"""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    LargeBinary,
+    String,
+    event,
+    select,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from app.shared.db.session import Base
+from app.shared.db.timestamps import utcnow
+from app.utils.uuid import generate_uuid7
+from .errors import FileError
+
+主分支 = "refs/heads/main"
+单文件限制 = 100 * 1024 * 1024
+
+
+class GitRepository(Base):
+    """主分支对应目录内容。停用时保留历史和最后一次同步清单。"""
+
+    __tablename__ = "file_git_repositories"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=generate_uuid7)
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    root_folder_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("file_nodes.id", ondelete="SET NULL"), unique=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    refs: Mapped[dict] = mapped_column(JSONB, default=dict)
+    manifest: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GitCredential(Base):
+    """仓库专用令牌只保存摘要。"""
+
+    __tablename__ = "file_git_credentials"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=generate_uuid7)
+    repo_id: Mapped[UUID] = mapped_column(
+        ForeignKey("file_git_repositories.id", ondelete="CASCADE"), index=True
+    )
+    label: Mapped[str] = mapped_column(String(100))
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    read_only: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GitChange(Base):
+    """一次成功的文件事务对应一条记录。内容转入 Git 包前保留对象引用。"""
+
+    __tablename__ = "file_git_changes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    repo_id: Mapped[UUID] = mapped_column(
+        ForeignKey("file_git_repositories.id", ondelete="CASCADE"), index=True
+    )
+    changes: Mapped[dict] = mapped_column(JSONB)
+    pins: Mapped[list[str]] = mapped_column(ARRAY(String(500)))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GitPack(Base):
+    """标准独立增量对象包，和引用在同一数据库事务中落盘。"""
+
+    __tablename__ = "file_git_packs"
+
+    repo_id: Mapped[UUID] = mapped_column(
+        ForeignKey("file_git_repositories.id", ondelete="CASCADE"), primary_key=True
+    )
+    checksum: Mapped[str] = mapped_column(String(40), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+def 校验片段(name):
+    """保留 Git 管理路径，禁止把其他仓库的内部数据纳入备份。"""
+    if name.rstrip(" .").casefold() in {".git", "git~1"}:
+        raise FileError("Git 映射内不能包含 .git 目录或文件")
+
+
+def 读取目录(db, root):
+    """仅查询指定子树的当前内容，路径相对于映射根。"""
+    rows = db.execute(
+        text("""
+        WITH RECURSIVE nodes AS (
+          SELECT id, name, kind, ''::text AS path FROM file_nodes
+           WHERE id=:root AND NOT is_deleted AND kind='folder'
+          UNION ALL
+          SELECT n.id, n.name, n.kind, nodes.path || '/' || n.name
+          FROM file_nodes n JOIN nodes ON n.parent_id=nodes.id
+          WHERE NOT n.is_deleted
+        )
+        SELECT nodes.id, nodes.name, nodes.path, b.storage_key, b.size
+        FROM nodes LEFT JOIN file_blobs b ON b.id=nodes.id
+    """),
+        {"root": root},
+    )
+    files, folders = {}, {}
+    for node_id, name, path, key, size in rows:
+        if path:
+            校验片段(name)
+        if key is None:
+            folders[path[1:]] = node_id
+        else:
+            if size > 单文件限制:
+                raise FileError("Git 映射内单文件不能超过 100 MiB", 413)
+            files[path[1:]] = (node_id, key)
+    if files and db.scalar(
+        text("""
+        SELECT 1 FROM file_s3_versions WHERE is_current AND node_id=ANY(CAST(:ids AS uuid[]))
+        AND options->'encryption'->>'algorithm'='SSE-C' LIMIT 1
+    """),
+        {"ids": [node_id for node_id, _ in files.values()]},
+    ):
+        raise FileError("使用客户密钥加密的 S3 文件不能加入 Git 映射")
+    if "" not in folders:
+        raise FileError("请先停用该目录及子目录的 Git 映射")
+    return files, folders
+
+
+def 登记目录变更(db, repo):
+    """重命名、跨入口移动和回收站操作均按事务结束时的真实路径计算。"""
+    files, _ = 读取目录(db, repo.root_folder_id)
+    current = {path: key for path, (_, key) in files.items()}
+    if current == repo.manifest:
+        return
+    delta = {
+        path: current.get(path)
+        for path in current.keys() | repo.manifest.keys()
+        if current.get(path) != repo.manifest.get(path)
+    }
+    db.add(GitChange(repo_id=repo.id, changes=delta, pins=[v for v in delta.values() if v]))
+    repo.manifest = current
+
+
+@event.listens_for(Session, "before_commit")
+def 记录文件事务(db):
+    """先刷新所有节点，再与文件写入一起提交变更；回滚不会产生虚假历史。"""
+    if db.in_nested_transaction():
+        return
+    from .models import FileNode
+
+    if not db.info.get("git_files_changed") and not any(
+        isinstance(node, FileNode) for group in (db.new, db.dirty, db.deleted) for node in group
+    ):
+        return
+    db.flush()
+    if not db.info.pop("git_files_changed", False):
+        return
+    for repo in db.scalars(
+        select(GitRepository)
+        .where(GitRepository.enabled)
+        .order_by(GitRepository.id)
+        .with_for_update()
+    ):
+        登记目录变更(db, repo)
+
+
+@event.listens_for(Session, "after_transaction_end")
+def 清空变更标记(db, transaction):
+    if transaction.parent is None:
+        db.info.pop("git_files_changed", None)

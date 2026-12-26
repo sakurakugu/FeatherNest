@@ -9,6 +9,7 @@ from app.api.public_files import router as public_files_router
 from app.api.v1.router import register_v1_routers
 from app.modules.notifications.ntfy_api import ntfy_router
 from app.modules.webdav.api import router as webdav_router
+from app.modules.files.git_api import http_router as git_router
 from app.modules.files.s3_api import router as s3_router
 
 API_PREFIX = "/api"
@@ -20,6 +21,7 @@ def 注册API路由(app: FastAPI, *, include_dev_auth: bool) -> None:
     app.include_router(public_files_router)
     app.include_router(webdav_router)
     app.include_router(s3_router)
+    app.include_router(git_router)
     register_v1_routers(app, include_dev_auth=include_dev_auth)
     # ntfy 兼容路由：支持 /api/v1/notifications/ntfy 与 /ntfy
     app.include_router(ntfy_router, prefix="/api/v1/notifications/ntfy")

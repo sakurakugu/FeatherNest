@@ -2,11 +2,12 @@
 
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import any_, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.files.git_models import GitChange
 from app.modules.files.locking import 锁定文件事务
 from app.modules.files.models import File, FileMultipartUpload, StorageCleanup, S3ObjectVersion, FileCredential
 from app.shared.db.timestamps import utcnow
@@ -63,6 +64,8 @@ async def 清理存储任务(db) -> None:
     )
     for task in pending:
         if task.storage_key in protected:
+            continue
+        if await db.scalar(select(GitChange.id).where(task.storage_key == any_(GitChange.pins)).limit(1)):
             continue
         referenced = await db.scalar(
             select(File.id).where(File.storage_key == task.storage_key).limit(1)

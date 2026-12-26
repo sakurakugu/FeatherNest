@@ -27,6 +27,7 @@ from app.modules.auth.webdav_api import router as auth_webdav_router
 from app.modules.feed.api import router as feed_router
 from app.modules.file_transfer.api import router as file_transfer_router
 from app.modules.files.api import router as files_router
+from app.modules.files.git_api import router as git_router
 from app.modules.files.protocols_api import router as file_protocols_router
 from app.modules.friend_links.api import router as friend_links_router
 from app.modules.media.api import router as media_router
@@ -68,6 +69,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         bills_router,
         comments_router,
         file_transfer_router,
+        git_router,
         file_protocols_router,
         files_router,
         media_router,

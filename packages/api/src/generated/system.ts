@@ -1472,6 +1472,134 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/files/protocols/git': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u4ED3\u5E93\u5217\u8868_api_v1_files_protocols_git_get']
+    put?: never
+    post: operations['\u521B\u5EFA\u4ED3\u5E93_api_v1_files_protocols_git_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/enabled': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put: operations['\u8BBE\u7F6E\u4ED3\u5E93\u72B6\u6001_api_v1_files_protocols_git__repo_id__enabled_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/tokens': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u751F\u6210\u4EE4\u724C_api_v1_files_protocols_git__repo_id__tokens_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/tokens/{token_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u540A\u9500\u4EE4\u724C_api_v1_files_protocols_git__repo_id__tokens__token_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8BFB\u53D6\u5386\u53F2_api_v1_files_protocols_git__repo_id__history_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/bundle': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5BFC\u51FA\u5386\u53F2_api_v1_files_protocols_git__repo_id__bundle_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/changes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u67E5\u770B\u5DEE\u5F02_api_v1_files_protocols_git__repo_id__changes_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/files/protocols/git/{repo_id}/restore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u6062\u590D\u5386\u53F2_api_v1_files_protocols_git__repo_id__restore_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/files/protocols': {
     parameters: {
       query?: never
@@ -3616,6 +3744,23 @@ export interface components {
     }
     FileTrashRead: {
       items: components['schemas']['FileTrashItemRead'][]
+    }
+    GitCreate: {
+      name: string
+      root_folder_id: string
+    }
+    GitRestore: {
+      commit: string
+      file?: string | null
+      head: string
+    }
+    GitRevision: {
+      commit: string
+      file?: string | null
+    }
+    GitTokenCreate: {
+      label: string
+      read_only?: boolean
     }
     HTTPValidationError: {
       detail?: components['schemas']['ValidationError'][]
@@ -8764,6 +8909,268 @@ export interface operations {
         content: {
           'application/json': components['schemas']['app__modules__comments__schemas__________7']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u4ED3\u5E93\u5217\u8868_api_v1_files_protocols_git_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  '\u521B\u5EFA\u4ED3\u5E93_api_v1_files_protocols_git_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GitCreate']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8BBE\u7F6E\u4ED3\u5E93\u72B6\u6001_api_v1_files_protocols_git__repo_id__enabled_put': {
+    parameters: {
+      query: {
+        enabled: boolean
+      }
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u751F\u6210\u4EE4\u724C_api_v1_files_protocols_git__repo_id__tokens_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GitTokenCreate']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u540A\u9500\u4EE4\u724C_api_v1_files_protocols_git__repo_id__tokens__token_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+        token_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8BFB\u53D6\u5386\u53F2_api_v1_files_protocols_git__repo_id__history_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5BFC\u51FA\u5386\u53F2_api_v1_files_protocols_git__repo_id__bundle_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u67E5\u770B\u5DEE\u5F02_api_v1_files_protocols_git__repo_id__changes_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GitRevision']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6062\u590D\u5386\u53F2_api_v1_files_protocols_git__repo_id__restore_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        repo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GitRestore']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

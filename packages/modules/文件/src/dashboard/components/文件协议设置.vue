@@ -18,6 +18,7 @@ import {
 import api, { 获取API错误消息 } from '@feathernest/api'
 import type { components } from '@feathernest/api/generated/system'
 import FolderPickerDialog from '../../components/文件夹选择弹窗.vue'
+import Git设置面板 from './Git设置面板.vue'
 import WebDAV设置面板 from './WebDAV设置面板.vue'
 
 const props = defineProps<{ folderId?: string | null }>()
@@ -296,6 +297,11 @@ function 选定目录(value: { folderId: string | null; path: string }) {
               </ElAlert>
             </template>
           </div>
+        </div>
+      </ElTabPane>
+      <ElTabPane label="Git 版本管理" name="git" lazy>
+        <div class="protocol-pane">
+          <Git设置面板 :folder-id="props.folderId" />
         </div>
       </ElTabPane>
     </ElTabs>

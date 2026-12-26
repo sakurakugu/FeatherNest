@@ -13,6 +13,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.modules.articles.models import 分类, 文章
 from app.modules.files.explorer import 读取资源分页, 搜索资源, 获取资源管理器数据
+from app.modules.files.git_models import GitRepository
 from app.modules.files.models import File, FileFolder, FilePurpose, FileSpace, S3ObjectVersion, StorageCleanup
 from app.modules.media.models import 文娱条目, 文娱资源
 from app.modules.moments.models import 动态, 动态图片
@@ -32,7 +33,7 @@ class 文件目录测试(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(engine.dispose)
         self.engine = engine.execution_options(schema_translate_map={None: schema})
         models = [
-            FileFolder, File, StorageCleanup, FileSpace, S3ObjectVersion,
+            FileFolder, File, StorageCleanup, FileSpace, S3ObjectVersion, GitRepository,
             分类, 文章, 动态, 动态图片, 文娱条目, 文娱资源,
         ]
         async with self.engine.begin() as conn:

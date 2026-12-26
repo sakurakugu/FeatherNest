@@ -8,6 +8,7 @@ from app.modules.bills import models as bills_models  # noqa: F401
 from app.modules.comments import models as comments_models  # noqa: F401
 from app.modules.materials import models as materials_models  # noqa: F401
 from app.modules.feed import models as feed_models  # noqa: F401
+from app.modules.files import git_models as git_models  # noqa: F401
 from app.modules.files import models as files_models  # noqa: F401
 from app.modules.friend_links import models as friend_links_models  # noqa: F401
 from app.modules.media import models as media_models  # noqa: F401

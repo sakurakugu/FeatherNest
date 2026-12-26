@@ -124,6 +124,7 @@ def 标记目录索引变更(session, flush_context):
     changes = chain(session.new, session.dirty, session.deleted)
     if not any(isinstance(node, FileNode) for node in changes):
         return
+    session.info["git_files_changed"] = True
     stmt = update(FileSpace).where(FileSpace.index_dirty.is_(False))
     # S3 发布文件时已直接维护自己的版本。隐式父目录在进入发布上下文前创建。
     space_id = S3内部写入.get()

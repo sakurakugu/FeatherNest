@@ -88,6 +88,19 @@ def 构建归档根名称映射(selected_folders: list[FileFolder]) -> dict[UUID
     return root_name_map
 
 
+def 构建选中目录相对路径(
+    folder: FileFolder,
+    folder_map: dict[UUID, FileFolder],
+    archive_root_name_map: dict[UUID, str],
+) -> list[str]:
+    """保留选中目录的归档名称与其下的相对路径，不包含更上层目录。"""
+    lineage = 构建文件夹谱系(folder_map, folder)
+    for index, item in enumerate(lineage):
+        if item.id in archive_root_name_map:
+            return [archive_root_name_map[item.id], *[part.name for part in lineage[index + 1 :]]]
+    return []
+
+
 def 构建常规文件归档路径(
     record: File,
     *,
@@ -96,17 +109,8 @@ def 构建常规文件归档路径(
     folder_map: dict[UUID, FileFolder],
 ) -> list[str]:
     """构造普通文件在压缩包中的路径前缀。"""
-    if record.folder_id in archive_root_name_map:
-        return [archive_root_name_map[record.folder_id]]
-    if record.folder_id in descendant_folder_ids:
-        lineage = 构建文件夹谱系(folder_map, folder_map[record.folder_id])
-        root_folder = next((item for item in lineage if item.id in archive_root_name_map), None)
-        if root_folder is None:
-            return []
-        return [
-            archive_root_name_map[root_folder.id],
-            *[item.name for item in lineage if item.id != root_folder.id],
-        ]
+    if record.folder_id is not None and record.folder_id in descendant_folder_ids:
+        return 构建选中目录相对路径(folder_map[record.folder_id], folder_map, archive_root_name_map)
     if record.folder_id is None:
         return []
     lineage = 构建文件夹谱系(folder_map, folder_map[record.folder_id])
@@ -140,12 +144,8 @@ def 构建归档字节(
 
         for folder_id in descendant_folder_ids:
             folder = folder_map[folder_id]
-            lineage = 构建文件夹谱系(folder_map, folder)
-            root_folder = next((item for item in lineage if item.id in archive_root_name_map), None)
-            if root_folder is None:
-                continue
-            relative_parts = [item.name for item in lineage if item.id != root_folder.id]
-            archive_folder_path = 构建归档文件路径([archive_root_name_map[root_folder.id], *relative_parts], "")
+            parts = 构建选中目录相对路径(folder, folder_map, archive_root_name_map)
+            archive_folder_path = 构建归档文件路径(parts, "")
             if archive_folder_path and archive_folder_path not in used_archive_folder_paths:
                 used_archive_folder_paths.add(archive_folder_path)
                 archive.writestr(f"{archive_folder_path}/", b"")

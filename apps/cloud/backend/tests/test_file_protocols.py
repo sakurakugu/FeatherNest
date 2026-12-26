@@ -2,6 +2,11 @@
 
 import asyncio
 import os
+import socket
+import subprocess
+import tempfile
+
+import uvicorn
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -26,6 +31,7 @@ from app.shared.db.session import Base, get_db
 from app.shared.auth.deps import 获取当前用户
 from app.modules.files.api import router as files_router
 from app.modules.files.errors import FileError
+from app.modules.files.git_api import router as git_router, http_router
 from app.modules.files.filesystem import 文件入口
 from app.modules.files.locking import 全局锁管理器
 from app.modules.files.models import (
@@ -96,6 +102,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
             )
 
         targets = {
+            "app.modules.files.git_store.获取对象字节": lambda key: (self.objects[key], ""),
             "app.modules.files.filesystem.上传文件路径": upload,
             "app.modules.files.s3_multipart.上传文件路径": upload,
             "app.modules.files.s3_objects.上传文件路径": upload,
@@ -107,7 +114,9 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
             mock = patch(target, replacement)
             mock.start()
             self.addCleanup(mock.stop)
-        app = FastAPI()
+        self.app = app = FastAPI()
+        app.include_router(git_router, prefix="/api/v1")
+        app.include_router(http_router)
         app.include_router(s3_router)
         app.include_router(protocols_router, prefix="/api/v1")
         app.include_router(files_router, prefix="/api/v1")
@@ -585,3 +594,164 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn(response.status_code, {200, 201, 204}, response.text)
         self.assertEqual((await self.s3("GET", "form/upload.txt")).content, b"form-body")
+
+    async def 开启仓库(self):
+        base = "/api/v1/files/protocols/git"
+        result = await self.client.post(base, json={"name": "notes", "root_folder_id": str(self.folder.id)})
+        self.assertEqual(result.status_code, 201, result.text)
+        self.repo = base + "/" + result.json()
+        token = await self.client.post(self.repo + "/tokens", json={"label": "测试"})
+        self.assertEqual(token.status_code, 201)
+        self.auth = ("git", token.text)
+
+    async def test_Git连续覆盖和历史回滚(self):
+        await self.s3("PUT", "笔记.md", content=b"first")
+        await self.开启仓库()
+        await self.client.put("/dav/笔记.md", content=b"second")
+        await self.s3("PUT", "笔记.md", content=b"third")
+        history = (await self.client.get(self.repo + "/history")).json()
+        self.assertEqual(len(history), 3, history)
+        req = {"head": history[0]["oid"], "commit": history[1]["oid"]}
+        restore = await self.client.post(self.repo + "/restore", json=req)
+        self.assertEqual(restore.status_code, 204, restore.text)
+        self.assertEqual((await self.s3("GET", "笔记.md")).content, b"second")
+        self.assertEqual((await self.client.post(self.repo + "/restore", json=req)).status_code, 409)
+        self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 4)
+        info = "/git/notes.git/info/refs?service=git-receive-pack"
+        self.assertEqual((await self.client.get(info)).status_code, 401)
+        ro = await self.client.post(self.repo + "/tokens", json={"label": "只读", "read_only": True})
+        self.assertEqual((await self.client.get(info, auth=("git", ro.text))).status_code, 403)
+        self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 200)
+        await self.client.put(self.repo + "/enabled?enabled=false")
+        self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 401)
+        self.assertEqual((await self.client.get("/dav/笔记.md")).content, b"second")
+
+    async def test_Git文件差异和单独恢复(self):
+        await self.开启仓库()
+        await self.s3("PUT", "test.md", content=b"old\n")
+        await self.s3("PUT", "test.md", content=b"new\n")
+        await self.s3("PUT", "keep.md", content=b"keep")
+        history = (await self.client.get(self.repo + "/history")).json()
+        changes = await self.client.post(self.repo + "/changes", json={"commit": history[1]["oid"]})
+        self.assertEqual(changes.json()[0]["status"], "修改")
+        query = {"commit": history[1]["oid"], "file": "test.md"}
+        diff = await self.client.post(self.repo + "/changes", json=query)
+        self.assertIn("-old\n+new", diff.json())
+        restore = await self.client.post(self.repo + "/restore", json={
+            "commit": history[2]["oid"], "head": history[0]["oid"], "file": "test.md"
+        })
+        self.assertEqual(restore.status_code, 204, restore.text)
+        self.assertEqual((await self.client.get("/dav/test.md")).content, b"old\n")
+        self.assertEqual((await self.s3("GET", "keep.md")).content, b"keep")
+
+    async def test_MultiBackup推送格式和过期提交(self):
+        """按插件的无边带 report-status 格式验证首次备份及竞态拒绝。"""
+        await self.开启仓库()
+        with tempfile.TemporaryDirectory() as tmp:
+            def command(*args, data=b""):
+                return subprocess.run(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@localhost", *args],
+                    cwd=tmp, input=data, check=True, capture_output=True, timeout=15
+                ).stdout
+            command("init", "--bare", "--initial-branch=main")
+            blob = command("hash-object", "-w", "--stdin", data=b"from plugin").strip()
+            tree = command("mktree", data=b"100644 blob " + blob + b"\tplugin.md\n").strip()
+            oid = command("commit-tree", tree.decode(), "-m", "Obsidian").strip()
+            pack = command("pack-objects", "--stdout", "--revs", data=oid + b"\n")
+        line = b"0"*40 + b" " + oid + b" refs/heads/main\0report-status agent=git/isomorphic-git@1.0\n"
+        payload = f"{len(line)+4:04x}".encode() + line + b"0000" + pack
+        async def push():
+            return await self.client.post("/git/notes.git/git-receive-pack", content=payload, auth=self.auth,
+                                          headers={"Content-Type": "application/x-git-receive-pack-request"})
+        result = await push()
+        self.assertIn(b"ok refs/heads/main\n", result.content)
+        self.assertEqual((await self.s3("GET", "plugin.md")).content, b"from plugin")
+        await self.client.put("/dav/plugin.md", content=b"newer")
+        self.assertIn(b"ng refs/heads/main ", (await push()).content)
+        self.assertEqual((await self.s3("GET", "plugin.md")).content, b"newer")
+
+    async def test_Git网页改名和保护目录(self):
+        await self.开启仓库()
+        page = await self.client.post(
+            "/api/v1/files", data={"folder_id": str(self.folder.id)},
+            files={"file": ("a.md", b"page", "text/markdown")},
+        )
+        self.assertEqual(page.status_code, 201, page.text)
+        moved = await self.client.request("MOVE", "/dav/a.md", headers={"Destination": "http://test/dav/b.md"})
+        self.assertEqual(moved.status_code, 201, moved.text)
+        self.assertEqual((await self.s3("GET", "b.md")).content, b"page")
+        self.assertEqual((await self.s3("PUT", ".git/config", content=b"bad")).status_code, 409)
+        self.assertEqual((await self.s3("GET", ".git/config")).status_code, 404)
+        self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 2)
+        listing = (await self.client.get("/api/v1/files/protocols/git")).json()
+        self.assertEqual(listing[0]["pending"], 0)
+        self.assertNotIn(self.auth[1], str(listing))
+        token_id = listing[0]["tokens"][0]["id"]
+        self.assertEqual((await self.client.delete(self.repo + "/tokens/" + token_id)).status_code, 204)
+        result = await self.client.get("/git/notes.git/info/refs?service=git-upload-pack", auth=self.auth)
+        self.assertEqual(result.status_code, 401)
+
+    async def test_Git标准客户端(self):
+        """本地回环地址启动独立服务，用真实客户端验证 Git 网络协议。"""
+        await self.开启仓库()
+        with socket.socket() as sock, tempfile.TemporaryDirectory() as tmp:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            server = uvicorn.Server(uvicorn.Config(self.app, log_level="error", lifespan="off", loop="asyncio"))
+            task = asyncio.create_task(server.serve(sockets=[sock]))
+            try:
+                while not server.started and not task.done():
+                    await asyncio.sleep(0.01)
+                work = Path(tmp)
+                url = f"http://git:{self.auth[1]}@127.0.0.1:{port}/git/notes.git"
+
+                async def run(*args, fail=False):
+                    result = await asyncio.to_thread(
+                        subprocess.run, ["git", "-c", "credential.helper=", "-c", "user.name=Test",
+                                         "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false",
+                                         "-c", "core.autocrlf=false", *args],
+                        cwd=tmp, capture_output=True, timeout=30,
+                        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "NO_PROXY": "127.0.0.1"},
+                    )
+                    self.assertEqual(result.returncode != 0, fail, result.stderr.decode(errors="replace"))
+                    return result.stdout.strip()
+
+                await run("init", "-b", "main")
+                await run("remote", "add", "origin", url)
+                (work / "notes.md").write_bytes(b"one")
+                await run("add", ".")
+                await run("commit", "-m", "initial")
+                await run("push", "origin", "main")
+                self.assertEqual((await self.s3("GET", "notes.md")).content, b"one")
+                self.assertEqual((await self.client.get("/dav/notes.md")).content, b"one")
+                await self.client.put("/dav/notes.md", content=b"two")
+                await run("push", "--force", "origin", "main", fail=True)
+                await run("pull", "--ff-only", "origin", "main")
+                self.assertEqual((work / "notes.md").read_bytes(), b"two")
+                (work / "notes.md").unlink()
+                (work / "目录").mkdir()
+                (work / "目录" / "笔记.md").write_bytes(b"three")
+                await run("add", "-A")
+                await run("commit", "-m", "move")
+                await run("push", "origin", "HEAD:refs/heads/draft")
+                self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
+                lock = b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>'
+                locked = await self.client.request("LOCK", "/dav/notes.md", content=lock)
+                self.assertEqual(locked.status_code, 200, locked.text)
+                await run("push", "origin", "main", fail=True)
+                self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
+                self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 2)
+                await self.client.request("UNLOCK", "/dav/notes.md", headers={"Lock-Token": locked.headers["Lock-Token"]})
+                await run("push", "origin", "main")
+                self.assertEqual((await self.s3("GET", "目录/笔记.md")).content, b"three")
+                self.assertEqual((await self.client.get("/dav/notes.md")).status_code, 404)
+                await run("clone", "--depth=1", url, "shallow")
+                self.assertEqual((work / "shallow/目录/笔记.md").read_bytes(), b"three")
+                bundle = await self.client.get(self.repo + "/bundle")
+                (work / "all.bundle").write_bytes(bundle.content)
+                await run("bundle", "verify", "all.bundle")
+                await run("clone", "all.bundle", "restored")
+                self.assertEqual(await run("-C", "restored", "rev-list", "--count", "main"), b"3")
+            finally:
+                server.should_exit = True
+                await task
