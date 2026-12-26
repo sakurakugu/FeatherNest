@@ -124,8 +124,9 @@ function 选定(value: { folderId: string | null; path: string }) {
   选择目录.value = false
 }
 function 创建() {
-  if (!目录.value || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(名称.value)) {
-    ElMessage.warning('请选择文件夹，仓库名以小写字母或数字开头，可含短横线和下划线')
+  if (!目录.value) return ElMessage.warning('请选择文件夹')
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(名称.value)) {
+    ElMessage.warning('仓库名须以英文字母或数字开头，可含短横线和下划线，最多 63 个字符')
     return
   }
   void 执行(async () => {
@@ -215,7 +216,7 @@ async function 复制(value: string) {
       <ElInput
         v-model.trim="名称"
         :disabled="忙碌"
-        placeholder="仓库名称，例如 obsidian"
+        placeholder="仓库名称，例如 MyNotes"
         maxlength="63"
         aria-label="仓库名称"
       />
@@ -226,8 +227,8 @@ async function 复制(value: string) {
     </div>
     <p v-if="目录">{{ 目录.path }}</p>
     <p>
-      已有文件会生成首次提交。网页、WebDAV 和 S3 的修改自动提交到 main，推送到 main
-      也会更新目录。单文件上限 100 MiB，不跟踪空目录。
+      仓库名保留大小写，重名检查不区分大小写。已有文件会生成首次备份。网页、WebDAV 和 S3
+      的修改自动提交到 main，推送到 main 也会更新目录。单文件上限 100 MiB，不跟踪空目录。
     </p>
     <ElSkeleton v-if="忙碌 && !当前" :rows="3" animated />
     <ElEmpty v-else-if="!当前" description="暂无 Git 仓库" :image-size="52" />

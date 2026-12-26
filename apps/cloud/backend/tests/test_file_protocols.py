@@ -595,14 +595,44 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         self.assertIn(response.status_code, {200, 201, 204}, response.text)
         self.assertEqual((await self.s3("GET", "form/upload.txt")).content, b"form-body")
 
-    async def 开启仓库(self):
+    async def 开启仓库(self, name="notes"):
         base = "/api/v1/files/protocols/git"
-        result = await self.client.post(base, json={"name": "notes", "root_folder_id": str(self.folder.id)})
+        result = await self.client.post(base, json={"name": name, "root_folder_id": str(self.folder.id)})
         self.assertEqual(result.status_code, 201, result.text)
         self.repo = base + "/" + result.json()
         token = await self.client.post(self.repo + "/tokens", json={"label": "测试"})
         self.assertEqual(token.status_code, 201)
         self.auth = ("git", token.text)
+
+    async def test_Git仓库名保留大小写且忽略大小写判重(self):
+        await self.开启仓库("MyNotes_1-A")
+        base = "/api/v1/files/protocols/git"
+        repo = (await self.client.get(base)).json()[0]
+        self.assertEqual(repo["name"], "MyNotes_1-A")
+        self.assertEqual(repo["url"], "/git/MyNotes_1-A.git")
+        async with self.sessions() as db:
+            other = FileFolder(name="另一目录")
+            db.add(other)
+            await db.commit()
+        for name, status in [("mynotes_1-a", 409), ("-Notes", 422), ("A" * 64, 422)]:
+            result = await self.client.post(base, json={"name": name, "root_folder_id": str(other.id)})
+            self.assertEqual(result.status_code, status, result.text)
+
+    async def test_Git重新启用汇总批量变更(self):
+        for name in ("a.md", "b.md", "c.md"):
+            await self.s3("PUT", name, content=b"old")
+        await self.开启仓库()
+        await self.client.put(self.repo + "/enabled?enabled=false")
+        await self.s3("PUT", "a.md", content=b"new")
+        await self.s3("DELETE", "b.md")
+        await self.client.request("MOVE", "/dav/c.md", headers={"Destination": "http://test/dav/d.md"})
+        await self.s3("PUT", "e.md", content=b"added")
+        await self.client.put(self.repo + "/enabled?enabled=true")
+        history = (await self.client.get(self.repo + "/history")).json()
+        self.assertEqual(
+            [item["message"] for item in history],
+            ["同步: 新增 1 个文件，修改 1 个文件，删除 1 个文件，更名 1 个文件", "备份: 3 个文件"],
+        )
 
     async def test_Git连续覆盖和历史回滚(self):
         await self.s3("PUT", "笔记.md", content=b"first")
@@ -611,12 +641,18 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         await self.s3("PUT", "笔记.md", content=b"third")
         history = (await self.client.get(self.repo + "/history")).json()
         self.assertEqual(len(history), 3, history)
+        self.assertEqual(
+            [item["message"] for item in history],
+            ["修改: 笔记.md", "修改: 笔记.md", "备份: 1 个文件"],
+        )
         req = {"head": history[0]["oid"], "commit": history[1]["oid"]}
         restore = await self.client.post(self.repo + "/restore", json=req)
         self.assertEqual(restore.status_code, 204, restore.text)
         self.assertEqual((await self.s3("GET", "笔记.md")).content, b"second")
         self.assertEqual((await self.client.post(self.repo + "/restore", json=req)).status_code, 409)
-        self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 4)
+        restored = (await self.client.get(self.repo + "/history")).json()
+        self.assertEqual(len(restored), 4)
+        self.assertEqual(restored[0]["message"], f"恢复: 整个目录（{req['commit'][:12]}）")
         info = "/git/notes.git/info/refs?service=git-receive-pack"
         self.assertEqual((await self.client.get(info)).status_code, 401)
         ro = await self.client.post(self.repo + "/tokens", json={"label": "只读", "read_only": True})
@@ -643,6 +679,8 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restore.status_code, 204, restore.text)
         self.assertEqual((await self.client.get("/dav/test.md")).content, b"old\n")
         self.assertEqual((await self.s3("GET", "keep.md")).content, b"keep")
+        restored = (await self.client.get(self.repo + "/history")).json()
+        self.assertEqual(restored[0]["message"], f"恢复: test.md（{history[2]['oid'][:12]}）")
 
     async def test_MultiBackup推送格式和过期提交(self):
         """按插件的无边带 report-status 格式验证首次备份及竞态拒绝。"""
@@ -682,7 +720,12 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.s3("GET", "b.md")).content, b"page")
         self.assertEqual((await self.s3("PUT", ".git/config", content=b"bad")).status_code, 409)
         self.assertEqual((await self.s3("GET", ".git/config")).status_code, 404)
-        self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 2)
+        await self.s3("DELETE", "b.md")
+        history = (await self.client.get(self.repo + "/history")).json()
+        self.assertEqual(
+            [item["message"] for item in history],
+            ["删除: b.md", "更名: a.md → b.md", "新增: a.md"],
+        )
         listing = (await self.client.get("/api/v1/files/protocols/git")).json()
         self.assertEqual(listing[0]["pending"], 0)
         self.assertNotIn(self.auth[1], str(listing))
@@ -693,7 +736,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
 
     async def test_Git标准客户端(self):
         """本地回环地址启动独立服务，用真实客户端验证 Git 网络协议。"""
-        await self.开启仓库()
+        await self.开启仓库("Notes")
         with socket.socket() as sock, tempfile.TemporaryDirectory() as tmp:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -727,6 +770,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
                 await self.client.put("/dav/notes.md", content=b"two")
                 await run("push", "--force", "origin", "main", fail=True)
                 await run("pull", "--ff-only", "origin", "main")
+                self.assertEqual(await run("log", "-2", "--format=%s"), "修改: notes.md\ninitial".encode())
                 self.assertEqual((work / "notes.md").read_bytes(), b"two")
                 (work / "notes.md").unlink()
                 (work / "目录").mkdir()

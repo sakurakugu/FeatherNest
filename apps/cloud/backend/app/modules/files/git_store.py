@@ -167,7 +167,7 @@ def _提交变更(path, base, changes):
     with stream.open("wb") as out:
         for index, change in enumerate(changes):
             stamp = int(change.created_at.timestamp())
-            message = f"同步文件夹变更（{len(change.changes)} 项）".encode()
+            message = change.message.encode()
             out.write(
                 f"commit {主分支}\ncommitter 栖羽云 <files@localhost> {stamp} +0000\ndata {len(message)}\n".encode()
             )
@@ -205,6 +205,7 @@ async def 合并待提交(db, repo, path):
         if not changes:
             return
         refs = await run_in_threadpool(_提交变更, path, repo.refs.get(主分支), changes)
+        logger.debug("Git 变更已导入：repo=%s count=%d", repo.name, len(changes))
         for change in changes:
             await db.delete(change)
         await 发布引用(db, repo, refs, path)

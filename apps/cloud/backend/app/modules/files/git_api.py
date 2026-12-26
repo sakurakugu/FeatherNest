@@ -36,7 +36,7 @@ http_router = APIRouter(prefix="/git", include_in_schema=False)
 
 
 class GitCreate(BaseModel):
-    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
     root_folder_id: UUID
 
 
@@ -100,15 +100,15 @@ async def 创建仓库(
     await get_folder_or_404(db, user, body.root_folder_id)
     if await db.scalar(
         select(GitRepository.id).where(
-            (GitRepository.name == body.name)
+            (func.lower(GitRepository.name) == body.name.lower())
             | (GitRepository.root_folder_id == body.root_folder_id)
         )
     ):
-        raise HTTPException(409, "仓库名称或文件夹已绑定，请检查现有映射")
+        raise HTTPException(409, "仓库名称已存在（不区分大小写）或文件夹已绑定")
     repo = GitRepository(name=body.name, root_folder_id=body.root_folder_id)
     db.add(repo)
     await db.flush()
-    await db.run_sync(登记目录变更, repo)
+    await db.run_sync(登记目录变更, repo, 首次备份=True)
     with TemporaryDirectory() as tmp:
         await 准备仓库(db, repo, Path(tmp))
         await 合并待提交(db, repo, Path(tmp))
@@ -284,7 +284,7 @@ async def 恢复历史(
             "-p",
             body.head,
             "-m",
-            ("恢复文件 " + body.file + " 到 " if body.file else "恢复目录到 ") + body.commit[:12],
+            f"恢复: {body.file or '整个目录'}（{body.commit[:12]}）",
         )
         await run_in_threadpool(git, path, "update-ref", 主分支, oid.strip().decode(), body.head)
         await 安全写入(db, repo, path, user)
@@ -306,7 +306,7 @@ async def 认证仓库(db, name, auth, write, *, lock=False):
             .join(GitCredential, GitCredential.repo_id == GitRepository.id)
             .where(
                 GitRepository.enabled,
-                GitRepository.name == name,
+                func.lower(GitRepository.name) == name.lower(),
                 GitCredential.digest == hashlib.sha256(auth.password.encode()).hexdigest(),
             )
         )

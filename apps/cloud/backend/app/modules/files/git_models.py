@@ -8,9 +8,12 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     String,
+    Text,
     event,
+    func,
     select,
     text,
 )
@@ -32,7 +35,9 @@ class GitRepository(Base):
     __tablename__ = "file_git_repositories"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=generate_uuid7)
-    name: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(63))
+    __table_args__ = (Index("uq_file_git_repositories_lower_name", func.lower(name), unique=True),)
+
     root_folder_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("file_nodes.id", ondelete="SET NULL"), unique=True
     )
@@ -67,6 +72,7 @@ class GitChange(Base):
         ForeignKey("file_git_repositories.id", ondelete="CASCADE"), index=True
     )
     changes: Mapped[dict] = mapped_column(JSONB)
+    message: Mapped[str] = mapped_column(Text)
     pins: Mapped[list[str]] = mapped_column(ARRAY(String(500)))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -129,7 +135,33 @@ def 读取目录(db, root):
     return files, folders
 
 
-def 登记目录变更(db, repo):
+def 生成提交消息(previous, delta, *, 首次备份=False):
+    """按变更前的清单识别操作，同一存储键从旧路径移到新路径算一次更名。"""
+    if 首次备份:
+        return f"备份: {len(delta)} 个文件"
+
+    removed = {previous[path]: path for path, key in delta.items() if key is None}
+    added = [path for path in delta if path not in previous]
+    modified = len(delta) - len(removed) - len(added)
+    renamed = [(removed[delta[path]], path) for path in added if delta[path] in removed]
+    if len(delta) == 1:
+        path = next(iter(delta))
+        action = "新增" if added else "删除" if removed else "修改"
+        return f"{action}: {path}"
+    if len(delta) == 2 and renamed:
+        old, new = renamed[0]
+        return f"更名: {old} → {new}"
+
+    counts = {
+        "新增": len(added) - len(renamed),
+        "修改": modified,
+        "删除": len(removed) - len(renamed),
+        "更名": len(renamed),
+    }
+    return "同步: " + "，".join(f"{action} {n} 个文件" for action, n in counts.items() if n)
+
+
+def 登记目录变更(db, repo, *, 首次备份=False):
     """重命名、跨入口移动和回收站操作均按事务结束时的真实路径计算。"""
     files, _ = 读取目录(db, repo.root_folder_id)
     current = {path: key for path, (_, key) in files.items()}
@@ -140,7 +172,12 @@ def 登记目录变更(db, repo):
         for path in current.keys() | repo.manifest.keys()
         if current.get(path) != repo.manifest.get(path)
     }
-    db.add(GitChange(repo_id=repo.id, changes=delta, pins=[v for v in delta.values() if v]))
+    message = 生成提交消息(repo.manifest, delta, 首次备份=首次备份)
+    db.add(
+        GitChange(
+            repo_id=repo.id, changes=delta, message=message, pins=[v for v in delta.values() if v]
+        )
+    )
     repo.manifest = current
 
 
