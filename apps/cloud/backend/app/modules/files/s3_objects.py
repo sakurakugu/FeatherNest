@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, quote, unquote
 import hashlib
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
 from app.modules.files.conditions import 文件记录ETag, IfModifiedSince未修改
@@ -16,7 +16,7 @@ from app.modules.files.filesystem import (
 )
 from app.modules.files.locking import 锁定文件事务
 from app.modules.files.maintenance import 安排对象清理, 预登记上传对象, 标记对象已发布
-from app.modules.files.models import File, FileFolder, FileNode, FileSpace, S3ObjectVersion
+from app.modules.files.models import File, FileFolder, FileNode, FileSpace, S3ObjectVersion, S3内部写入
 from app.modules.files.s3_auth import S3Error
 from app.modules.files.s3_protocol import 对象路径, 校验对象键
 from app.shared.db.timestamps import utcnow
@@ -25,7 +25,6 @@ from app.shared.storage.client import 上传文件路径
 from app.utils.uuid import generate_uuid7
 
 logger = get_logger(__name__)
-S3内部写入 = ContextVar("s3_internal_write", default=False)
 允许绕过治理 = ContextVar("s3_bypass_governance", default=False)
 存储类型 = {
     "STANDARD", "REDUCED_REDUNDANCY", "STANDARD_IA", "ONEZONE_IA", "INTELLIGENT_TIERING",
@@ -147,6 +146,18 @@ async def 添加版本(db, space, key, *, node=None, storage_key=None, size=0, m
 async def 同步目录索引(db, principal):
     """将页面和 WebDAV 的最新目录变更纳入 S3，已有历史版本不受影响。"""
     await 锁定文件事务(db)
+    # 认证时读到的空间可能早于上一次写入提交。持锁后重新检查，失败时随事务回滚。
+    space_id = principal.space.id
+    dirty = await db.scalar(
+        update(FileSpace)
+        .where(FileSpace.id == space_id, FileSpace.index_dirty.is_(True))
+        .values(index_dirty=False)
+        .returning(FileSpace.id)
+        .execution_options(synchronize_session=False)
+    )
+    if dirty is None:
+        return
+    logger.debug("刷新 S3 目录索引：space_id=%s", space_id)
     scope = 文件入口(folder=principal.root, exposed=False)
     resource = await 解析资源(db, (), 根=scope)
     currents = {version.object_key: version for version in await db.scalars(select(S3ObjectVersion).where(S3ObjectVersion.space_id == principal.space.id, S3ObjectVersion.is_current.is_(True)))}
@@ -271,7 +282,7 @@ async def 发布对象(db, principal, user, key, path, size, etag, metadata, opt
             parent_id, name, flat = await 投影位置(db, principal, key, size)
     else:
         parent_id, name, flat = await 投影位置(db, principal, key, size)
-    token = S3内部写入.set(True)
+    token = S3内部写入.set(principal.space.id)
     try:
         if name:
             node, _ = await 保存文件内容(

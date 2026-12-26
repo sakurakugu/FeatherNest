@@ -10,10 +10,12 @@ import xml.etree.ElementTree as ET
 import zlib
 from awscrt import checksums as crt_checksums
 
+from sqlalchemy import case, false, func, literal, select, true
 from starlette.responses import Response
 
 from app.modules.files.conditions import 文件记录ETag
 from app.modules.files.filesystem import 校验资源名称
+from app.modules.files.models import S3ObjectVersion
 from app.modules.files.s3_auth import S3Error
 
 S3命名空间 = "http://s3.amazonaws.com/doc/2006-03-01/"
@@ -163,6 +165,69 @@ def 整数参数(query, name: str, default: int, maximum: int = 1000) -> int:
     return min(value, maximum)
 
 
+def 前缀上界(prefix: str) -> str | None:
+    """返回排在整个前缀区间之后的最小字符串，跳过 Unicode 代理区。"""
+    base = prefix.rstrip("\U0010ffff")
+    if not base:
+        return None
+    last = ord(base[-1])
+    return base[:-1] + chr(0xE000 if last == 0xD7FF else last + 1)
+
+
+def 对象列表查询(space_id, prefix: str, delimiter: str, marker: str, limit: int):
+    """普通列表顺序读取索引；有分隔符时，每次从上一个公共前缀之后定位下一项。"""
+    version = S3ObjectVersion
+    key = version.object_key.collate("C")
+    columns = (
+        version.object_key, version.created_at, version.etag, version.size,
+        version.storage_key, version.mime_type, version.options["storage_class"].as_string().label("storage_class"),
+    )
+    conditions = [
+        version.space_id == space_id, version.is_current, ~version.delete_marker,
+        key >= prefix, key > marker,
+    ]
+    if upper := 前缀上界(prefix):
+        conditions.append(key < upper)
+    if not delimiter:
+        return select(*columns).where(*conditions).order_by(key).limit(limit)
+
+    # 标记即使位于目录内部，也不能再次返回该公共前缀。
+    if marker.startswith(prefix) and delimiter in marker[len(prefix):]:
+        common = marker[:marker.index(delimiter, len(prefix)) + len(delimiter)]
+        bound = 前缀上界(common)
+        if bound is None:
+            return select(*columns).where(false())
+        conditions.append(key >= bound)
+
+    pos = func.strpos(func.substr(key, len(prefix) + 1), delimiter)
+    common_key = case((pos > 0, func.left(key, pos + len(prefix) + len(delimiter) - 1)))
+    first = (
+        select(*columns, common_key.label("common"), literal(1).label("num"))
+        .where(*conditions).order_by(key).limit(1).subquery()
+    )
+    page = select(first).cte("s3_page", recursive=True)
+    previous = page.c.common
+    # 相同目录的子对象在索引中连续。替换末尾的分隔符即可跳过整个目录。
+    if end := 前缀上界(delimiter):
+        after_directory = func.left(previous, -len(delimiter)) + literal(end)
+        # PostgreSQL 文本不能包含零字节，追加最小可用字符能保留同名前缀的后续键。
+        lower = case((previous.is_not(None), after_directory), else_=page.c.object_key + "\x01")
+        seek = key >= lower
+    else:
+        # 全由最大码点组成的分隔符没有独立上界。
+        seek = (key > page.c.object_key) & (previous.is_(None) | ~func.starts_with(key, previous))
+    following = (
+        select(*columns, common_key.label("common"))
+        .where(*conditions, seek).order_by(key).limit(1).correlate(page).lateral()
+    )
+    page = page.union_all(
+        select(following, page.c.num + 1)
+        .select_from(page.join(following, true()))
+        .where(page.c.num < limit)
+    )
+    return select(page).order_by(page.c.num)
+
+
 async def 列出S3对象(request, db, principal):
     """按对象键排序，支持前缀、公共目录以及 V1/V2 分页。"""
     query = request.query_params
@@ -177,7 +242,11 @@ async def 列出S3对象(request, db, principal):
     if token:
         try:
             cursor = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
-            if cursor[:3] != [str(principal.space.id), prefix, delimiter]:
+            if (
+                not isinstance(cursor, list) or len(cursor) != 4
+                or cursor[:3] != [str(principal.space.id), prefix, delimiter]
+                or not isinstance(cursor[3], str)
+            ):
                 raise ValueError()
             marker = cursor[3]
         except (ValueError, TypeError, IndexError) as exc:
@@ -186,24 +255,19 @@ async def 列出S3对象(request, db, principal):
     if query.get("encoding-type", "url") != "url":
         raise S3Error("InvalidArgument", "encoding-type 仅支持 url")
     encode = (lambda value: quote(value, safe="/")) if encoded else (lambda value: value)
-    from sqlalchemy import select
-    from app.modules.files.models import S3ObjectVersion
-
-    entries = {}
-    for entry in await db.scalars(select(S3ObjectVersion).where(S3ObjectVersion.space_id == principal.space.id, S3ObjectVersion.is_current.is_(True), S3ObjectVersion.delete_marker.is_(False))):
-        key = entry.object_key
-        if not key.startswith(prefix):
-            continue
-        remaining = key[len(prefix) :]
-        if delimiter and delimiter in remaining:
-            common = prefix + remaining.split(delimiter, 1)[0] + delimiter
-            if common > marker:
-                entries[common] = None
-        elif key > marker:
-            entries[key] = entry
-    keys = sorted(entries)
-    page = keys[:maximum]
-    truncated = maximum > 0 and len(keys) > maximum
+    if any("\x00" in value for value in (prefix, delimiter, marker)):
+        raise S3Error("InvalidArgument", "列表参数不能包含空字符")
+    page = []
+    if maximum:
+        stmt = 对象列表查询(principal.space.id, prefix, delimiter, marker, maximum + 1)
+        for row in await db.execute(stmt):
+            if delimiter and row.common is not None:
+                page.append((row.common, None))
+            else:
+                page.append((row.object_key, row))
+    truncated = len(page) > maximum
+    if truncated:
+        page.pop()
     root = 元素("ListBucketResult")
     添加(root, "Name", principal.space.name)
     添加(root, "Prefix", encode(prefix))
@@ -220,7 +284,7 @@ async def 列出S3对象(request, db, principal):
         if query.get("start-after"):
             添加(root, "StartAfter", encode(query["start-after"]))
         if truncated:
-            cursor = [str(principal.space.id), prefix, delimiter, page[-1]]
+            cursor = [str(principal.space.id), prefix, delimiter, page[-1][0]]
             添加(
                 root,
                 "NextContinuationToken",
@@ -229,9 +293,8 @@ async def 列出S3对象(request, db, principal):
     else:
         添加(root, "Marker", encode(marker))
         if truncated:
-            添加(root, "NextMarker", encode(page[-1]))
-    for key in page:
-        entry = entries[key]
+            添加(root, "NextMarker", encode(page[-1][0]))
+    for key, entry in page:
         if entry is None:
             添加(添加(root, "CommonPrefixes"), "Prefix", encode(key))
             continue
@@ -244,7 +307,7 @@ async def 列出S3对象(request, db, principal):
             文件记录ETag(entry),
         )
         添加(content, "Size", entry.size)
-        添加(content, "StorageClass", entry.options.get("storage_class", "STANDARD"))
+        添加(content, "StorageClass", entry.storage_class or "STANDARD")
         if not version2 or query.get("fetch-owner") == "true":
             owner = 添加(content, "Owner")
             添加(owner, "ID", "feathernest")
@@ -254,9 +317,6 @@ async def 列出S3对象(request, db, principal):
 
 async def 列出对象版本(request, db, principal):
     """按 Key、版本时间及版本标记稳定分页。"""
-    from sqlalchemy import select
-    from app.modules.files.models import S3ObjectVersion
-
     query = request.query_params
     maximum = 整数参数(query, "max-keys", 1000)
     prefix, delimiter = query.get("prefix", ""), query.get("delimiter", "")

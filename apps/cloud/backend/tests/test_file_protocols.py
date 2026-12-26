@@ -198,6 +198,92 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.值(response, "Prefix"), "")
         self.assertIn("目录/", response.text)
 
+    async def test_列表按公共前缀跳页并保留字面量前缀(self):
+        prefix = "笔记%_/"
+        keys = ["A", "a/", "a/1", "a/2", "a0", "b/1", "末尾"]
+        async with self.sessions() as db:
+            db.add_all([
+                S3ObjectVersion(space_id=self.space.id, object_key=key, etag="123")
+                for key in [*(prefix + k for k in keys), "笔记01/误匹配"]
+            ])
+            db.add_all([
+                S3ObjectVersion(space_id=self.space.id, object_key=prefix + "旧", is_current=False),
+                S3ObjectVersion(space_id=self.space.id, object_key=prefix + "删", delete_marker=True),
+            ])
+            await db.commit()
+
+        query = "?prefix=" + quote(prefix, safe="") + "&delimiter=%2F&max-keys=2"
+        for v2 in (False, True):
+            base = query + ("&list-type=2" if v2 else "")
+            cursor = ""
+            result = []
+            for expected_count in (2, 2, 1):
+                response = await self.s3("GET", query=base + cursor)
+                self.assertEqual(response.status_code, 200, response.text)
+                if v2:
+                    self.assertEqual(self.值(response, "KeyCount"), str(expected_count))
+                for node in ET.fromstring(response.content):
+                    if node.tag.endswith("}Contents"):
+                        result.append(node.findtext("{*}Key"))
+                    elif node.tag.endswith("}CommonPrefixes"):
+                        result.append(node.findtext("{*}Prefix"))
+                token = self.值(response, "NextContinuationToken" if v2 else "NextMarker")
+                self.assertEqual(bool(token), expected_count == 2)
+                cursor = ("&continuation-token=" if v2 else "&marker=") + quote(token, safe="")
+            self.assertEqual(result, [prefix + k for k in ("A", "a/", "a0", "b/", "末尾")])
+
+        response = await self.s3("GET", query=query + "&list-type=2&start-after=" + quote(prefix + "a/1", safe=""))
+        self.assertEqual(self.值(response, "Key"), prefix + "a0")
+        self.assertEqual(ET.fromstring(response.content).findtext("{*}CommonPrefixes/{*}Prefix"), prefix + "b/")
+        response = await self.s3("GET", query="?list-type=2&max-keys=0")
+        self.assertEqual(self.值(response, "KeyCount"), "0")
+        self.assertEqual(self.值(response, "IsTruncated"), "false")
+
+    async def test_列表跳过未变目录并跟踪跨协议变更(self):
+        from app.modules.files import s3_objects
+
+        async def 列表():
+            response = await self.s3("GET", query="?list-type=2&max-keys=10")
+            self.assertEqual(response.status_code, 200, response.text)
+            return [node.text for node in ET.fromstring(response.content).findall("{*}Contents/{*}Key")]
+
+        with patch.object(s3_objects, "构建目录条目", wraps=s3_objects.构建目录条目) as scan:
+            self.assertEqual(await 列表(), [])
+            self.assertEqual((await self.s3("PUT", "a", content=b"a")).status_code, 200)
+            self.assertEqual(await 列表(), ["a"])
+            self.assertEqual(scan.call_count, 1)
+            self.assertEqual((await self.client.put("/dav/b", content=b"b")).status_code, 201)
+            self.assertEqual(await 列表(), ["a", "b"])
+            self.assertEqual(await 列表(), ["a", "b"])
+            self.assertEqual(scan.call_count, 2)
+            moved = await self.client.request("MOVE", "/dav/b", headers={"Destination": "/dav/c"})
+            self.assertEqual(moved.status_code, 201, moved.text)
+            self.assertEqual(await 列表(), ["a", "c"])
+            self.assertEqual((await self.client.delete("/dav/c")).status_code, 204)
+            self.assertEqual(await 列表(), ["a"])
+
+    async def test_同目录多个桶分别刷新且回滚后仍可重试(self):
+        from app.modules.files.s3_auth import S3Principal
+        from app.modules.files.s3_objects import 同步目录索引
+
+        async with self.sessions() as db:
+            other = FileSpace(name="other-bucket", root_folder_id=self.folder.id)
+            db.add(other)
+            await db.flush()
+            other_id = other.id
+            await 同步目录索引(db, S3Principal(None, other, self.folder))
+            await db.commit()
+
+        self.assertEqual((await self.s3("PUT", "同步.md", content=b"test")).status_code, 200)
+        for _ in range(2):
+            async with self.sessions() as db:
+                other = await db.get(FileSpace, other_id)
+                self.assertTrue(other.index_dirty)
+                await 同步目录索引(db, S3Principal(None, other, self.folder))
+                key = await db.scalar(select(S3ObjectVersion.object_key).where(S3ObjectVersion.space_id == other_id))
+                self.assertEqual(key, "同步.md")
+                await db.rollback()
+
     async def test_范围条件复制删除和恢复(self):
         response = await self.s3("PUT", "a.txt", content=b"abcdef")
         etag = response.headers["etag"]

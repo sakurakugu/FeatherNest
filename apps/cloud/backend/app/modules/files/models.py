@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import enum
+from contextvars import ContextVar
 from datetime import datetime
+from itertools import chain
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Index, JSON, String, Text, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Index, JSON, String, Text, event, text, update
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from typing import TYPE_CHECKING
 
-from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, synonym
 
 if TYPE_CHECKING:
     from app.modules.articles.models import 文章
@@ -110,6 +112,24 @@ class FileSpace(Base):
     root_folder_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_nodes.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     configuration: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    index_dirty: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), nullable=False)
+
+
+S3内部写入: ContextVar[UUID | None] = ContextVar("s3_internal_write", default=None)
+
+
+@event.listens_for(Session, "after_flush")
+def 标记目录索引变更(session, flush_context):
+    """同一目录可能映射到多个桶，目录移动也会影响原路径和新路径。"""
+    changes = chain(session.new, session.dirty, session.deleted)
+    if not any(isinstance(node, FileNode) for node in changes):
+        return
+    stmt = update(FileSpace).where(FileSpace.index_dirty.is_(False))
+    # S3 发布文件时已直接维护自己的版本。隐式父目录在进入发布上下文前创建。
+    space_id = S3内部写入.get()
+    if space_id is not None:
+        stmt = stmt.where(FileSpace.id != space_id)
+    session.connection().execute(stmt.values(index_dirty=True))
 
 
 class FileCredential(Base):
@@ -186,6 +206,14 @@ class S3ObjectVersion(Base):
     def updated_at(self):
         """复用统一文件条件读取实现。"""
         return self.created_at
+
+
+Index(
+    "ix_file_s3_list",
+    S3ObjectVersion.space_id,
+    S3ObjectVersion.object_key.collate("C"),
+    postgresql_where=text("is_current AND NOT delete_marker"),
+)
 
 
 class S3Event(Base):
