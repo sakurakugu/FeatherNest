@@ -232,7 +232,7 @@ async def 查看差异(repo_id: UUID, body: GitRevision, db: AsyncSession = Depe
         name = body.file
         if before.get(name) == after.get(name):
             raise HTTPException(404, "提交中没有该文件的变化")
-        if max(tree.get(name, (None, 0))[1] for tree in (before, after)) > 512 * 1024:
+        if max(tree[name].size for tree in (before, after) if name in tree) > 512 * 1024:
             return "文件超过 512 KiB，请克隆仓库查看差异。"
         commits = [parent, body.commit] if parent else ["--root", body.commit]
         patch = await run_in_threadpool(

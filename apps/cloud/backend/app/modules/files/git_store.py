@@ -174,13 +174,15 @@ def _提交变更(path, base, changes):
             out.write(message + b"\n")
             if not index and base:
                 out.write(f"from {base}\n".encode())
-            for name, key in sorted(change.changes.items(), key=lambda pair: pair[1] is not None):
+            for name, entry in sorted(change.changes.items(), key=lambda pair: pair[1] is not None):
                 quoted = b'"' + name.encode().replace(b'"', b'\\"') + b'"\n'
-                if key is None:
+                if entry is None:
                     out.write(b"D " + quoted)
                 else:
+                    key, is_executable = entry
+                    mode = b"100755" if is_executable else b"100644"
                     body, _ = 获取对象字节(key)
-                    out.write(b"M 100644 inline " + quoted + f"data {len(body)}\n".encode())
+                    out.write(b"M " + mode + b" inline " + quoted + f"data {len(body)}\n".encode())
                     out.write(body + b"\n")
             out.write(b"\n")
         out.write(b"done\n")

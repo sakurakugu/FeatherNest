@@ -1,6 +1,7 @@
 """在独立 PostgreSQL 模式中验证页面、WebDAV 与 S3 的互操作。"""
 
 import asyncio
+from contextlib import asynccontextmanager
 import os
 import socket
 import subprocess
@@ -734,7 +735,8 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         result = await self.client.get("/git/notes.git/info/refs?service=git-upload-pack", auth=self.auth)
         self.assertEqual(result.status_code, 401)
 
-    async def test_Git标准客户端(self):
+    @asynccontextmanager
+    async def Git客户端(self):
         """本地回环地址启动独立服务，用真实客户端验证 Git 网络协议。"""
         await self.开启仓库("Notes")
         with socket.socket() as sock, tempfile.TemporaryDirectory() as tmp:
@@ -761,41 +763,93 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
 
                 await run("init", "-b", "main")
                 await run("remote", "add", "origin", url)
-                (work / "notes.md").write_bytes(b"one")
-                await run("add", ".")
-                await run("commit", "-m", "initial")
-                await run("push", "origin", "main")
-                self.assertEqual((await self.s3("GET", "notes.md")).content, b"one")
-                self.assertEqual((await self.client.get("/dav/notes.md")).content, b"one")
-                await self.client.put("/dav/notes.md", content=b"two")
-                await run("push", "--force", "origin", "main", fail=True)
-                await run("pull", "--ff-only", "origin", "main")
-                self.assertEqual(await run("log", "-2", "--format=%s"), "修改: notes.md\ninitial".encode())
-                self.assertEqual((work / "notes.md").read_bytes(), b"two")
-                (work / "notes.md").unlink()
-                (work / "目录").mkdir()
-                (work / "目录" / "笔记.md").write_bytes(b"three")
-                await run("add", "-A")
-                await run("commit", "-m", "move")
-                await run("push", "origin", "HEAD:refs/heads/draft")
-                self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
-                lock = b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>'
-                locked = await self.client.request("LOCK", "/dav/notes.md", content=lock)
-                self.assertEqual(locked.status_code, 200, locked.text)
-                await run("push", "origin", "main", fail=True)
-                self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
-                self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 2)
-                await self.client.request("UNLOCK", "/dav/notes.md", headers={"Lock-Token": locked.headers["Lock-Token"]})
-                await run("push", "origin", "main")
-                self.assertEqual((await self.s3("GET", "目录/笔记.md")).content, b"three")
-                self.assertEqual((await self.client.get("/dav/notes.md")).status_code, 404)
-                await run("clone", "--depth=1", url, "shallow")
-                self.assertEqual((work / "shallow/目录/笔记.md").read_bytes(), b"three")
-                bundle = await self.client.get(self.repo + "/bundle")
-                (work / "all.bundle").write_bytes(bundle.content)
-                await run("bundle", "verify", "all.bundle")
-                await run("clone", "all.bundle", "restored")
-                self.assertEqual(await run("-C", "restored", "rev-list", "--count", "main"), b"3")
+                yield work, run, url
             finally:
                 server.should_exit = True
                 await task
+
+    async def test_Git标准客户端(self):
+        async with self.Git客户端() as (work, run, url):
+            (work / "notes.md").write_bytes(b"one")
+            await run("add", ".")
+            await run("commit", "-m", "initial")
+            await run("push", "origin", "main")
+            self.assertEqual((await self.s3("GET", "notes.md")).content, b"one")
+            self.assertEqual((await self.client.get("/dav/notes.md")).content, b"one")
+            await self.client.put("/dav/notes.md", content=b"two")
+            await run("push", "--force", "origin", "main", fail=True)
+            await run("pull", "--ff-only", "origin", "main")
+            self.assertEqual(await run("log", "-2", "--format=%s"), "修改: notes.md\ninitial".encode())
+            self.assertEqual((work / "notes.md").read_bytes(), b"two")
+            (work / "notes.md").unlink()
+            (work / "目录").mkdir()
+            (work / "目录" / "笔记.md").write_bytes(b"three")
+            await run("add", "-A")
+            await run("commit", "-m", "move")
+            await run("push", "origin", "HEAD:refs/heads/draft")
+            self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
+            lock = b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>'
+            locked = await self.client.request("LOCK", "/dav/notes.md", content=lock)
+            self.assertEqual(locked.status_code, 200, locked.text)
+            await run("push", "origin", "main", fail=True)
+            self.assertEqual((await self.s3("GET", "notes.md")).content, b"two")
+            self.assertEqual(len((await self.client.get(self.repo + "/history")).json()), 2)
+            await self.client.request("UNLOCK", "/dav/notes.md", headers={"Lock-Token": locked.headers["Lock-Token"]})
+            await run("push", "origin", "main")
+            self.assertEqual((await self.s3("GET", "目录/笔记.md")).content, b"three")
+            self.assertEqual((await self.client.get("/dav/notes.md")).status_code, 404)
+            await run("clone", "--depth=1", url, "shallow")
+            self.assertEqual((work / "shallow/目录/笔记.md").read_bytes(), b"three")
+            bundle = await self.client.get(self.repo + "/bundle")
+            (work / "all.bundle").write_bytes(bundle.content)
+            await run("bundle", "verify", "all.bundle")
+            await run("clone", "all.bundle", "restored")
+            self.assertEqual(await run("-C", "restored", "rev-list", "--count", "main"), b"3")
+
+    async def test_Git可执行位同步与恢复(self):
+        async with self.Git客户端() as (work, run, _):
+            (work / "run.sh").write_bytes(b"echo start\n")
+            await run("add", "--chmod=+x", "run.sh")
+            await run("commit", "-m", "添加脚本")
+            await run("push", "origin", "main")
+
+            async def 检查文件(可执行):
+                async with self.sessions() as db:
+                    file = (await db.scalars(select(File).where(File.name == "run.sh"))).one()
+                    self.assertEqual(file.is_executable, 可执行)
+                    return file.storage_key
+
+            key = await 检查文件(True)
+            await run("update-index", "--chmod=-x", "run.sh")
+            await run("commit", "-m", "取消可执行位")
+            await run("push", "origin", "main")
+            self.assertEqual(await 检查文件(False), key)
+            history = (await self.client.get(self.repo + "/history")).json()
+            self.assertEqual(len(history), 2)
+            query = {"commit": history[0]["oid"], "file": "run.sh"}
+            diff = (await self.client.post(self.repo + "/changes", json=query)).json()
+            self.assertIn("old mode 100755\nnew mode 100644", diff)
+
+            async def 恢复(commit, **options):
+                head = (await self.client.get(self.repo + "/history")).json()[0]["oid"]
+                result = await self.client.post(
+                    self.repo + "/restore", json={"head": head, "commit": commit, **options}
+                )
+                self.assertEqual(result.status_code, 204, result.text)
+
+            await 恢复(history[1]["oid"], file="run.sh")
+            self.assertEqual(await 检查文件(True), key)
+            await 恢复(history[0]["oid"])
+            self.assertEqual(await 检查文件(False), key)
+            await 恢复(history[1]["oid"])
+            self.assertEqual(await 检查文件(True), key)
+
+            await self.client.put("/dav/run.sh", content=b"echo changed\n")
+            moved = await self.client.request(
+                "MOVE", "/dav/run.sh", headers={"Destination": "http://test/dav/start.sh"}
+            )
+            self.assertEqual(moved.status_code, 201, moved.text)
+            await run("fetch", "origin", "main")
+            for ref, name in (("FETCH_HEAD", "start.sh"), ("FETCH_HEAD~1", "run.sh")):
+                mode = (await run("ls-tree", ref, name)).split()[0]
+                self.assertEqual(mode, b"100755")

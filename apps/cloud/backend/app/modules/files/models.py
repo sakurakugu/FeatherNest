@@ -95,6 +95,7 @@ class File(FileNode):
     storage_key: Mapped[str] = mapped_column(String(500), unique=True, nullable=False)
     size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_executable: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     etag: Mapped[str | None] = mapped_column(String(80))
     object_metadata: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     folder_id = synonym("parent_id")

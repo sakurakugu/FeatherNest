@@ -450,6 +450,7 @@ async def 保存文件内容(
     overwrite: bool = True,
     etag: str | None = None,
     object_metadata: dict | None = None,
+    is_executable: bool | None = None,
     if_match: str | None = None,
     if_none_match: str | None = None,
     if_unmodified_since: str | None = None,
@@ -517,6 +518,9 @@ async def 保存文件内容(
             )
             db.add(record)
             created = True
+        # 未声明可执行位的入口覆盖文件时沿用原值，新文件默认不可执行。
+        if is_executable is not None:
+            record.is_executable = is_executable
         record.etag = etag or await run_in_threadpool(计算内容ETag, temp_path)
         record.object_metadata = object_metadata or {}
         if old_storage_key:
@@ -742,6 +746,7 @@ async def _复制单个文件(
         storage_key=new_storage_key,
         size=source.size,
         mime_type=source.mime_type,
+        is_executable=source.is_executable,
         etag=source.etag,
         object_metadata=dict(source.object_metadata),
         created_at=now,
