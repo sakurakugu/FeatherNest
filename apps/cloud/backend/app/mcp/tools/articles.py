@@ -98,7 +98,7 @@ class 文章列表参数(BaseModel):
         default=None, description="文章标签 ID 列表，至少匹配其中一个标签即命中"
     )
     search: str | None = Field(default=None, max_length=200)
-    sort_by: Literal["title", "status", "organization_state", "category", "tags", "word_count", "last_edited_at"] = "last_edited_at"
+    sort_by: Literal["title", "status", "organization_state", "category", "tags", "word_count", "last_edited_at", "article_created_at"] = "last_edited_at"
     sort_order: Literal["asc", "desc"] = "desc"
     is_deleted: bool = False
 
@@ -137,6 +137,7 @@ class 文章元信息更新参数(文章ID参数):
     series_order: int | None = Field(default=None, ge=0)
     author_name: str | None = Field(default=None, max_length=100)
     source_url: str | None = Field(default=None, max_length=500)
+    article_created_at: datetime | None = None
 
 
 class 文章全文替换参数(文章ID参数):
@@ -241,6 +242,7 @@ def _文章元信息(article: Any) -> dict[str, Any]:
         "is_deleted": article.is_deleted,
         "published_at": article.published_at.isoformat() if article.published_at else None,
         "created_at": article.created_at.isoformat(),
+        "article_created_at": article.article_created_at.isoformat() if article.article_created_at else None,
         "last_edited_at": article.last_edited_at.isoformat(),
         "updated_at": article.updated_at.isoformat(),
     }
@@ -269,6 +271,7 @@ def _元信息更新载荷(args: dict[str, Any]) -> 文章更新:
         "series_order",
         "author_name",
         "source_url",
+        "article_created_at",
     }
     payload = {key: value for key, value in args.items() if key in allowed}
     return 文章更新.model_validate(payload)

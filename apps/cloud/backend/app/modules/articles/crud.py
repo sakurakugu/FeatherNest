@@ -69,6 +69,7 @@ async def 创建文章(db: AsyncSession, body: 文章创建, user: 用户) -> �
         series_order=body.series_order,
         author_name=body.author_name,
         source_url=body.source_url,
+        article_created_at=body.article_created_at or current_time,
         last_edited_at=current_time,
     )
     db.add(article)
@@ -109,6 +110,7 @@ async def 创建文章草稿(db: AsyncSession, body: 文章草稿创建 | None, 
         series_order=payload.series_order,
         author_name=payload.author_name,
         source_url=payload.source_url,
+        article_created_at=payload.article_created_at or current_time,
         archived_at=current_time if payload.organization_state == "archived" else None,
         last_edited_at=current_time,
     )

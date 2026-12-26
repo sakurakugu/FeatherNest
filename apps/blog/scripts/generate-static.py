@@ -96,6 +96,7 @@ def 计算文章指纹(文章: dict[str, Any]) -> str:
         "author_name": 文章.get("author_name"),
         "source_url": 文章.get("source_url"),
         "published_at": 文章.get("published_at"),
+        "article_created_at": 文章.get("article_created_at"),
         "last_edited_at": 文章.get("last_edited_at"),
         "updated_at": 文章.get("updated_at"),
         "category": {"name": 分类.get("name"), "slug": 分类.get("slug")} if isinstance(分类, dict) else None,
@@ -248,7 +249,11 @@ def 构建文章Markdown(文章: dict[str, Any], 站点地址: str) -> str:
     if 来源文本:
         来源 = f"[{来源文本}]({来源地址})" if 来源地址 else 来源文本
         信息.extend(("", f"来源链接为 {来源}。"))
-    for 标签, 字段 in (("发布时间", "published_at"), ("更新时间", "last_edited_at")):
+    for 标签, 字段 in (
+        ("发布时间", "published_at"),
+        ("文章创建时间", "article_created_at"),
+        ("更新时间", "last_edited_at"),
+    ):
         if 文章.get(字段):
             信息.extend(("", f"{标签}为 {文章[字段]}。"))
     信息.extend(("", "---", "", 补全Markdown链接(文章["content"], 原文地址)))

@@ -76,6 +76,7 @@ def build_article() -> 文章:
         is_deleted=False,
         deleted_at=None,
         created_at=now,
+        article_created_at=now,
         last_edited_at=now,
         updated_at=now,
     )
@@ -91,6 +92,7 @@ def build_blog() -> 博客发布:
         word_count=0, view_count=0, like_count=0, tags_snapshot=[],
         category_snapshot=None, published_at=article.created_at,
         created_at=article.created_at, last_edited_at=article.last_edited_at,
+        article_created_at=article.article_created_at,
         updated_at=article.updated_at,
     )
 
@@ -179,6 +181,13 @@ class 文章服务测试(unittest.TestCase):
             文章创建(title="转载文章", source_url="javascript:alert(1)")
         with self.assertRaises(ValidationError):
             文章更新(source_url="ftp://example.com/post")
+
+    def test_文章创建时间可以更新但不可以显式清空(self) -> None:
+        created_at = utc_dt(2020, 1, 2, 3, 4)
+        self.assertEqual(文章更新(article_created_at=created_at).article_created_at, created_at)
+        self.assertIsNone(文章更新().article_created_at)
+        with self.assertRaises(ValidationError):
+            文章更新(article_created_at=None)
 
     def test_文章响应包含自定义作者名与来源链接(self) -> None:
         article = build_article()
@@ -782,6 +791,34 @@ class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
         self.assertIs(result, article)
         self.assertEqual(article.title, "自动标题")
         self.assertEqual(article.slug, "zi-dong-biao-ti")
+
+    async def test_更新文章可以单独修改文章创建时间而不改文件创建时间(self) -> None:
+        article = build_article()
+        user = 用户(
+            id=generate_uuid7(),
+            username="author",
+            password_hash="x",
+        )
+        db = AsyncMock()
+        new_time = utc_dt(2020, 1, 2, 3, 4)
+
+        with (
+            patch("app.modules.articles.crud.获取文章或404", AsyncMock(return_value=article)),
+            patch("app.modules.articles.crud.同步文章Feed条目", AsyncMock()),
+            patch("app.modules.articles.crud.清除Feed首页缓存", AsyncMock()),
+            patch("app.modules.articles.crud.清除博客统计缓存", AsyncMock()),
+            patch("app.modules.articles.crud.utcnow", return_value=utc_dt(2026, 3, 29, 0, 0)),
+        ):
+            result = await 更新文章(
+                db,
+                str(article.id),
+                文章更新(article_created_at=new_time),
+                user,
+            )
+
+        self.assertIs(result, article)
+        self.assertEqual(article.article_created_at, new_time)
+        self.assertEqual(article.created_at, utc_dt(2026, 3, 28, 12, 0))
 
     async def test_获取文章图片对象键列表(self) -> None:
         article = build_article()

@@ -7,6 +7,7 @@ import { Columns2, Eye, FilePenLine } from '@lucide/vue'
 import { diffLines, diffWordsWithSpace } from 'diff'
 import {
   ElButton,
+  ElDatePicker,
   ElForm,
   ElFormItem,
   ElInput,
@@ -227,6 +228,7 @@ interface 文章大纲项 {
 }
 
 const form = ref<ArticleEditorPayload>(buildEmptyForm())
+const fileCreatedAtText = ref('')
 const savedForm = ref<ArticleEditorPayload>(cloneFormPayload(form.value))
 const articleImages = ref<ArticleImageRecord[]>([])
 const articleImagesLoading = ref(false)
@@ -695,6 +697,7 @@ async function 替换为AI润色正文() {
 }
 
 function applyArticleToForm(article: ArticleRecord) {
+  fileCreatedAtText.value = 格式化站点中文日期时间(article.created_at) || article.created_at
   form.value = {
     title: article.title,
     content: article.content,
@@ -706,6 +709,7 @@ function applyArticleToForm(article: ArticleRecord) {
     series_order: article.series_order ?? null,
     author_name: article.author_name || '',
     source_url: article.source_url || '',
+    article_created_at: article.article_created_at ?? null,
   }
 }
 
@@ -735,6 +739,7 @@ function buildEmptyForm(): ArticleEditorPayload {
     series_order: null,
     author_name: '',
     source_url: '',
+    article_created_at: null,
   }
 }
 
@@ -1022,6 +1027,7 @@ function 调度滚动大纲到活动项() {
 
 function resetEditorForm() {
   form.value = buildEmptyForm()
+  fileCreatedAtText.value = ''
 }
 
 function 清空文章图片状态() {
@@ -1374,6 +1380,9 @@ function buildUpdatePayload(
   if (currentPayload.source_url !== previousPayload.source_url) {
     payload.source_url = currentPayload.source_url
   }
+  if (currentPayload.article_created_at !== previousPayload.article_created_at) {
+    payload.article_created_at = currentPayload.article_created_at
+  }
 
   return payload
 }
@@ -1404,6 +1413,7 @@ function buildDraftPayload(): ArticleDraftPayload {
     series_order: form.value.series_order,
     author_name: form.value.author_name,
     source_url: form.value.source_url,
+    article_created_at: form.value.article_created_at,
   }
 }
 
@@ -1805,6 +1815,13 @@ async function persistArticle(options: SaveArticleOptions): Promise<boolean> {
       }
     }
     console.info('[文章写作] 保存完成', { articleId: article.id, status: article.status })
+    if (!snapshot.article_created_at && article.article_created_at) {
+      snapshot.article_created_at = article.article_created_at
+      form.value.article_created_at = article.article_created_at
+    }
+    if (!fileCreatedAtText.value && article.created_at) {
+      fileCreatedAtText.value = 格式化站点中文日期时间(article.created_at) || article.created_at
+    }
     savedForm.value = snapshot
     savedVisibility.value = visibilitySnapshot
     emit('saved', article)
@@ -2512,6 +2529,23 @@ async function 删除选中未使用文章图片() {
                 />
                 <span class="article-credit-hint"
                   >支持 [原文名称](https://…) 或 [原文名称](@用户名)</span
+                >
+              </ElFormItem>
+              <ElFormItem label="文章创建时间">
+                <ElDatePicker
+                  v-model="form.article_created_at"
+                  type="datetime"
+                  placeholder="默认使用保存时的创建时间"
+                  class="article-created-at-picker"
+                  value-format="YYYY-MM-DDTHH:mm:ssZ"
+                  format="YYYY-MM-DD HH:mm"
+                  :clearable="false"
+                />
+                <span class="article-credit-hint"
+                  >文章内容本身的创建时间，转载时可填写原文时间；文件创建时间保存在「创建时间」</span
+                >
+                <span v-if="fileCreatedAtText" class="article-credit-hint"
+                  >文件创建时间：{{ fileCreatedAtText }}</span
                 >
               </ElFormItem>
 
@@ -3392,6 +3426,10 @@ async function 删除选中未使用文章图片() {
   color: var(--el-text-color-placeholder);
   font-size: 11px;
   line-height: 1.5;
+}
+
+.article-created-at-picker {
+  width: 100%;
 }
 
 .article-ai-status {

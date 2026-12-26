@@ -3976,6 +3976,7 @@ export interface components {
       last_edited_at?: string | null
       updated_at?: string | null
       archived_at?: string | null
+      article_created_at?: string | null
     } & {
       [key: string]: unknown
     }
@@ -4106,6 +4107,7 @@ export interface components {
       series_order?: number | null
       author_name?: string | null
       source_url?: string | null
+      article_created_at?: string | null
     }
     app__modules__articles__schemas________4: {
       title?: string | null
@@ -4120,6 +4122,7 @@ export interface components {
       series_order?: number | null
       author_name?: string | null
       source_url?: string | null
+      article_created_at?: string | null
     }
     app__modules__articles__schemas________5: {
       name: string
@@ -4167,6 +4170,7 @@ export interface components {
       deleted_at?: string | null
       published_at?: string | null
       created_at: string
+      article_created_at?: string | null
       last_edited_at: string
       updated_at: string
       revision?: number
@@ -4184,6 +4188,7 @@ export interface components {
       excerpt?: string | null
       cover_url?: string | null
       published_at?: string | null
+      article_created_at?: string | null
       view_count?: number
       like_count?: number
       author: components['schemas']['app__modules__users__schemas________-Output']
@@ -4233,6 +4238,7 @@ export interface components {
       series_order?: number | null
       author_name?: string | null
       source_url?: string | null
+      article_created_at?: string | null
     }
     app__modules__articles__schemas__________4: {
       pinned: boolean

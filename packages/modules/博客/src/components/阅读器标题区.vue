@@ -73,6 +73,7 @@ function 切换阅读模式(value: 'markdown' | 'mindmap') {
 
     <ArticleMeta
       :published-at="article.published_at || article.created_at"
+      :article-created-at="article.article_created_at"
       :updated-at="article.last_edited_at || article.updated_at"
       :category="article.category"
       :tags="article.tags"

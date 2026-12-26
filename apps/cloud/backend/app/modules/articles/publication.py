@@ -60,6 +60,7 @@ def 构建博客管理项(article: 文章) -> dict:
             "series_order": blog.series_order,
             "author_name": blog.author_name,
             "source_url": blog.source_url,
+            "article_created_at": blog.article_created_at.isoformat() if blog.article_created_at else None,
         }
         if blog
         else None,
@@ -166,6 +167,7 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
             slug=article.slug,
             published_at=now,
             created_at=article.created_at,
+            article_created_at=article.article_created_at,
             version=0,
             view_count=0,
             like_count=0,
@@ -181,6 +183,7 @@ async def 发布博客(db: AsyncSession, article_id: str, body: 博客发布请�
         "series_order",
         "author_name",
         "source_url",
+        "article_created_at",
     ):
         setattr(blog, field, getattr(article, field))
     blog.pinned = article.pinned

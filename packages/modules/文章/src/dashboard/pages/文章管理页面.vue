@@ -181,6 +181,7 @@ const sortOptions: { value: ArticleSortField; label: string }[] = [
   { value: 'tags', label: '标签' },
   { value: 'word_count', label: '字数' },
   { value: 'last_edited_at', label: '最近编辑' },
+  { value: 'article_created_at', label: '文章创建时间' },
 ]
 const statusFilterOptions: { value: ArticleManagerQuery['status'] | ''; label: string }[] = [
   { value: '', label: '全部' },
@@ -259,6 +260,7 @@ const articleColumns = [
   { value: 'category', label: '分类 / 标签', class: 'manager-tax' },
   { value: 'word_count', label: '字数', class: 'manager-words' },
   { value: 'last_edited_at', label: '最近编辑', class: 'manager-date' },
+  { value: 'article_created_at', label: '文章创建时间', class: 'manager-date' },
 ] as const
 type ArticleColumn = (typeof articleColumns)[number]['value']
 const columnStorageKey = 'feathernest.article-manager.columns'
@@ -280,6 +282,7 @@ const managerGridColumns = computed(() => {
     category: 'minmax(140px, 200px)',
     word_count: '64px',
     last_edited_at: '150px',
+    article_created_at: '150px',
   }
   return [...displayedArticleColumns.value.map((column) => widths[column.value]), '80px'].join(' ')
 })
@@ -331,6 +334,10 @@ function formatArticleWordCount(count: number | null | undefined) {
 
 function getArticleEditDate(article: ArticleRecord) {
   return formatArticleDateTime(article.last_edited_at || article.updated_at || article.created_at)
+}
+
+function getArticleCreatedAtDate(article: ArticleRecord) {
+  return formatArticleDateTime(article.article_created_at || article.created_at)
 }
 
 function getArticleEditRelativeDate(article: ArticleRecord) {
@@ -1403,6 +1410,15 @@ useInfiniteScroll(splitListRef, fetchNextPage, {
                   popper-class="manager-date-tooltip"
                   ><span class="manager-date">{{
                     getArticleDisplayedEditDate(article)
+                  }}</span></ElTooltip
+                >
+                <ElTooltip
+                  v-if="visibleArticleColumns.includes('article_created_at')"
+                  :content="getArticleCreatedAtDate(article)"
+                  placement="top"
+                  popper-class="manager-date-tooltip"
+                  ><span class="manager-date">{{
+                    getArticleCreatedAtDate(article)
                   }}</span></ElTooltip
                 >
                 <div class="manager-ops">

@@ -346,6 +346,7 @@ async def 列出我的文章(
         "tags": 中文自然排序(func.coalesce(标签名, "")),
         "word_count": 文章.word_count,
         "last_edited_at": 文章.last_edited_at,
+        "article_created_at": 文章.article_created_at,
     }[sort_by]
     排序表达式 = 排序列.asc() if sort_order == "asc" else 排序列.desc()
     result = await db.execute(

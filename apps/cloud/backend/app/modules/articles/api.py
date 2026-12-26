@@ -163,7 +163,7 @@ async def 列出我的文章(
     search: str | None = Query(None, max_length=200),
     status: str | None = Query(None, pattern="^(private|login_required|public|pending)$"),
     tag_ids: list[UUID] | None = Query(None),
-    sort_by: str = Query("last_edited_at", pattern="^(title|status|organization_state|category|tags|word_count|last_edited_at)$"),
+    sort_by: str = Query("last_edited_at", pattern="^(title|status|organization_state|category|tags|word_count|last_edited_at|article_created_at)$"),
     sort_order: str = Query("desc", pattern="^(asc|desc)$"),
     category: str = Query(
         全部文章分类筛选值,

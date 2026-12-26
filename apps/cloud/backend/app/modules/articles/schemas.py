@@ -87,6 +87,7 @@ class 文章创建(BaseModel):
     series_order: int | None = Field(default=None, ge=0)
     author_name: str | None = Field(default=None, max_length=100)
     source_url: str | None = Field(default=None, max_length=500)
+    article_created_at: datetime | None = None
 
     @field_validator("series", mode="before")
     @classmethod
@@ -125,6 +126,7 @@ class 文章草稿创建(BaseModel):
     series_order: int | None = Field(default=None, ge=0)
     author_name: str | None = Field(default=None, max_length=100)
     source_url: str | None = Field(default=None, max_length=500)
+    article_created_at: datetime | None = None
 
     @field_validator("series", mode="before")
     @classmethod
@@ -162,6 +164,7 @@ class 文章更新(BaseModel):
     series_order: int | None = Field(default=None, ge=0)
     author_name: str | None = Field(default=None, max_length=100)
     source_url: str | None = Field(default=None, max_length=500)
+    article_created_at: datetime | None = None
 
     @field_validator("series", mode="before")
     @classmethod
@@ -188,6 +191,14 @@ class 文章更新(BaseModel):
         """更新时不允许把整理状态设为空。"""
         if value is None:
             raise ValueError("整理状态不能为空")
+        return value
+
+    @field_validator("article_created_at")
+    @classmethod
+    def 验证文章创建时间(cls, value: datetime | None) -> datetime:
+        """文章创建时间始终有值，只能修改不能清空。"""
+        if value is None:
+            raise ValueError("文章创建时间不能为空")
         return value
 
 
@@ -223,6 +234,7 @@ class 文章迁移项(BaseModel):
     last_edited_at: datetime | None = None
     updated_at: datetime | None = None
     archived_at: datetime | None = None
+    article_created_at: datetime | None = None
 
 
 class 文章迁移请求(BaseModel):
@@ -309,6 +321,7 @@ class 文章信息(BaseModel):
     deleted_at: datetime | None = None
     published_at: datetime | None = None
     created_at: datetime
+    article_created_at: datetime | None = None
     last_edited_at: datetime
     updated_at: datetime # 这个如果观看次数+1也会变，因此新增了 last_edited_at 字段来专门记录内容修改时间
     revision: int = 1
@@ -350,6 +363,7 @@ class 文章列表项(BaseModel):
     deleted_at: datetime | None = None
     published_at: datetime | None = None
     created_at: datetime
+    article_created_at: datetime | None = None
     last_edited_at: datetime
     revision: int = 1
     has_unpublished_changes: bool = False
@@ -401,6 +415,7 @@ class 文章元数据信息(BaseModel):
     excerpt: str | None = None
     cover_url: str | None = None
     published_at: datetime | None = None
+    article_created_at: datetime | None = None
     view_count: int = 0
     like_count: int = 0
     author: 用户公开信息

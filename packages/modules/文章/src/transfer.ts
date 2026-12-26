@@ -40,6 +40,7 @@ export interface ArticleTransferItem {
   source_url?: string | null
   published_at?: string
   created_at: string
+  article_created_at?: string | null
   last_edited_at: string
   updated_at: string
 }
@@ -144,6 +145,7 @@ export function 转换为文章传输项(article: ArticleRecord): ArticleTransfe
     source_url: article.source_url ?? null,
     published_at: article.published_at ?? undefined,
     created_at: article.created_at,
+    article_created_at: article.article_created_at ?? null,
     last_edited_at: article.last_edited_at,
     updated_at: article.updated_at,
   }

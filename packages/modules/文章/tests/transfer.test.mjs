@@ -27,6 +27,7 @@ test('JSON 导出后可再次导入，保留正文、分类标签、整理状态
     category: { id: 'category-id', name: '随笔', slug: 'essays' },
     tags: [{ id: 'tag-id', name: '测试', slug: 'test' }],
     created_at: '2026-10-01T00:00:00Z',
+    article_created_at: '2024-01-01T00:00:00Z',
     last_edited_at: '2026-10-02T00:00:00Z',
     updated_at: '2026-10-03T00:00:00Z',
     published_at: '2026-10-02T00:00:00Z',
@@ -39,6 +40,7 @@ test('JSON 导出后可再次导入，保留正文、分类标签、整理状态
   assert.equal(imported[0].source_article_id, article.id)
   assert.deepEqual(imported[0].category, { name: '随笔', slug: 'essays' })
   assert.equal(imported[0].last_edited_at, article.last_edited_at)
+  assert.equal(imported[0].article_created_at, article.article_created_at)
 })
 
 test('多选 Markdown 使用一级标题或文件名，保留原文并进入待整理', async () => {

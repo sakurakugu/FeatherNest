@@ -33,9 +33,12 @@ const generated = await format(
   { parser: 'typescript', semi: false, singleQuote: true, trailingComma: 'all', printWidth: 100 },
 )
 
+const current = await readFile(outputPath, 'utf8').catch(() => '')
+// 沿用现有文件的换行符，避免 CRLF 文件仅因换行不同被判定为过期或产生整文件改动。
+const output = generated.replace(/\r?\n/g, current.includes('\r\n') ? '\r\n' : '\n')
+
 if (check) {
-  const current = await readFile(outputPath, 'utf8').catch(() => '')
-  if (current !== generated) {
+  if (current !== output) {
     console.error(`[接口类型生成] ${name} 接口类型已过期，请运行 npm run generate:api`)
     process.exitCode = 1
   } else {
@@ -43,7 +46,7 @@ if (check) {
   }
 } else {
   await mkdir(dirname(outputPath), { recursive: true })
-  await writeFile(outputPath, generated, 'utf8')
+  await writeFile(outputPath, output, 'utf8')
   console.info(`[接口类型生成] 已更新 packages/api/src/generated/${name}.ts`)
 }
 

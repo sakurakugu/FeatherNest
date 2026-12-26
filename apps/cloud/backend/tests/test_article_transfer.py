@@ -31,6 +31,7 @@ class 文章迁移测试(unittest.IsolatedAsyncioTestCase):
             "category": {"name": "随笔", "slug": "old-slug"},
             "tags": [{"name": "已有标签"}, {"name": "新标签"}, {"name": "新标签"}],
             "created_at": "2026-10-01T00:00:00Z",
+            "article_created_at": "2025-09-30T00:00:00Z",
             "last_edited_at": "2026-10-02T00:00:00Z",
             "updated_at": "2026-10-03T00:00:00Z",
             "archived_at": "2026-10-04T00:00:00Z",
@@ -56,11 +57,31 @@ class 文章迁移测试(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(article.published_at)
             self.assertEqual(article.view_count, 0)
             self.assertEqual(article.last_edited_at, datetime(2026, 10, 2, tzinfo=timezone.utc))
+            self.assertEqual(
+                article.article_created_at,
+                datetime(2025, 9, 30, tzinfo=timezone.utc),
+            )
             self.assertEqual(article.updated_at, datetime(2026, 10, 3, tzinfo=timezone.utc))
             self.assertEqual(article.archived_at, datetime(2026, 10, 4, tzinfo=timezone.utc))
             self.assertEqual(article.import_metadata["status"], "public")
             self.assertEqual(article.import_metadata["source_article_id"], "原始文章")
+            self.assertNotIn("article_created_at", article.import_metadata)
         db.commit.assert_not_awaited()
+
+    async def test_旧备份缺少文章创建时间时沿用原创建时间(self):
+        db = AsyncMock()
+        db.execute.return_value = Mock(scalars=Mock(return_value=[]))
+        created = [文章(blog=None), 文章(blog=None)]
+        body = 文章迁移请求.model_validate({"articles": [
+            {"title": "有文章时间", "content": "正文", "created_at": "2026-10-01T00:00:00Z",
+             "article_created_at": "2024-01-02T00:00:00Z"},
+            {"title": "无文章时间", "content": "正文", "created_at": "2026-10-01T00:00:00Z"},
+        ]})
+        with patch("app.modules.articles.transfer.创建文章草稿", new_callable=AsyncMock, side_effect=created):
+            self.assertEqual(await 导入文章(db, body, SimpleNamespace(id=generate_uuid7())), 2)
+        self.assertEqual(created[0].article_created_at, datetime(2024, 1, 2, tzinfo=timezone.utc))
+        self.assertEqual(created[1].article_created_at, datetime(2026, 10, 1, tzinfo=timezone.utc))
+        self.assertEqual(created[0].created_at, datetime(2026, 10, 1, tzinfo=timezone.utc))
 
     async def test_多个文章复用本次新建分类(self):
         db = AsyncMock()

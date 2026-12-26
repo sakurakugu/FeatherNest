@@ -46,6 +46,11 @@ async def 导入文章(db: AsyncSession, body: 文章迁移请求, user: 用户)
         ), user)
         if item.created_at is not None:
             article.created_at = item.created_at
+        if item.article_created_at is not None:
+            article.article_created_at = item.article_created_at
+        elif item.created_at is not None:
+            # 旧备份尚未单独记录文章创建时间，以文件创建时间作为文章时间。
+            article.article_created_at = item.created_at
         if item.last_edited_at is not None:
             article.last_edited_at = item.last_edited_at
         if item.updated_at is not None:
@@ -56,6 +61,7 @@ async def 导入文章(db: AsyncSession, body: 文章迁移请求, user: 用户)
             "title", "content", "excerpt", "cover_url", "category", "tags",
             "series", "series_order", "author_name", "source_url",
             "organization_state", "created_at", "last_edited_at", "updated_at", "archived_at",
+            "article_created_at",
         })
     await db.flush()
     logger.info("文章迁移已导入：user_id=%s count=%s", user.id, len(body.articles))

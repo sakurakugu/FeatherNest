@@ -72,7 +72,7 @@ def _解析日期(value: Any) -> date | None:
 
 def _构建文章元信息更新(before_json: dict[str, Any]) -> 文章更新:
     """从文章撤销快照构造元信息恢复载荷。"""
-    return 文章更新(
+    payload: dict[str, Any] = dict(
         title=before_json.get("title"),
         excerpt=before_json.get("excerpt"),
         cover_url=before_json.get("cover_url"),
@@ -83,6 +83,10 @@ def _构建文章元信息更新(before_json: dict[str, Any]) -> 文章更新:
         author_name=before_json.get("author_name"),
         source_url=before_json.get("source_url"),
     )
+    # 旧操作日志没有文章创建时间，此时保持原值，避免清空该字段。
+    if before_json.get("article_created_at"):
+        payload["article_created_at"] = before_json["article_created_at"]
+    return 文章更新(**payload)
 
 
 def _构建文娱元信息更新(before_json: dict[str, Any]) -> 文娱条目更新:

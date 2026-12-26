@@ -32,6 +32,7 @@ def 构建文章() -> 文章:
         category=None,
         is_deleted=False,
         created_at=now,
+        article_created_at=now.replace(year=2020),
         last_edited_at=now,
         updated_at=now,
     )
@@ -95,6 +96,7 @@ class 博客发布测试(unittest.IsolatedAsyncioTestCase):
     async def test_发布快照会复制文章作者名与来源链接(self) -> None:
         self.article.author_name = "转载作者"
         self.article.source_url = "https://example.com/original"
+        self.article.article_created_at = now_article_time = utcnow().replace(year=2020)
 
         response = await 发布博客(
             self.db, str(self.article.id), 博客发布请求(expected_revision=1), self.user
@@ -102,6 +104,8 @@ class 博客发布测试(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(self.article.blog.author_name, "转载作者")
         self.assertEqual(self.article.blog.source_url, "https://example.com/original")
+        self.assertEqual(self.article.blog.article_created_at, now_article_time)
+        self.assertEqual(response["publication"]["article_created_at"], now_article_time.isoformat())
         self.assertEqual(response["publication"]["author_name"], "转载作者")
         self.assertEqual(response["publication"]["source_url"], "https://example.com/original")
 

@@ -331,17 +331,24 @@ class Markdown导出测试(unittest.IsolatedAsyncioTestCase):
             "content": "## 正文\n\n内容",
             "author": {"username": "测试作者"},
             "published_at": "2026-12-18T00:00:00Z",
+            "article_created_at": "2024-01-02T00:00:00Z",
         }
         结果 = 静态生成.构建文章Markdown(文章, "https://example.test")
         self.assertTrue(结果.startswith("# 测试文章\n"))
         self.assertIn("作者为 测试作者。", 结果)
         self.assertIn("https://example.test/blog/%E4%B8%AD%E6%96%87", 结果)
         self.assertIn("2026-12-18T00:00:00Z", 结果)
+        self.assertIn("文章创建时间为 2024-01-02T00:00:00Z。", 结果)
         self.assertTrue(结果.endswith("## 正文\n\n内容\n"))
 
     def test_仅正文发布时间变化也会触发增量更新(self):
         旧文章 = {"slug": "post", "title": "文章", "last_edited_at": "2026-12-17T00:00:00Z"}
         新文章 = {**旧文章, "last_edited_at": "2026-12-18T00:00:00Z"}
+        self.assertNotEqual(静态生成.计算文章指纹(旧文章), 静态生成.计算文章指纹(新文章))
+
+    def test_仅文章创建时间变化也会触发增量更新(self):
+        旧文章 = {"slug": "post", "title": "文章", "article_created_at": "2024-01-01T00:00:00Z"}
+        新文章 = {**旧文章, "article_created_at": "2024-01-02T00:00:00Z"}
         self.assertNotEqual(静态生成.计算文章指纹(旧文章), 静态生成.计算文章指纹(新文章))
 
     async def test_同步支持更新撤下缺失补建及无变更跳过(self):

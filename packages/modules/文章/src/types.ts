@@ -33,6 +33,7 @@ export interface ArticleMetaRecord {
   excerpt: string | null
   cover_url: string | null
   published_at: string | null
+  article_created_at?: string | null
   view_count: number
   like_count: number
   liked?: boolean
@@ -81,6 +82,7 @@ export interface ArticleRecord {
   deleted_at: string | null
   published_at: string | null
   created_at: string
+  article_created_at?: string | null
   last_edited_at: string
   updated_at: string
   revision: number
@@ -104,7 +106,14 @@ export interface ArticleViewResult {
 }
 
 export type ArticleSortField =
-  'title' | 'status' | 'organization_state' | 'category' | 'tags' | 'word_count' | 'last_edited_at'
+  | 'title'
+  | 'status'
+  | 'organization_state'
+  | 'category'
+  | 'tags'
+  | 'word_count'
+  | 'last_edited_at'
+  | 'article_created_at'
 export interface ArticleManagerQuery {
   status?: ArticleStatus | 'pending'
   tag_ids?: string[]
@@ -139,6 +148,7 @@ export interface ArticleEditorPayload {
   series_order: number | null
   author_name: string
   source_url: string
+  article_created_at: string | null
 }
 
 export type ArticleUpdatePayload = Partial<ArticleEditorPayload> & {
@@ -158,6 +168,7 @@ export interface ArticleDraftPayload {
   series_order: number | null
   author_name: string
   source_url: string
+  article_created_at: string | null
 }
 
 export interface ArticleConvertTodoPayload {
