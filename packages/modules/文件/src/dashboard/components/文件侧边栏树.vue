@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { Ref } from 'vue'
+import { nextTick, onMounted, watch, type Ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { TreeInstance } from 'element-plus'
 import { ElIcon, ElTree } from 'element-plus'
 import { Delete, Folder, FolderOpened, Picture } from '@element-plus/icons-vue'
-import { 是否为图片分类节点, type 目录树节点 } from '../../core/shared'
+import { 根目录节点键, 是否为图片分类节点, type 目录树节点 } from '../../core/shared'
+
+type 目录树实例节点 = NonNullable<ReturnType<TreeInstance['getNode']>>
 
 const props = defineProps<{
   正在上传: boolean
@@ -21,6 +23,74 @@ const props = defineProps<{
   重命名目录输入框: Ref<globalThis.HTMLInputElement | null>
   是否可拖拽目录树节点: (node: 目录树节点) => boolean
 }>()
+
+// 首次进入只展开根节点；后续每次树数据刷新都沿用刷新前的展开状态。
+onMounted(() => {
+  props.目录树引用.value?.getNode(根目录节点键)?.expand()
+})
+
+function 读取展开的节点键(source: 目录树节点[]): Set<string> {
+  const tree = props.目录树引用.value
+  const 已展开 = new Set<string>()
+  if (!tree) return 已展开
+
+  const 遍历 = (nodes: 目录树节点[]) => {
+    for (const node of nodes) {
+      if (tree.getNode(node.id)?.expanded) {
+        已展开.add(node.id)
+      }
+      if (node.children.length) {
+        遍历(node.children)
+      }
+    }
+  }
+
+  遍历(source)
+  return 已展开
+}
+
+function 恢复展开的节点键(
+  source: 目录树节点[],
+  已展开: Set<string>,
+) {
+  const tree = props.目录树引用.value
+  if (!tree) return
+
+  // 当前节点必须可见：除保留用户原来的展开状态外，额外展开它的祖先路径。
+  let 当前节点: 目录树实例节点 | null = tree.getNode(props.选中目录树节点键)
+  while (当前节点?.parent && 当前节点.parent.level > 0) {
+    当前节点 = 当前节点.parent
+    const 父节点键 = 当前节点.key
+    if (父节点键 !== null && 父节点键 !== undefined) {
+      已展开.add(String(父节点键))
+    }
+  }
+
+  const 遍历 = (nodes: 目录树节点[]) => {
+    for (const node of nodes) {
+      const 树节点 = tree.getNode(node.id)
+      if (树节点 && !树节点.isLeaf && 已展开.has(node.id)) {
+        树节点.expand()
+      }
+      if (node.children.length) {
+        遍历(node.children)
+      }
+    }
+  }
+
+  遍历(source)
+}
+
+// 在树数据被 Element Plus 重建前读取旧的展开状态，重建完成后恢复。
+watch(
+  () => props.目录树数据,
+  async (新数据, 旧数据) => {
+    const 已展开 = 读取展开的节点键(旧数据 ?? [])
+    await nextTick()
+    恢复展开的节点键(新数据, 已展开)
+  },
+  { flush: 'sync' },
+)
 
 const emit = defineEmits<{
   (event: 'create-folder'): void
@@ -61,7 +131,6 @@ const emit = defineEmits<{
         :ref="目录树引用"
         :data="目录树数据"
         node-key="id"
-        default-expand-all
         highlight-current
         :current-node-key="选中目录树节点键"
         :expand-on-click-node="false"

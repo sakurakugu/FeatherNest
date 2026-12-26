@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from app.modules.auth.device_models import 设备会话范围, 设备会话类型
 from app.modules.auth.device_service import 构建设备会话过期天数
-from app.modules.webdav.auth import 解析Basic认证
+from app.shared.auth.basic import 解析Basic认证
 from app.modules.files.filesystem import 文件入口
 from app.modules.webdav.protocol import (
     WebDAV锁管理器,

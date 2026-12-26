@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import logging
 from dataclasses import dataclass
 
@@ -23,6 +21,7 @@ from app.modules.files.models import FileFolder
 from app.modules.files.filesystem import 文件入口
 from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
+from app.shared.auth.basic import 解析Basic认证
 from app.shared.db.session import get_db
 
 logger = logging.getLogger(__name__)
@@ -40,25 +39,6 @@ WebDAV认证域 = 'Basic realm="FeatherNest WebDAV", charset="UTF-8"'
 WebDAV登录失败上限 = 10
 WebDAV登录失败窗口秒数 = 600
 WebDAV登录失败键前缀 = "webdav_auth_fail:"
-
-
-def 解析Basic认证(authorization: str | None) -> tuple[str, str] | None:
-    """解析 Basic Authorization 请求头，返回用户名和密码。"""
-    if not authorization:
-        return None
-    if not authorization.lower().startswith("basic "):
-        return None
-    encoded = authorization[len("basic ") :].strip()
-    if not encoded:
-        return None
-    try:
-        decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
-    except (binascii.Error, UnicodeDecodeError):
-        return None
-    if ":" not in decoded:
-        return None
-    username, password = decoded.split(":", 1)
-    return username, password
 
 
 def 构建未认证异常() -> HTTPException:
@@ -198,7 +178,6 @@ async def 获取WebDAV用户(
 
 
 __all__ = [
-    "解析Basic认证",
     "构建未认证异常",
     "WebDAV认证主体",
     "获取WebDAV用户",

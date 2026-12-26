@@ -23,10 +23,11 @@ from app.modules.files.folders import (
 )
 from app.modules.files.models import FileFolder
 from app.modules.users.models import 用户
+from app.shared.auth.basic import Basic用户名
 from app.shared.auth.deps import 获取当前用户
 from app.shared.db.session import get_db
 from app.shared.kernel.logger import get_logger
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict
 
 router = APIRouter(prefix="/auth/webdav", tags=["auth"])
 logger = get_logger(__name__)
@@ -35,23 +36,10 @@ logger = get_logger(__name__)
 class WebDAV凭证创建请求(BaseModel):
     """WebDAV 专用用户创建请求。"""
 
-    username: str = Field(min_length=1, max_length=100)
+    username: Basic用户名
     root_folder_id: UUID
     # 为 True 时入口文件夹作为 WebDAV 根目录下的第一层显示；默认直接作为根目录。
     root_folder_exposed: bool = False
-
-    @field_validator("username")
-    @classmethod
-    def normalize_username(cls, value: str) -> str:
-        """规范化 WebDAV 用户名。"""
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("用户名不能为空")
-        if ":" in normalized:
-            raise ValueError("用户名不能包含冒号")
-        if any(ord(char) < 32 for char in normalized):
-            raise ValueError("用户名包含非法控制字符")
-        return normalized
 
 
 class WebDAV凭证信息(BaseModel):

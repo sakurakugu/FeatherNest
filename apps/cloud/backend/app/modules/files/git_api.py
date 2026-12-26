@@ -10,13 +10,13 @@ from tempfile import TemporaryDirectory
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.modules.users.models import 用户
+from app.shared.auth.basic import Basic用户名, 解析Basic认证
 from app.shared.auth.deps import 获取当前用户
 from app.shared.db.session import get_db
 from app.shared.kernel.logger import get_logger
@@ -32,7 +32,7 @@ router = APIRouter(
     prefix="/files/protocols/git", tags=["files"], dependencies=[Depends(获取当前用户)]
 )
 http_router = APIRouter(prefix="/git", include_in_schema=False)
-认证 = HTTPBasic(auto_error=False, realm="FeatherNest Git")
+Git认证域 = 'Basic realm="FeatherNest Git", charset="UTF-8"'
 
 
 class GitCreate(BaseModel):
@@ -41,7 +41,7 @@ class GitCreate(BaseModel):
 
 
 class GitTokenCreate(BaseModel):
-    label: str = Field(min_length=1, max_length=100)
+    label: Basic用户名
     read_only: bool = False
 
 
@@ -83,7 +83,7 @@ async def 仓库列表(db: AsyncSession = Depends(get_db), user: 用户 = Depend
             head=r.refs.get(主分支),
             pending=pending.get(r.id, 0),
             tokens=[
-                dict(id=t.id, label=t.label, read_only=t.read_only)
+                dict(id=t.id, label=t.label.strip(), read_only=t.read_only)
                 for t in tokens
                 if t.repo_id == r.id
             ],
@@ -135,6 +135,10 @@ async def 生成令牌(repo_id: UUID, body: GitTokenCreate, db: AsyncSession = D
     repo = await 锁定仓库(db, repo_id)
     if not repo.enabled:
         raise HTTPException(409, "请先启用仓库")
+    # 在仓库锁内判重，使用与登录相同的 Unicode 大小写规则。
+    labels = await db.scalars(select(GitCredential.label).where(GitCredential.repo_id == repo.id))
+    if any(label.strip().casefold() == body.label.casefold() for label in labels):
+        raise HTTPException(409, "该仓库已使用此 Git 用户名（不区分大小写）")
     value = "fng_" + secrets.token_urlsafe(32)
     token = GitCredential(
         repo_id=repo.id,
@@ -300,25 +304,27 @@ async def 安全写入(db, repo, path, user):
 
 
 async def 认证仓库(db, name, auth, write, *, lock=False):
-    if auth and auth.username == "git":
+    if auth and all(auth):
+        username, password = auth
         stmt = (
-            select(GitRepository, GitCredential.read_only)
+            select(GitRepository, GitCredential.label, GitCredential.read_only)
             .join(GitCredential, GitCredential.repo_id == GitRepository.id)
             .where(
                 GitRepository.enabled,
                 func.lower(GitRepository.name) == name.lower(),
-                GitCredential.digest == hashlib.sha256(auth.password.encode()).hexdigest(),
+                GitCredential.digest == hashlib.sha256(password.encode()).hexdigest(),
             )
         )
         if lock:
             stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = (await db.execute(stmt)).first()
-        if result:
-            if write and result[1]:
+        if result and username.casefold() == result.label.strip().casefold():
+            if write and result.read_only:
                 raise HTTPException(403, "该令牌只允许读取")
             return result[0]
+        logger.warning("Git 仓库认证失败，请核对用户名和令牌：repo=%s", name)
     raise HTTPException(
-        401, "需要仓库专用令牌", headers={"WWW-Authenticate": 'Basic realm="FeatherNest Git"'}
+        401, "请使用令牌名称作为用户名、仓库令牌作为密码", headers={"WWW-Authenticate": Git认证域}
     )
 
 
@@ -348,7 +354,6 @@ async def 智能协议(
     name: str,
     request: Request,
     rpc: str | None = None,
-    auth: HTTPBasicCredentials | None = Depends(认证),
     db: AsyncSession = Depends(get_db),
 ):
     """仅开放 Git 原生无状态 RPC，禁用静态对象访问。协议 v0 兼容浅克隆和移动端。"""
@@ -357,6 +362,7 @@ async def 智能协议(
     if service not in ("git-upload-pack", "git-receive-pack"):
         raise HTTPException(404)
     write = service == "git-receive-pack"
+    auth = 解析Basic认证(request.headers.get("authorization"))
     await 认证仓库(db, name, auth, write)
     if not advertise and request.headers.get("content-type") != f"application/x-{service}-request":
         raise HTTPException(415)

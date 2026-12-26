@@ -601,9 +601,32 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         result = await self.client.post(base, json={"name": name, "root_folder_id": str(self.folder.id)})
         self.assertEqual(result.status_code, 201, result.text)
         self.repo = base + "/" + result.json()
-        token = await self.client.post(self.repo + "/tokens", json={"label": "测试"})
+        token = await self.client.post(self.repo + "/tokens", json={"label": "Obsidian"})
         self.assertEqual(token.status_code, 201)
-        self.auth = ("git", token.text)
+        self.auth = ("Obsidian", token.text)
+
+    async def test_Git令牌名称即用户名(self):
+        await self.开启仓库()
+        info = "/git/notes.git/info/refs?service=git-upload-pack"
+        tokens = self.repo + "/tokens"
+        for label in (" ", "电脑:1", "a\nb", "a" * 101):
+            self.assertEqual((await self.client.post(tokens, json={"label": label})).status_code, 422)
+        duplicate = await self.client.post(tokens, json={"label": " obsidian "})
+        self.assertEqual(duplicate.status_code, 409)
+        other = await self.client.post(tokens, json={"label": "  手机A  "})
+        self.assertEqual(other.status_code, 201)
+        repo = (await self.client.get("/api/v1/files/protocols/git")).json()[0]
+        self.assertEqual([t["label"] for t in repo["tokens"]], ["Obsidian", "手机A"])
+        for username, token in (("OBSIDIAN", self.auth[1]), ("手机a", other.text)):
+            result = await self.client.get(info, auth=(username, token))
+            self.assertEqual(result.status_code, 200)
+        for username, token in (("git", self.auth[1]), ("手机A", self.auth[1]), ("Obsidian", other.text)):
+            result = await self.client.get(info, auth=(username, token))
+            self.assertEqual(result.status_code, 401)
+            self.assertIn('charset="UTF-8"', result.headers["www-authenticate"])
+        await self.client.delete(tokens + "/" + repo["tokens"][1]["id"])
+        self.assertEqual((await self.client.get(info, auth=("手机A", other.text))).status_code, 401)
+        self.assertEqual((await self.client.post(tokens, json={"label": "手机a"})).status_code, 201)
 
     async def test_Git仓库名保留大小写且忽略大小写判重(self):
         await self.开启仓库("MyNotes_1-A")
@@ -657,7 +680,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         info = "/git/notes.git/info/refs?service=git-receive-pack"
         self.assertEqual((await self.client.get(info)).status_code, 401)
         ro = await self.client.post(self.repo + "/tokens", json={"label": "只读", "read_only": True})
-        self.assertEqual((await self.client.get(info, auth=("git", ro.text))).status_code, 403)
+        self.assertEqual((await self.client.get(info, auth=("只读", ro.text))).status_code, 403)
         self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 200)
         await self.client.put(self.repo + "/enabled?enabled=false")
         self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 401)
@@ -748,7 +771,7 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
                 while not server.started and not task.done():
                     await asyncio.sleep(0.01)
                 work = Path(tmp)
-                url = f"http://git:{self.auth[1]}@127.0.0.1:{port}/git/notes.git"
+                url = f"http://{quote(self.auth[0])}:{self.auth[1]}@127.0.0.1:{port}/git/notes.git"
 
                 async def run(*args, fail=False):
                     result = await asyncio.to_thread(

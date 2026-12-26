@@ -50,9 +50,9 @@ const 错误 = ref('')
 const 选择目录 = ref(false)
 const 目录 = ref<{ folderId: string; path: string }>()
 const 名称 = ref('')
-const 令牌名 = ref('')
+const 用户名 = ref('')
 const 只读 = ref(false)
-const 新令牌 = ref('')
+const 新令牌 = ref<{ username: string; token: string }>()
 const 历史 = ref<Commit[] | null>(null)
 interface Change {
   name: string
@@ -111,7 +111,8 @@ async function 执行(action: () => Promise<void>) {
 onMounted(() => 执行(刷新))
 
 function 切换() {
-  新令牌.value = ''
+  用户名.value = ''
+  新令牌.value = undefined
   历史.value = null
   展开.value = ''
   差异.value = undefined
@@ -151,21 +152,23 @@ function 切换状态(repo: Repository) {
   })
 }
 function 发放(repo: Repository) {
+  const username = 用户名.value.trim()
+  if (!username) return ElMessage.warning('请输入 Git 用户名')
+  if (username.includes(':')) return ElMessage.warning('用户名不能包含冒号')
   void 执行(async () => {
-    新令牌.value = (
-      await api.post<string>(`${prefix}/${repo.id}/tokens`, {
-        label: 令牌名.value.trim(),
-        read_only: 只读.value,
-      })
-    ).data
-    令牌名.value = ''
+    const { data } = await api.post<string>(`${prefix}/${repo.id}/tokens`, {
+      label: username,
+      read_only: 只读.value,
+    })
+    新令牌.value = { username, token: data }
+    用户名.value = ''
     await 刷新()
   })
 }
 function 吊销(repo: Repository, id: string) {
   void 执行(async () => {
     await api.delete(`${prefix}/${repo.id}/tokens/${id}`)
-    新令牌.value = ''
+    新令牌.value = undefined
     await 刷新()
   })
 }
@@ -269,40 +272,43 @@ async function 复制(value: string) {
           <ElButton @click="复制(地址)">复制地址</ElButton>
         </div>
         <p>
-          在 Multi Backup 中选择「其他 Git」，用户名填 <b>git</b>，分支填
-          <b>main</b>，用下方令牌作为密码。需要双向同步时将它设为主同步端。
+          在 Multi Backup 中选择「其他 Git」，用户名填下方的令牌名称，密码填对应令牌，分支填
+          <b>main</b>。需要双向同步时将它设为主同步端。
         </p>
         <h3>访问令牌</h3>
+        <p>令牌名称就是 Git 用户名。同一仓库内不能重名，登录时不区分大小写。</p>
         <div class="row">
           <ElInput
-            v-model="令牌名"
-            placeholder="设备名称，例如手机"
+            v-model="用户名"
+            :disabled="忙碌"
+            placeholder="Git 用户名，例如 Obsidian"
             maxlength="100"
-            aria-label="令牌名称"
+            aria-label="Git 用户名（令牌名称）"
           />
           <ElSwitch v-model="只读" active-text="只读" />
-          <ElButton :disabled="忙碌 || !令牌名.trim()" @click="发放(当前)">生成令牌</ElButton>
+          <ElButton :disabled="忙碌 || !用户名.trim()" @click="发放(当前)">生成令牌</ElButton>
         </div>
         <ElAlert
           v-if="新令牌"
-          title="令牌仅显示一次，请立即保存"
+          :title="`用户名为 ${新令牌.username}，令牌仅显示一次，请立即保存`"
           type="warning"
-          @close="新令牌 = ''"
+          @close="新令牌 = undefined"
         >
           <div class="row">
             <ElInput
-              :model-value="新令牌"
+              :model-value="新令牌.token"
               type="password"
               show-password
               readonly
               aria-label="Git 访问令牌"
             />
-            <ElButton @click="复制(新令牌)">复制</ElButton>
+            <ElButton @click="复制(新令牌.token)">复制令牌</ElButton>
           </div>
         </ElAlert>
         <div v-for="t in 当前.tokens" :key="t.id" class="row">
-          <span class="grow">{{ t.label }}</span
-          ><ElTag type="info">{{ t.read_only ? '只读' : '读写' }}</ElTag>
+          <span class="grow">{{ t.label }}</span>
+          <ElButton text @click="复制(t.label)">复制用户名</ElButton>
+          <ElTag type="info">{{ t.read_only ? '只读' : '读写' }}</ElTag>
           <ElPopconfirm title="吊销后该设备将无法访问，继续？" @confirm="吊销(当前!, t.id)">
             <template #reference
               ><ElButton type="danger" text :disabled="忙碌">吊销</ElButton></template

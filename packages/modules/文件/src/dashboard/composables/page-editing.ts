@@ -26,6 +26,7 @@ import {
 import {
   右侧新建文件夹临时资源键,
   新建目录临时节点键,
+  根目录节点键,
 } from '../../core/shared'
 import type {
   右侧新建文件夹草稿,
@@ -197,10 +198,11 @@ export function 使用文件页面编辑(options: {
     const parentId = options.当前是内容图片视图.value ? null : options.当前目录ID.value
     新建目录草稿状态.value = 创建新建目录草稿(新建目录临时节点键, parentId)
 
-    if (parentId) {
-      await nextTick()
-      options.目录树引用.value?.getNode(parentId)?.expand()
-    }
+    await nextTick()
+    // 根目录也使用系统节点键，确保收起根节点时仍能看到新建目录输入框。
+    options.目录树引用.value?.getNode(parentId ?? 根目录节点键)?.expand()
+    // 从未展开过的目录要先等子节点渲染完成，再读取并聚焦新建的输入框。
+    await nextTick()
 
     await 聚焦新建目录输入框()
   }
