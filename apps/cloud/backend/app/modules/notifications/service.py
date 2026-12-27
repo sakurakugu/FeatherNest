@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.modules.notifications.models import 推送渠道, 推送令牌
+from app.modules.notifications.models import 推送渠道, 推送令牌, 推送记录
 from app.modules.notifications.phone import 发布手机消息, 读取手机设备, 更新手机设备
 from app.modules.notifications.schemas import (
     手机推送配置,
@@ -49,7 +49,7 @@ from app.modules.notifications.schemas import (
 from app.shared.kernel.logger import get_logger
 from app.shared.db.timestamps import utcnow
 
-logger = get_logger(__name__)
+logger = get_logger("feathernest.notifications.service")
 渠道必填配置: dict[str, set[str]] = {
     "bark": {"device_key"},
     "serverchan": {"send_key"},
@@ -275,7 +275,10 @@ async def 测试渠道(db: AsyncSession, channel_id: UUID) -> 推送结果项:
     channel = await db.get(推送渠道, channel_id)
     if channel is None:
         raise HTTPException(status_code=404, detail="推送渠道不存在")
-    return await _发送单渠道(channel, "FeatherNest 推送测试", "推送渠道配置测试成功。")
+    results = await 按模式发送(
+        db, [channel_id], "parallel", "FeatherNest 推送测试", "推送渠道配置测试成功。", source="渠道测试",
+    )
+    return results[0]
 
 
 async def 列出令牌(db: AsyncSession) -> list[dict]:
@@ -397,7 +400,7 @@ async def 验证令牌(db: AsyncSession, token_value: str) -> 推送令牌:
     return token
 
 
-async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息) -> list[推送结果项]:
+async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息, *, source: str = "调用令牌") -> list[推送结果项]:
     channel_ids = body.channel_ids if body.channel_ids is not None else [UUID(value) for value in token.default_channel_ids]
     if not channel_ids:
         raise HTTPException(status_code=400, detail="令牌没有默认渠道，请先编辑令牌配置")
@@ -407,25 +410,37 @@ async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息
     if not requested.issubset(permitted):
         raise HTTPException(status_code=403, detail="推送令牌无权使用请求中的渠道")
     logger.info("推送请求 token_id=%s default_channels=%s", token.id, body.channel_ids is None)
-    return await 按模式发送(db, channel_ids, token.send_mode, body.title, body.content, content_type, icon=body.icon)
+    return await 按模式发送(
+        db, channel_ids, token.send_mode, body.title, body.content, content_type,
+        icon=body.icon, source=source, token_id=token.id, token_name=token.name,
+    )
 
 
 async def 按模式发送(
     db: AsyncSession, channel_ids: list[UUID], mode: str, title: str, content: str,
     content_type: 推送文本类型 = "text", *, icon: 手机图标 | None = None,
+    source: str, token_id: UUID | None = None, token_name: str | None = None, resend_of: UUID | None = None,
 ) -> list[推送结果项]:
     """按配置顺序返回尝试结果，串行模式在首次成功后停止。"""
     if not channel_ids:
         return []
     channels = (await db.execute(select(推送渠道).where(推送渠道.id.in_(channel_ids)))).scalars().all()
     by_id = {item.id: item for item in channels}
+    record = 推送记录(
+        title=title, content=content, content_type=content_type, icon=icon, send_mode=mode,
+        source=source, token_id=token_id, token_name=token_name, resend_of=resend_of,
+        channels=[{"id": str(cid), "name": by_id[cid].name if cid in by_id else ""} for cid in channel_ids],
+    )
+    # 手机投递和订阅各用独立连接，发送前必须先提交正文。
+    db.add(record)
+    await db.commit()
 
     async def 尝试发送(channel_id: UUID) -> 推送结果项:
         channel = by_id.get(channel_id)
-        if channel is None or not channel.enabled:
+        if channel is None or (not channel.enabled and source != "渠道测试"):
             return 推送结果项(channel_id=channel_id, name=channel.name if channel else "", success=False, error="渠道不存在或已停用")
         try:
-            return await _发送单渠道(channel, title, content, content_type, icon=icon)
+            return await _发送单渠道(channel, title, content, content_type, icon=icon, history_id=record.id)
         except Exception as exc:
             logger.error("推送渠道发送异常 channel_id=%s error_type=%s", channel_id, type(exc).__name__)
             return 推送结果项(channel_id=channel_id, name=channel.name, success=False, error="发送异常，请检查后端日志")
@@ -439,21 +454,24 @@ async def 按模式发送(
                 break
     else:
         results = await asyncio.gather(*(尝试发送(channel_id) for channel_id in channel_ids))
-    logger.info("推送完成 mode=%s channels=%d attempted=%d succeeded=%d",
+    record.results = [item.model_dump(mode="json") for item in results]
+    record.finished_at = utcnow()
+    await db.commit()
+    logger.info("推送完成 history_id=%s mode=%s channels=%d attempted=%d succeeded=%d", record.id,
                 mode, len(channel_ids), len(results), sum(item.success for item in results))
     return results
 
 
 async def _发送单渠道(
     channel: 推送渠道, title: str, content: str, content_type: 推送文本类型 = "text", *, icon: 手机图标 | None = None,
+    history_id: UUID | None = None,
 ) -> 推送结果项:
     config = _解密配置(channel.config_ciphertext)
     try:
         if channel.provider == "phone":
-            if content_type != "text":
-                phone_html = markdown.markdown(content) if content_type == "markdown" else content
-                content = BeautifulSoup(phone_html, "html.parser").get_text(separator="\n").strip() or title
-            accepted = await 发布手机消息(title, content, icon or config.get("icon", "bell"), config.get("send_mode", "parallel"))
+            if history_id is None:
+                raise ValueError("手机推送缺少记录编号")
+            accepted = await 发布手机消息(history_id, icon or config.get("icon", "bell"), config.get("send_mode", "parallel"))
             if not accepted:
                 return 推送结果项(channel_id=channel.id, name=channel.name, success=False, error="没有可接收的手机或设备未及时确认")
             return 推送结果项(channel_id=channel.id, name=channel.name, success=True)

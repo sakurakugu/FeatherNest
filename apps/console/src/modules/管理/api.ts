@@ -17,6 +17,8 @@ import type {
   MCPTokenCreatePayload,
   MCPTokenCreateResponse,
   PushChannel,
+  PushRecord,
+  PushResult,
   PushContentType,
   PushSendMode,
   PushProvider,
@@ -232,6 +234,24 @@ export async function 获取手机推送配置(): Promise<手机推送配置> {
 
 export async function 保存手机推送配置(payload: 手机推送更新): Promise<void> {
   await api.put('/notifications/phone/devices', payload)
+}
+
+export async function 获取推送记录(page: number, size: number, keyword: string) {
+  const { data } = await api.get<{ items: PushRecord[]; total: number }>('/notifications/history', {
+    params: { page, size, keyword },
+  })
+  return data
+}
+
+export async function 获取推送详情(id: string) {
+  const { data } = await api.get<PushRecord & { content: string }>('/notifications/history/' + id)
+  return data
+}
+
+export async function 重发推送(id: string) {
+  // 顺序发送可能需要等待多个渠道逐一超时。
+  const { data } = await api.post<{ results: PushResult[] }>('/notifications/history/' + id + '/resend', null, { timeout: 0 })
+  return data.results
 }
 
 export async function 获取推送渠道(): Promise<PushChannel[]> {

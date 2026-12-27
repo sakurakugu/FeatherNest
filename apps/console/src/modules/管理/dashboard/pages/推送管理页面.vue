@@ -20,6 +20,7 @@ import {
 import { computed, onMounted, reactive, ref } from 'vue'
 import SendMode from '../components/发送模式设置.vue'
 import PhonePushDialog from '../components/手机推送设置弹窗.vue'
+import PushHistory from '../components/推送记录.vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
   创建推送渠道,
@@ -49,7 +50,7 @@ const friendLinkSaving = ref(false)
 const friendLinkDialog = ref(false)
 const friendLinkDraft = ref<string[]>([])
 const friendLinkDefaultDraft = ref<string[]>([])
-const activeTab = ref<'channels' | 'tokens'>('channels')
+const activeTab = ref<'channels' | 'tokens' | 'history'>('channels')
 const searchKeyword = ref('')
 const platformFilter = ref<PushProvider[]>([])
 const statusFilter = ref<'all' | 'enabled' | 'disabled'>('all')
@@ -564,7 +565,7 @@ onMounted(reload)
           <span>添加渠道</span>
         </ElButton>
         <ElButton
-          v-else
+          v-else-if="activeTab === 'tokens'"
           type="primary"
           :disabled="!channels.length"
           @click="openTokenDialog()"
@@ -593,9 +594,17 @@ onMounted(reload)
         >
           调用令牌
         </button>
+        <button
+          class="manager-mode-nav__item"
+          :class="{ 'is-active': activeTab === 'history' }"
+          type="button"
+          @click="activeTab = 'history'"
+        >
+          推送记录
+        </button>
       </div>
 
-      <div class="manager-filters">
+      <div v-if="activeTab !== 'history'" class="manager-filters">
         <ElPopover
           popper-class="manager-popover"
           placement="bottom-start"
@@ -690,7 +699,8 @@ onMounted(reload)
       </div>
     </div>
 
-    <div class="manager-tabs-row">
+    <PushHistory v-if="activeTab === 'history'" />
+    <div v-else class="manager-tabs-row">
       <nav class="manager-tabs" aria-label="状态分类">
         <button
           class="manager-tab"

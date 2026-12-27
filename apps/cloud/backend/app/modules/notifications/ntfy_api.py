@@ -245,7 +245,7 @@ async def _处理发布请求(
         content_type="markdown" if is_markdown else None,
     )
     try:
-        results = await 发送消息(db, token, payload)
+        results = await 发送消息(db, token, payload, source="ntfy")
     except HTTPException as exc:
         logger.error("ntfy 转发推送失败 topic=%s token_id=%s detail=%s", topic, token.id, exc.detail)
         return _ntfy错误响应(exc.status_code, exc.status_code * 100, str(exc.detail))

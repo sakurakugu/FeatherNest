@@ -25,17 +25,18 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
             id=UUID("018f0000-0000-7000-8000-000000000007"), name="手机", provider="phone",
             config_ciphertext=_加密配置({"icon": "server"}), enabled=True,
         )
+        record_id = uuid4()
         with patch("app.modules.notifications.service.发布手机消息") as publish:
-            await _发送单渠道(channel, "提醒", "<p>正文</p>", "html")
-            publish.assert_awaited_once_with("提醒", "正文", "server", "parallel")
-            await _发送单渠道(channel, "告警", "内容", icon="alert")
-            publish.assert_awaited_with("告警", "内容", "alert", "parallel")
+            await _发送单渠道(channel, "提醒", "<p>正文</p>", "html", history_id=record_id)
+            publish.assert_awaited_once_with(record_id, "server", "parallel")
+            await _发送单渠道(channel, "告警", "内容", icon="alert", history_id=record_id)
+            publish.assert_awaited_with(record_id, "alert", "parallel")
 
     async def test_串行按指定顺序跳过异常和不可用渠道且首次成功停止(self):
         ids = [uuid4() for _ in range(6)]
         channels = [推送渠道(id=value, name=str(index), enabled=index != 1) for index, value in enumerate(ids)]
         token = 推送令牌(channel_ids=list(map(str, ids)), default_channel_ids=list(map(str, ids)), send_mode="sequential", default_content_type="text")
-        db = AsyncMock()
+        db = AsyncMock(add=MagicMock())
         query = MagicMock()
         query.scalars.return_value.all.return_value = channels[:0:-1]
         db.execute.return_value = query
@@ -58,7 +59,7 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
     async def test_并发同时开始且隔离异常(self):
         ids = [uuid4(), uuid4()]
         token = 推送令牌(channel_ids=list(map(str, ids)), default_channel_ids=list(map(str, ids)), send_mode="parallel", default_content_type="text")
-        db = AsyncMock()
+        db = AsyncMock(add=MagicMock())
         query = MagicMock()
         query.scalars.return_value.all.return_value = [推送渠道(id=value, name="渠道", enabled=True) for value in reversed(ids)]
         db.execute.return_value = query
@@ -251,24 +252,24 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
         ids = [UUID("018f0000-0000-7000-8000-000000000005"), UUID("018f0000-0000-7000-8000-000000000006")]
         channels = [推送渠道(id=value, name=f"渠道{index}", enabled=True) for index, value in enumerate(ids)]
         token = 推送令牌(channel_ids=[str(value) for value in ids], default_channel_ids=[str(ids[0])], default_content_type="html")
-        db = AsyncMock()
+        db = AsyncMock(add=MagicMock())
         result = MagicMock()
         result.scalars.return_value.all.return_value = channels[:1]
         db.execute.return_value = result
 
-        async def send(channel, title, content, content_type, *, icon):
+        async def send(channel, title, content, content_type, *, icon, history_id):
             return 推送结果项(channel_id=channel.id, name=channel.name, success=True)
 
         with patch("app.modules.notifications.service._发送单渠道", side_effect=send) as mocked:
             results = await 发送消息(db, token, 推送消息(title="标题", content="正文"))
             self.assertEqual([item.channel_id for item in results], ids[:1])
-            mocked.assert_awaited_once_with(channels[0], "标题", "正文", "html", icon=None)
+            mocked.assert_awaited_once_with(channels[0], "标题", "正文", "html", icon=None, history_id=db.add.call_args.args[0].id)
             self.assertTrue(all(call.args[3] == "html" for call in mocked.call_args_list))
             mocked.reset_mock()
             result.scalars.return_value.all.return_value = channels[1:]
             results = await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=ids[1:], content_type="markdown", icon="todo"))
             self.assertEqual(len(results), 1)
-            mocked.assert_awaited_once_with(channels[1], "标题", "正文", "markdown", icon="todo")
+            mocked.assert_awaited_once_with(channels[1], "标题", "正文", "markdown", icon="todo", history_id=db.add.call_args.args[0].id)
 
         with self.assertRaises(HTTPException) as error:
             await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=[UUID("018f0000-0000-7000-8000-000000000007")]))

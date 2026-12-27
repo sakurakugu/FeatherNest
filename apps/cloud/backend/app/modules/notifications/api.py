@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.friend_links.notifications import 读取友链渠道, 写入友链渠道
 from app.modules.notifications.models import 推送渠道
+from app.modules.notifications.history import 列出记录, 读取记录, 重发记录
 from app.modules.notifications.phone import 手机通知流, 校验手机会话, 确认接收
 from app.shared.auth.device_deps import 获取当前设备会话
 
@@ -29,6 +30,8 @@ from app.modules.notifications.schemas import (
     推送令牌更新,
     推送消息,
     推送发送响应,
+    推送记录列表,
+    推送记录详情,
 )
 from app.modules.notifications.service import (
     读取手机推送配置,
@@ -51,6 +54,28 @@ from app.shared.auth.deps import 要求当前用户
 from app.shared.db.session import async_session_factory, get_db
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+@router.get("/history", response_model=推送记录列表)
+async def 获取推送记录(
+    response: Response, page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+    keyword: str = Query("", max_length=200), _: 用户 = Depends(要求当前用户), db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return await 列出记录(db, page, size, keyword)
+
+
+@router.get("/history/{record_id}", response_model=推送记录详情)
+async def 获取推送详情(
+    record_id: UUID, response: Response, _: 用户 = Depends(要求当前用户), db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return await 读取记录(db, record_id)
+
+
+@router.post("/history/{record_id}/resend", response_model=推送发送响应)
+async def 重发推送(record_id: UUID, _: 用户 = Depends(要求当前用户), db: AsyncSession = Depends(get_db)):
+    return {"results": await 重发记录(db, record_id)}
 
 
 @router.get("/phone/stream", response_class=StreamingResponse)

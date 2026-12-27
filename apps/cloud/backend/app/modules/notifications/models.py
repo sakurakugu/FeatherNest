@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Index, JSON, String, Text, text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, JSON, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -47,3 +47,45 @@ class 推送令牌(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+推送结果等待期 = timedelta(hours=1)
+
+
+class 推送记录(Base):
+    """保存发送时的内容、来源和渠道，配置删除后仍可查阅。"""
+
+    __tablename__ = "notification_history"
+    __table_args__ = (Index("ix_notification_history_created", "created_at", "id"),)
+
+    id: Mapped[UUID] = mapped_column(PG_UUID, primary_key=True, default=generate_uuid7)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(32))
+    token_id: Mapped[UUID | None] = mapped_column(PG_UUID)
+    token_name: Mapped[str | None] = mapped_column(String(100))
+    resend_of: Mapped[UUID | None] = mapped_column(PG_UUID, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(16))
+    icon: Mapped[str | None] = mapped_column(String(16))
+    send_mode: Mapped[str] = mapped_column(String(16))
+    channels: Mapped[list[dict]] = mapped_column(JSON)
+    results: Mapped[list[dict]] = mapped_column(JSON, default=list)
+
+    @property
+    def interrupted(self) -> bool:
+        """服务异常退出时，实际投递结果无法确定。"""
+        return self.finished_at is None and self.created_at < utcnow() - 推送结果等待期
+
+
+class 手机投递(Base):
+    """每次广播或定向投递独占一个递增游标。"""
+
+    __tablename__ = "notification_phone_events"
+
+    position: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    history_id: Mapped[UUID] = mapped_column(ForeignKey("notification_history.id", ondelete="CASCADE"), index=True)
+    icon: Mapped[str] = mapped_column(String(16))
+    target: Mapped[UUID | None] = mapped_column(PG_UUID)
+    ticket: Mapped[UUID | None] = mapped_column(PG_UUID)

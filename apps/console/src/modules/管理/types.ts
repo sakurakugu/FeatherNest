@@ -299,6 +299,29 @@ export interface PushToken {
 
 export type PushContentType = 'text' | 'markdown' | 'html'
 
+export interface PushResult {
+  channel_id: string
+  name: string
+  success: boolean
+  error: string | null
+}
+
+export interface PushRecord {
+  id: string
+  created_at: string
+  finished_at: string | null
+  interrupted: boolean
+  source: string
+  token_id: string | null
+  token_name: string | null
+  resend_of: string | null
+  title: string
+  content_type: PushContentType
+  send_mode: PushSendMode
+  channels: { id: string; name: string }[]
+  results: PushResult[]
+}
+
 export interface PushTokenCreated extends PushToken {
   token: string
 }

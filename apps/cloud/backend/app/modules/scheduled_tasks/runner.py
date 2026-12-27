@@ -104,7 +104,7 @@ async def 发送结果通知(run_id: UUID) -> None:
             return
         ids = [UUID(value) for value in config["channel_ids"]]
         content = f"任务：{run.task_name}\n运行编号：{run.id}\n状态：{run.status}\n退出码：{run.exit_code}\n开始：{run.started_at}\n结束：{run.finished_at}"
-        outcomes = await 按模式发送(db, ids, config["send_mode"], f"定时任务：{run.task_name}", content)
+        outcomes = await 按模式发送(db, ids, config["send_mode"], f"定时任务：{run.task_name}", content, source="定时任务")
         results = [item.model_dump(mode="json") for item in outcomes]
         custom_script = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "files" / "custom-notification.py"
         if custom_script.is_file():

@@ -189,3 +189,35 @@ class 推送结果项(BaseModel):
 
 class 推送发送响应(BaseModel):
     results: list[推送结果项]
+
+
+class 记录渠道(BaseModel):
+    id: UUID
+    name: str
+
+
+class 推送记录摘要(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    created_at: datetime
+    finished_at: datetime | None
+    interrupted: bool
+    source: str
+    token_id: UUID | None
+    token_name: str | None
+    resend_of: UUID | None
+    title: str
+    content_type: 推送文本类型
+    send_mode: 发送模式
+    channels: list[记录渠道]
+    results: list[推送结果项]
+
+
+class 推送记录详情(推送记录摘要):
+    content: str
+
+
+class 推送记录列表(BaseModel):
+    items: list[推送记录摘要]
+    total: int

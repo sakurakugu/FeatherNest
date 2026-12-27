@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.modules.notifications.models import 推送渠道
+from app.modules.notifications.models import 推送渠道, 推送记录
 from app.modules.notifications.schemas import 推送结果项
 from app.modules.notifications.service import _加密配置
 from app.modules.scheduled_tasks import runner, scheduler, service
@@ -56,7 +56,7 @@ class 脚本数据库测试(unittest.IsolatedAsyncioTestCase):
         async with self.base_engine.begin() as conn:
             await conn.execute(text(f'CREATE SCHEMA "{self.schema}"'))
         async with self.engine.begin() as conn:
-            for table in (推送渠道.__table__, 定时任务.__table__, 任务运行.__table__):
+            for table in (推送渠道.__table__, 推送记录.__table__, 定时任务.__table__, 任务运行.__table__):
                 await conn.run_sync(table.create)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.patches = [patch.object(runner, "async_session_factory", self.sessions),

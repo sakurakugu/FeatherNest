@@ -68,7 +68,7 @@ async def 发送待发汇总(db: AsyncSession, day: date, targets: list[UUID]) -
             groups.setdefault((pending[ids[0]].send_mode, ids), []).append(when)
     for (mode, ids), dates in groups.items():
         content = "\n\n".join(f"{when}：\n{days[when][ids[0]].content}" for when in dates)
-        results = await 按模式发送(db, list(ids), mode, "友链每日汇总", content)
+        results = await 按模式发送(db, list(ids), mode, "友链每日汇总", content, source="友链汇总")
         succeeded = {item.channel_id for item in results if item.success}
         for when in dates:
             for row in days[when].values():
