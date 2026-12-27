@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { 获取存储的手机令牌 } from '../shared/auth/device-token'
 
 interface PhonePushPlugin {
+  getDeviceName(): Promise<{ name: string }>
   checkAccess(options: { request: boolean }): Promise<{ granted: boolean }>
   configure(options: { token?: string; url?: string; key?: string }): Promise<void>
   openSettings(): Promise<void>
@@ -18,6 +19,18 @@ export const 手机推送开启 = ref(localStorage.getItem(enabledKey) !== 'fals
 export const 推送提示 = ref('')
 let version = 0
 let requesting = false
+
+export async function 获取手机设备名称() {
+  if (支持手机推送) {
+    try {
+      const { name } = await plugin.getDeviceName()
+      if (name.trim()) return name.trim().slice(0, 100)
+    } catch {
+      console.warn('读取手机品牌和型号失败')
+    }
+  }
+  return '栖羽手机端'
+}
 
 export async function 同步手机推送() {
   if (!支持手机推送) return

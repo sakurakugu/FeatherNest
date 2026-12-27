@@ -2992,6 +2992,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/notifications/phone/devices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u624B\u673A\u63A8\u9001\u8BBE\u7F6E_api_v1_notifications_phone_devices_get']
+    put: operations['\u66F4\u65B0\u624B\u673A\u63A8\u9001\u8BBE\u7F6E_api_v1_notifications_phone_devices_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/notifications/friend-link-channels': {
     parameters: {
       query?: never
@@ -5114,9 +5130,31 @@ export interface components {
       token: string
     }
     app__modules__notifications__schemas__________1: {
+      session_id: string
+      enabled: boolean
+      note?: string
+    }
+    app__modules__notifications__schemas__________10: {
+      id: string
+      name: string
+      channel_ids: string[]
+      default_channel_ids: string[]
+      default_content_type: 'text' | 'markdown' | 'html'
+      enabled: boolean
+      last_used_at: string | null
+      created_at: string
+    }
+    app__modules__notifications__schemas__________11: {
+      results: components['schemas']['app__modules__notifications__schemas_______'][]
+    }
+    app__modules__notifications__schemas__________2: {
+      icon: 'bell' | 'todo' | 'alert' | 'chat' | 'server' | 'mail'
+      default_enabled: boolean
+      devices: components['schemas']['app__modules__notifications__schemas__________1'][]
+    }
+    app__modules__notifications__schemas__________3: {
       name: string
       provider:
-        | 'phone'
         | 'bark'
         | 'serverchan'
         | 'pushplus'
@@ -5131,57 +5169,59 @@ export interface components {
       }
       enabled?: boolean
     }
-    app__modules__notifications__schemas__________2: {
+    app__modules__notifications__schemas__________4: {
       name?: string | null
       config?: {
         [key: string]: string
       } | null
       enabled?: boolean | null
     }
-    app__modules__notifications__schemas__________3: {
+    app__modules__notifications__schemas__________5: {
       name: string
       channel_ids: string[]
       default_channel_ids: string[]
       default_content_type?: 'text' | 'markdown' | 'html'
     }
-    app__modules__notifications__schemas__________4: {
+    app__modules__notifications__schemas__________6: {
       name?: string | null
       channel_ids?: string[] | null
       default_channel_ids?: string[] | null
       default_content_type?: ('text' | 'markdown' | 'html') | null
       enabled?: boolean | null
     }
-    app__modules__notifications__schemas__________5: {
+    app__modules__notifications__schemas__________7: {
+      session_id: string
+      enabled: boolean
+      note?: string
+      device_name: string
+      online: boolean
+      created_at: string
+    }
+    app__modules__notifications__schemas__________8: {
+      icon: 'bell' | 'todo' | 'alert' | 'chat' | 'server' | 'mail'
+      default_enabled: boolean
+      devices: components['schemas']['app__modules__notifications__schemas__________7'][]
+    }
+    app__modules__notifications__schemas__________9: {
       id: string
       name: string
       provider:
+        | (
+            | 'bark'
+            | 'serverchan'
+            | 'pushplus'
+            | 'wxpusher'
+            | 'wecom'
+            | 'feishu'
+            | 'dingtalk'
+            | 'webhook'
+            | 'resend'
+          )
         | 'phone'
-        | 'bark'
-        | 'serverchan'
-        | 'pushplus'
-        | 'wxpusher'
-        | 'wecom'
-        | 'feishu'
-        | 'dingtalk'
-        | 'webhook'
-        | 'resend'
       enabled: boolean
       has_config?: boolean
       created_at: string
       updated_at: string
-    }
-    app__modules__notifications__schemas__________6: {
-      id: string
-      name: string
-      channel_ids: string[]
-      default_channel_ids: string[]
-      default_content_type: 'text' | 'markdown' | 'html'
-      enabled: boolean
-      last_used_at: string | null
-      created_at: string
-    }
-    app__modules__notifications__schemas__________7: {
-      results: components['schemas']['app__modules__notifications__schemas_______'][]
     }
     'app__modules__scheduled_tasks__schemas______-Input': {
       name: string
@@ -12228,6 +12268,54 @@ export interface operations {
       }
     }
   }
+  '\u83B7\u53D6\u624B\u673A\u63A8\u9001\u8BBE\u7F6E_api_v1_notifications_phone_devices_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__notifications__schemas__________8']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u624B\u673A\u63A8\u9001\u8BBE\u7F6E_api_v1_notifications_phone_devices_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__notifications__schemas__________2']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   '\u83B7\u53D6\u53CB\u94FE\u63A8\u9001\u6E20\u9053_api_v1_notifications_friend_link_channels_get': {
     parameters: {
       query?: never
@@ -12292,7 +12380,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__notifications__schemas__________5'][]
+          'application/json': components['schemas']['app__modules__notifications__schemas__________9'][]
         }
       }
     }
@@ -12306,7 +12394,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__notifications__schemas__________1']
+        'application/json': components['schemas']['app__modules__notifications__schemas__________3']
       }
     }
     responses: {
@@ -12315,7 +12403,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__notifications__schemas__________5']
+          'application/json': components['schemas']['app__modules__notifications__schemas__________9']
         }
       }
       422: {
@@ -12366,7 +12454,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__notifications__schemas__________2']
+        'application/json': components['schemas']['app__modules__notifications__schemas__________4']
       }
     }
     responses: {
@@ -12375,7 +12463,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__notifications__schemas__________5']
+          'application/json': components['schemas']['app__modules__notifications__schemas__________9']
         }
       }
       422: {
@@ -12431,7 +12519,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__notifications__schemas__________6'][]
+          'application/json': components['schemas']['app__modules__notifications__schemas__________10'][]
         }
       }
     }
@@ -12445,7 +12533,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__notifications__schemas__________3']
+        'application/json': components['schemas']['app__modules__notifications__schemas__________5']
       }
     }
     responses: {
@@ -12505,7 +12593,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['app__modules__notifications__schemas__________4']
+        'application/json': components['schemas']['app__modules__notifications__schemas__________6']
       }
     }
     responses: {
@@ -12574,7 +12662,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__notifications__schemas__________7']
+          'application/json': components['schemas']['app__modules__notifications__schemas__________11']
         }
       }
       422: {

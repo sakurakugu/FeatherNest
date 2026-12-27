@@ -18,6 +18,7 @@ import {
   ElSwitch,
 } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
+import PhonePushDialog from '../components/手机推送设置弹窗.vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
   创建推送渠道,
@@ -36,6 +37,7 @@ import {
 import type { PushChannel, PushContentType, PushProvider, PushToken, PushTokenCreated } from '../../types'
 
 const channels = ref<PushChannel[]>([])
+const phoneDialog = ref(false)
 const tokens = ref<PushToken[]>([])
 const friendLinkChannels = ref<string[]>([])
 const friendLinkDefaultChannels = ref<string[]>([])
@@ -240,18 +242,18 @@ const tokenDefaultChannelIds = ref<string[]>([])
 const tokenSaving = ref(false)
 const createdToken = ref<PushTokenCreated | null>(null)
 const emit = defineEmits<{ 'push-count-change': [count: number] }>()
-const channelForm = reactive({ name: '', provider: 'bark' as PushProvider, configJson: '' })
+type ExternalProvider = Exclude<PushProvider, 'phone'>
+const channelForm = reactive({ name: '', provider: 'bark' as ExternalProvider, configJson: '' })
 const wxpusherForm = reactive({ appToken: '', uids: '', topicIds: '' })
 const resendForm = reactive({ apiKey: '', fromAddress: '', to: '', replyTo: '' })
 
-const phoneIcon = ref('')
-const phoneIcons = { bell: '通用铃铛', todo: '待办', alert: '告警', chat: '消息', server: '服务器', mail: '邮件' }
 const providerOptions: Array<{ label: string; value: PushProvider }> = [
   { label: '栖羽手机端', value: 'phone' },
   { label: 'Bark', value: 'bark' },
   { label: 'Server 酱', value: 'serverchan' },
   { label: 'PushPlus', value: 'pushplus' },
   { label: 'WXPusher', value: 'wxpusher' },
+  { label: 'ntfy', value: 'ntfy' },
   { label: '邮件（Resend）', value: 'resend' },
   { label: '企业微信机器人', value: 'wecom' },
   { label: '飞书机器人', value: 'feishu' },
@@ -259,12 +261,13 @@ const providerOptions: Array<{ label: string; value: PushProvider }> = [
   { label: '通用 Webhook', value: 'webhook' },
 ]
 
-const configExamples: Record<PushProvider, string> = {
-  phone: '{}',
+const externalProviders = providerOptions.filter((item) => item.value !== 'phone')
+const configExamples: Record<ExternalProvider, string> = {
   bark: '{\n  "device_key": "你的设备推送密钥",\n  "server_url": "https://api.day.app"\n}',
   serverchan: '{\n  "send_key": "你的 SendKey"\n}',
   pushplus: '{\n  "token": "你的 Token"\n}',
   wxpusher: '{\n  "app_token": "你的 AppToken",\n  "uids": "UID_xxx,UID_yyy",\n  "topic_ids": "123,456"\n}',
+  ntfy: '{\n  "server_url": "https://ntfy.sh",\n  "topic": "feathernest-你的主题",\n  "token": "可选的 Bearer 令牌",\n  "priority": "default",\n  "tags": "bell"\n}',
   resend: '{\n  "api_key": "re_你的发送密钥",\n  "from_address": "FeatherNest <noreply@sakurakugu.com>",\n  "to": "你的收件邮箱",\n  "reply_to": "可选的回复邮箱"\n}',
   wecom: '{\n  "key": "企业微信机器人 Webhook 中的 key"\n}',
   feishu: '{\n  "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/..."\n}',
@@ -332,6 +335,10 @@ function openCreateChannel() {
 }
 
 function openEditChannel(channel: PushChannel) {
+  if (channel.provider === 'phone') {
+    phoneDialog.value = true
+    return
+  }
   editingChannel.value = channel
   channelForm.name = channel.name
   channelForm.provider = channel.provider
@@ -340,13 +347,12 @@ function openEditChannel(channel: PushChannel) {
   channelDialog.value = true
 }
 
-function changeProvider(provider: PushProvider) {
+function changeProvider(provider: ExternalProvider) {
   channelForm.configJson = configExamples[provider]
   resetChannelForms()
 }
 
 function resetChannelForms() {
-  phoneIcon.value = editingChannel.value ? '' : 'bell'
   resendForm.apiKey = ''
   resendForm.fromAddress = ''
   resendForm.to = ''
@@ -362,9 +368,7 @@ async function saveChannel() {
     return
   }
   let config: Record<string, string> | undefined
-  if (channelForm.provider === 'phone') {
-    if (phoneIcon.value) config = { icon: phoneIcon.value }
-  } else if (channelForm.provider === 'resend') {
+  if (channelForm.provider === 'resend') {
     const mailConfig: Record<string, string> = {}
     if (resendForm.apiKey.trim()) mailConfig.api_key = resendForm.apiKey.trim()
     if (resendForm.fromAddress.trim()) mailConfig.from_address = resendForm.fromAddress.trim()
@@ -788,7 +792,10 @@ onMounted(reload)
           }"
         >
           <div class="manager-stack">
-            <strong>{{ channel.name }}</strong>
+            <div class="manager-title">
+              <strong>{{ channel.name }}</strong>
+              <small v-if="channel.provider === 'phone'">内部</small>
+            </div>
           </div>
           <span class="platform">{{ providerLabel(channel.provider) }}</span>
           <div class="id-cell">
@@ -811,6 +818,7 @@ onMounted(reload)
                 <ElIcon><PencilEditIcon /></ElIcon>
               </button>
               <button
+                v-if="channel.provider !== 'phone'"
                 type="button"
                 class="manager-delete"
                 title="删除渠道"
@@ -1149,6 +1157,8 @@ onMounted(reload)
       </template>
     </ElDialog>
 
+    <PhonePushDialog v-if="phoneDialog" @close="phoneDialog = false" />
+
     <ElDialog
       v-model="channelDialog"
       class="manager-dialog"
@@ -1164,7 +1174,7 @@ onMounted(reload)
       <div class="manager-dialog-form">
         <ElForm label-position="top">
         <ElFormItem label="渠道名称" required>
-          <ElInput v-model="channelForm.name" maxlength="100" placeholder="例如：手机推送" />
+          <ElInput v-model="channelForm.name" maxlength="100" placeholder="例如：微信推送" />
         </ElFormItem>
         <ElFormItem label="推送平台" required>
           <ElSelect
@@ -1173,22 +1183,14 @@ onMounted(reload)
             @change="changeProvider"
           >
             <ElOption
-              v-for="item in providerOptions"
+              v-for="item in externalProviders"
               :key="item.value"
               :label="item.label"
               :value="item.value"
             />
           </ElSelect>
         </ElFormItem>
-        <template v-if="channelForm.provider === 'phone'">
-          <ElFormItem label="默认通知图标">
-            <ElSelect v-model="phoneIcon" placeholder="保留当前图标">
-              <ElOption v-for="(label, icon) in phoneIcons" :key="icon" :value="icon" :label="label" />
-            </ElSelect>
-          </ElFormItem>
-          <p>发送到已登录并开启推送的手机。发送时可用 icon 字段覆盖默认图标。</p>
-        </template>
-        <template v-else-if="channelForm.provider === 'resend'">
+        <template v-if="channelForm.provider === 'resend'">
           <ElFormItem label="Resend API Key" :required="!editingChannel">
             <ElInput
               v-model="resendForm.apiKey"
@@ -1257,6 +1259,7 @@ onMounted(reload)
           <p class="form-hint">
             配置以 JSON 字符串键值保存并加密。{{
               channelForm.provider === 'webhook' ||
+              channelForm.provider === 'ntfy' ||
               channelForm.provider === 'feishu' ||
               channelForm.provider === 'dingtalk'
                 ? 'Webhook 地址必须使用 HTTPS 且不能指向内网。'

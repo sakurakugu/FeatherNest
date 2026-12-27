@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from app.modules.notifications.models import 推送渠道, 推送令牌
 from app.modules.notifications.schemas import 推送令牌更新, 推送消息, 推送结果项
-from app.modules.notifications.service import 创建令牌, 删除渠道, 发送消息, 更新令牌, _加密配置, _校验公开HTTPS地址, _响应成功, _构建请求, _发送单渠道, _解密配置, 重置令牌
+from app.modules.notifications.service import 创建令牌, 删除渠道, 发送消息, 更新令牌, _加密配置, _校验公开HTTPS地址, _校验渠道配置, _响应成功, _构建请求, _发送单渠道, _解密配置, 重置令牌
 
 
 class 推送服务测试(unittest.IsolatedAsyncioTestCase):
@@ -276,6 +276,68 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
         await 更新令牌(db, token.id, 推送令牌更新(channel_ids=[b], default_channel_ids=[b]))
         self.assertEqual(token.channel_ids, [str(b)])
         self.assertEqual(token.default_channel_ids, [str(b)])
+
+    async def test_内置手机渠道停用后仍禁止删除(self) -> None:
+        channel_id = UUID("018f0000-0000-7000-8000-000000000005")
+        db = AsyncMock()
+        db.get.return_value = 推送渠道(id=channel_id, provider="phone", name="栖羽手机端", enabled=False)
+        with self.assertRaises(HTTPException) as error:
+            await 删除渠道(db, channel_id)
+        self.assertEqual(error.exception.status_code, 409)
+        db.execute.assert_not_awaited()
+        db.delete.assert_not_awaited()
+
+    async def test_ntfy使用JSON发布并带认证与优先级(self) -> None:
+        captured: dict[str, object] = {}
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            captured["url"] = str(request.url)
+            captured["headers"] = dict(request.headers)
+            captured["json"] = json.loads(request.content)
+            return httpx.Response(200, json={"id": "abc123", "event": "message"})
+
+        with patch("app.modules.notifications.service._校验公开HTTPS地址", new=AsyncMock()):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                response = await _构建请求(
+                    client,
+                    "ntfy",
+                    {
+                        "server_url": "https://ntfy.example.com/",
+                        "topic": "feathernest",
+                        "token": "tk_secret",
+                        "priority": "high",
+                        "tags": "bell,rocket",
+                        "click": "https://www.sakurakugu.com",
+                    },
+                    "标题",
+                    "**正文**",
+                    "markdown",
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(captured["url"], "https://ntfy.example.com/feathernest")
+        self.assertEqual(captured["headers"]["authorization"], "Bearer tk_secret")
+        self.assertEqual(captured["json"], {
+            "topic": "feathernest",
+            "title": "标题",
+            "message": "**正文**",
+            "markdown": True,
+            "priority": 4,
+            "tags": ["bell", "rocket"],
+            "click": "https://www.sakurakugu.com",
+        })
+        self.assertTrue(_响应成功("ntfy", {"id": "abc123"}))
+        self.assertFalse(_响应成功("ntfy", {"code": 40001, "error": "invalid"}))
+
+    async def test_ntfy配置校验主题与优先级(self) -> None:
+        with patch("app.modules.notifications.service._校验公开HTTPS地址", new=AsyncMock()):
+            await _校验渠道配置("ntfy", {"topic": "feathernest"})
+            with self.assertRaises(HTTPException) as error:
+                await _校验渠道配置("ntfy", {"topic": "含空格 的主题"})
+            self.assertEqual(error.exception.status_code, 400)
+            with self.assertRaises(HTTPException) as error:
+                await _校验渠道配置("ntfy", {"topic": "feathernest", "priority": "abc"})
+            self.assertEqual(error.exception.status_code, 400)
 
     async def test_删除渠道同步移除默认与允许配置(self) -> None:
         channel_id = UUID("018f0000-0000-7000-8000-000000000005")

@@ -20,6 +20,16 @@ import com.sakurakugu.feathernest.push.PhonePushService;
 })
 public class PhonePushPlugin extends Plugin {
     @PluginMethod
+    public void getDeviceName(PluginCall call) {
+        String brand = Build.BRAND.trim();
+        String model = Build.MODEL.trim();
+        boolean includesBrand = model.regionMatches(true, 0, brand, 0, brand.length());
+        JSObject result = new JSObject();
+        result.put("name", includesBrand ? model : brand + " " + model);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void checkAccess(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && call.getBoolean("request", false) && !allowed()) {
             requestPermissionForAlias("notifications", call, "permissionResult");

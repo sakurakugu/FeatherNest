@@ -1,4 +1,5 @@
 import api from '../../shared/api'
+import type { paths } from '@feathernest/api/generated/system'
 import type {
   AdminSettings,
   AuthSettings,
@@ -219,12 +220,25 @@ export async function 批量操作评论(
   return data
 }
 
+type 手机设备接口 = paths['/notifications/phone/devices']
+export type 手机推送配置 = 手机设备接口['get']['responses'][200]['content']['application/json']
+type 手机推送更新 = 手机设备接口['put']['requestBody']['content']['application/json']
+
+export async function 获取手机推送配置(): Promise<手机推送配置> {
+  const { data } = await api.get<手机推送配置>('/notifications/phone/devices')
+  return data
+}
+
+export async function 保存手机推送配置(payload: 手机推送更新): Promise<void> {
+  await api.put('/notifications/phone/devices', payload)
+}
+
 export async function 获取推送渠道(): Promise<PushChannel[]> {
   const { data } = await api.get<PushChannel[]>('/notifications/channels')
   return data
 }
 
-export async function 创建推送渠道(payload: { name: string; provider: PushProvider; config: Record<string, string> }): Promise<PushChannel> {
+export async function 创建推送渠道(payload: { name: string; provider: Exclude<PushProvider, 'phone'>; config: Record<string, string> }): Promise<PushChannel> {
   const { data } = await api.post<PushChannel>('/notifications/channels', payload)
   return data
 }

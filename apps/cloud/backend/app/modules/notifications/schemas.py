@@ -8,14 +8,46 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-推送平台 = Literal["phone", "bark", "serverchan", "pushplus", "wxpusher", "wecom", "feishu", "dingtalk", "webhook", "resend"]
+外部推送平台 = Literal["bark", "serverchan", "pushplus", "wxpusher", "ntfy", "wecom", "feishu", "dingtalk", "webhook", "resend"]
+推送平台 = 外部推送平台 | Literal["phone"]
 手机图标 = Literal["bell", "todo", "alert", "chat", "server", "mail"]
 推送文本类型 = Literal["text", "markdown", "html"]
 
 
+class 手机接收设置(BaseModel):
+    session_id: UUID
+    enabled: bool
+    note: str = Field(default="", max_length=60)
+
+
+class 手机接收设备(手机接收设置):
+    device_name: str
+    online: bool
+    created_at: datetime
+
+
+class 手机推送配置(BaseModel):
+    icon: 手机图标
+    default_enabled: bool
+    devices: list[手机接收设备]
+
+
+class 手机推送更新(BaseModel):
+    icon: 手机图标
+    default_enabled: bool
+    devices: list[手机接收设置]
+
+    @field_validator("devices")
+    @classmethod
+    def 设备不能重复(cls, value: list[手机接收设置]) -> list[手机接收设置]:
+        if len({item.session_id for item in value}) != len(value):
+            raise ValueError("接收设备不能重复")
+        return value
+
+
 class 推送渠道创建(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    provider: 推送平台
+    provider: 外部推送平台
     config: dict[str, str]
     enabled: bool = True
 

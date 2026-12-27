@@ -18,6 +18,7 @@ from app.modules.auth.device_models import (
     用户设备会话,
     utcnow,
 )
+from app.modules.notifications.service import 新手机默认接收
 from app.modules.users.common import 获取唯一用户
 from app.modules.users.models import 用户
 from app.shared.kernel.config import settings
@@ -115,6 +116,8 @@ async def 创建设备会话(
         expires_at=构建设备会话过期时间(device_type, scope),
         last_used_at=utcnow(),
     )
+    if device_type == 设备会话类型.phone:
+        session.phone_push_enabled = await 新手机默认接收(db)
     db.add(session)
     await db.flush()
     await db.refresh(session)

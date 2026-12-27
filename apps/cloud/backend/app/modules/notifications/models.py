@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Index, JSON, String, Text
+from sqlalchemy import Boolean, DateTime, Index, JSON, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,9 +15,12 @@ from app.utils.uuid import generate_uuid7
 
 
 class 推送渠道(Base):
-    """已配置的第三方推送目标。"""
+    """内置和第三方推送目标。"""
 
     __tablename__ = "notification_channels"
+    __table_args__ = (
+        Index("uq_notification_channels_phone", "provider", unique=True, postgresql_where=text("provider = 'phone'")),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)

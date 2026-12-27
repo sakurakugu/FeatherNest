@@ -19,6 +19,7 @@ from app.modules.files.trash import 启动文件回收站自动清理, 停止文
 from app.modules.system.service import 启动系统状态采样, 停止系统状态采样
 from app.modules.system.ssg import 启动SSG定时任务, 停止SSG定时任务
 from app.modules.scheduled_tasks.scheduler import 启动定时任务, 停止定时任务
+from app.modules.notifications.service import 确保手机渠道
 from app.modules.users.seed import 首次创建用户
 from app.shared.db.session import async_session_factory, engine
 from app.shared.storage.client import 确保存储桶存在
@@ -36,6 +37,8 @@ async def lifespan(_app):
     async with async_session_factory() as session:
         await 首次创建用户(session)
         await 确保系统分类文件夹(session)
+        await 确保手机渠道(session)
+        await session.commit()
 
     await 启动系统状态采样()
     await 启动文件回收站自动清理()

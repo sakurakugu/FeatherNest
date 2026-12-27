@@ -7,11 +7,12 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import socket
 import time
 from ipaddress import ip_address
-from typing import cast, get_args
+from typing import cast
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
@@ -25,13 +26,16 @@ from redis.exceptions import RedisError
 from app.integrations.email.schemas import 邮件渠道配置, 邮件发送请求
 from app.integrations.email.service import 发送邮件, 邮件发送错误
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.notifications.models import 推送渠道, 推送令牌
-from app.modules.notifications.phone import 发布手机消息
+from app.modules.notifications.phone import 发布手机消息, 读取手机设备, 更新手机设备
 from app.modules.notifications.schemas import (
+    手机推送配置,
+    手机推送更新,
     手机图标,
     推送渠道创建,
     推送渠道更新,
@@ -46,16 +50,24 @@ from app.shared.db.timestamps import utcnow
 
 logger = get_logger(__name__)
 渠道必填配置: dict[str, set[str]] = {
-    "phone": set(),
     "bark": {"device_key"},
     "serverchan": {"send_key"},
     "pushplus": {"token"},
     "wxpusher": {"app_token"},
+    "ntfy": {"topic"},
     "wecom": {"key"},
     "feishu": {"webhook_url"},
     "dingtalk": {"webhook_url"},
     "webhook": {"url"},
     "resend": {"api_key", "from_address", "to"},
+}
+_NTFY_主题正则 = re.compile(r"^[-_A-Za-z0-9]{1,64}$")
+_NTFY_优先级: dict[str, int] = {
+    "1": 1, "min": 1,
+    "2": 2, "low": 2,
+    "3": 3, "default": 3,
+    "4": 4, "high": 4,
+    "5": 5, "max": 5, "urgent": 5,
 }
 
 
@@ -76,9 +88,44 @@ def _解密配置(ciphertext: str) -> dict[str, str]:
         raise HTTPException(status_code=400, detail="推送配置无法解密，请重新保存") from exc
 
 
+async def 确保手机渠道(db: AsyncSession) -> None:
+    await db.execute(insert(推送渠道).values(
+        name="栖羽手机端", provider="phone", config_ciphertext=_加密配置({}), enabled=True,
+    ).on_conflict_do_nothing())
+
+
+async def _读取手机渠道(db: AsyncSession, *, lock: bool = False) -> 推送渠道:
+    query = select(推送渠道).where(推送渠道.provider == "phone")
+    if lock:
+        query = query.with_for_update()
+    return (await db.execute(query)).scalar_one()
+
+
+async def 新手机默认接收(db: AsyncSession) -> bool:
+    channel = await _读取手机渠道(db)
+    return _解密配置(channel.config_ciphertext).get("default_enabled") != "false"
+
+
+async def 读取手机推送配置(db: AsyncSession) -> 手机推送配置:
+    channel = await _读取手机渠道(db)
+    config = _解密配置(channel.config_ciphertext)
+    return 手机推送配置(
+        icon=cast(手机图标, config.get("icon", "bell")),
+        default_enabled=config.get("default_enabled") != "false",
+        devices=await 读取手机设备(db),
+    )
+
+
+async def 保存手机推送配置(db: AsyncSession, body: 手机推送更新) -> None:
+    channel = await _读取手机渠道(db, lock=True)
+    await 更新手机设备(db, body.devices)
+    channel.config_ciphertext = _加密配置({
+        "icon": body.icon, "default_enabled": "true" if body.default_enabled else "false",
+    })
+    logger.info("已更新手机推送配置 devices=%s default_enabled=%s", len(body.devices), body.default_enabled)
+
+
 async def _校验渠道配置(provider: str, config: dict[str, str]) -> None:
-    if provider == "phone" and config.get("icon", "bell") not in get_args(手机图标):
-        raise HTTPException(status_code=400, detail="不支持的手机通知图标")
     missing = 渠道必填配置[provider] - {key for key, value in config.items() if value.strip()}
     if missing:
         raise HTTPException(status_code=400, detail=f"渠道配置缺少必填项：{', '.join(sorted(missing))}")
@@ -90,6 +137,14 @@ async def _校验渠道配置(provider: str, config: dict[str, str]) -> None:
             raise HTTPException(status_code=400, detail="邮件配置无效，请检查密钥、发件地址、收件地址及回复地址；收件人最多 50 个，使用英文逗号分隔") from exc
     if provider in {"feishu", "dingtalk", "webhook"}:
         await _校验公开HTTPS地址(config["webhook_url"] if provider != "webhook" else config["url"])
+    if provider == "ntfy":
+        base = (config.get("server_url") or "https://ntfy.sh").rstrip("/")
+        await _校验公开HTTPS地址(base)
+        if not _NTFY_主题正则.match(config["topic"].strip()):
+            raise HTTPException(status_code=400, detail="ntfy 主题名称无效，仅支持 1-64 位字母、数字、- 和 _")
+        priority = (config.get("priority") or "").strip().lower()
+        if priority and priority not in _NTFY_优先级:
+            raise HTTPException(status_code=400, detail="ntfy 优先级仅支持 1-5 或 min/low/default/high/max")
     if provider == "webhook":
         method = config.get("method", "POST").upper()
         if method not in {"POST", "PUT", "PATCH", "GET"}:
@@ -169,6 +224,11 @@ async def 更新渠道(db: AsyncSession, channel_id: UUID, body: 推送渠道更
     channel = await db.get(推送渠道, channel_id)
     if channel is None:
         raise HTTPException(status_code=404, detail="推送渠道不存在")
+    if channel.provider == "phone":
+        if body.name is not None and body.name != channel.name:
+            raise HTTPException(status_code=409, detail="内置手机渠道不能重命名")
+        if body.config is not None:
+            raise HTTPException(status_code=400, detail="请通过手机推送设置修改接收设备和图标")
     if body.name is not None:
         channel.name = body.name
     if body.config is not None:
@@ -198,6 +258,8 @@ async def 删除渠道(db: AsyncSession, channel_id: UUID) -> None:
     channel = await db.get(推送渠道, channel_id)
     if channel is None:
         raise HTTPException(status_code=404, detail="推送渠道不存在")
+    if channel.provider == "phone":
+        raise HTTPException(status_code=409, detail="内置手机渠道不能删除，如需停止推送请停用该渠道")
     tokens = (await db.execute(select(推送令牌))).scalars().all()
     for token in tokens:
         token.channel_ids = [item for item in token.channel_ids if item != str(channel_id)]
@@ -463,6 +525,29 @@ async def _构建请求(client: httpx.AsyncClient, provider: str, config: dict[s
         return await client.post(f"https://sctapi.ftqq.com/{quote(config['send_key'], safe='')}.send", data={"title": title, "desp": content})
     if provider == "pushplus":
         return await client.post("https://www.pushplus.plus/send", json={"token": config["token"], "title": title, "content": content, "template": {"text": "txt", "markdown": "markdown", "html": "html"}[content_type]})
+    if provider == "ntfy":
+        base = (config.get("server_url") or "https://ntfy.sh").rstrip("/")
+        await _校验公开HTTPS地址(base)
+        topic = config["topic"].strip()
+        body: dict[str, object] = {"topic": topic, "title": title, "message": content}
+        if content_type == "markdown":
+            body["markdown"] = True
+        elif content_type == "html":
+            body["message"] = BeautifulSoup(content, "html.parser").get_text(separator="\n").strip() or title
+        priority = (config.get("priority") or "").strip().lower()
+        if priority:
+            body["priority"] = _NTFY_优先级[priority]
+        tags = [item.strip() for item in (config.get("tags") or "").split(",") if item.strip()]
+        if tags:
+            body["tags"] = tags
+        click = (config.get("click") or "").strip()
+        if click:
+            body["click"] = click
+        headers = {}
+        token = (config.get("token") or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return await client.post(f"{base}/{quote(topic, safe='')}", json=body, headers=headers)
     if provider == "wxpusher":
         body: dict[str, object] = {
             "appToken": config["app_token"],
@@ -510,6 +595,8 @@ async def _构建请求(client: httpx.AsyncClient, provider: str, config: dict[s
 
 
 def _响应成功(provider: str, payload: dict) -> bool:
+    if provider == "ntfy":
+        return bool(payload.get("id"))
     if provider == "wxpusher":
         if payload.get("code") != 1000:
             return False

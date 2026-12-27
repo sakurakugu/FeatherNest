@@ -4,15 +4,18 @@ from collections.abc import AsyncIterator
 import json
 import time
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from fastapi import HTTPException
 import redis.asyncio as aioredis
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.redis import get_redis
 from app.modules.auth.device_models import 用户设备会话, 设备会话类型, 设备会话范围
+from app.modules.notifications.schemas import 手机接收设备, 手机接收设置
 from app.shared.db.session import async_session_factory
 from app.shared.db.timestamps import utcnow
 from app.shared.kernel.logger import get_logger
@@ -37,15 +40,73 @@ def 校验手机会话(session: 用户设备会话) -> None:
         raise HTTPException(status_code=403, detail="仅手机登录会话可订阅推送")
 
 
-async def _会话有效(session_id: UUID) -> bool:
+def _有效手机条件():
+    return (
+        用户设备会话.revoked_at.is_(None),
+        用户设备会话.expires_at > utcnow(),
+        用户设备会话.device_type == 设备会话类型.phone,
+        用户设备会话.scope == 设备会话范围.full_client,
+    )
+
+
+def _在线键(session_id: UUID) -> str:
+    return f"notifications:phone:online:{session_id}"
+
+
+async def 读取手机设备(db: AsyncSession) -> list[手机接收设备]:
+    sessions = (await db.scalars(
+        select(用户设备会话).where(*_有效手机条件()).order_by(用户设备会话.created_at.desc())
+    )).all()
+    if not sessions:
+        return []
+    redis = await get_redis()
+    async with redis.pipeline(transaction=False) as pipe:
+        now = time.time()
+        for session in sessions:
+            pipe.zcount(_在线键(session.id), now, "+inf")
+        counts = await pipe.execute()
+    return [
+        手机接收设备(
+            session_id=session.id, device_name=session.device_name, created_at=session.created_at,
+            note=session.phone_push_note or "", enabled=session.phone_push_enabled, online=count > 0,
+        )
+        for session, count in zip(sessions, counts, strict=True)
+    ]
+
+
+async def 更新手机设备(db: AsyncSession, devices: list[手机接收设置]) -> None:
+    if not devices:
+        return
+    updates = {item.session_id: item for item in devices}
+    sessions = (await db.scalars(select(用户设备会话).where(
+        *_有效手机条件(), 用户设备会话.id.in_(updates.keys()),
+    ).with_for_update().execution_options(populate_existing=True))).all()
+    if len(sessions) != len(updates):
+        raise HTTPException(status_code=409, detail="手机登录会话已变化，请刷新设备列表后重试")
+    tail = None
+    for session in sessions:
+        item = updates[session.id]
+        if item.enabled and not session.phone_push_enabled:
+            if tail is None:
+                redis = await get_redis()
+                latest = await redis.xrevrange(消息流, count=1)
+                tail = str(latest[0][0]) if latest else "0-0"
+            session.phone_push_after = tail
+        session.phone_push_enabled = item.enabled
+        session.phone_push_note = item.note.strip() or None
+
+
+async def _读取接收状态(session_id: UUID) -> tuple[bool, str | None] | None:
     async with async_session_factory() as db:
-        return await db.scalar(select(用户设备会话.id).where(
-            用户设备会话.id == session_id,
-            用户设备会话.revoked_at.is_(None),
-            用户设备会话.expires_at > utcnow(),
-            用户设备会话.device_type == 设备会话类型.phone,
-            用户设备会话.scope == 设备会话范围.full_client,
-        )) is not None
+        row = (await db.execute(select(
+            用户设备会话.phone_push_enabled, 用户设备会话.phone_push_after,
+        ).where(用户设备会话.id == session_id, *_有效手机条件()))).one_or_none()
+        return (row[0], row[1]) if row else None
+
+
+def _消息顺序(message_id: str) -> tuple[int, int]:
+    millis, sequence = message_id.split("-")
+    return int(millis), int(sequence)
 
 
 async def 手机通知流(session: 用户设备会话, last_id: str | None) -> AsyncIterator[str]:
@@ -59,18 +120,39 @@ async def 手机通知流(session: 用户设备会话, last_id: str | None) -> A
             last_id = str(latest[0][0]) if latest else "0-0"
         earliest = max(int(session.created_at.timestamp() * 1000), int((time.time() - 保留秒数) * 1000))
         cursor = last_id if int(last_id.split("-")[0]) >= earliest else f"{earliest}-0"
-        yield f"id: {cursor}\ndata: {{}}\n\n"
-        logger.info("手机推送已连接 session_id=%s", session.id)
+        # 快速重连可能有两个连接短暂共存，每条连接只清理自己的在线记录。
+        online_key = _在线键(session.id)
+        connection = uuid4().hex
         try:
+            logger.info("手机推送已连接 session_id=%s", session.id)
+            first = True
             while True:
+                now = time.time()
+                async with redis.pipeline(transaction=False) as pipe:
+                    pipe.zremrangebyscore(online_key, "-inf", now)
+                    pipe.zadd(online_key, {connection: now + 90})
+                    pipe.expire(online_key, 90)
+                    await pipe.execute()
+                if first:
+                    yield f"id: {cursor}\ndata: {{}}\n\n"
+                    first = False
                 batches = cast(消息批次, await redis.xread({消息流: cursor}, count=20, block=45000))
-                if not await _会话有效(session.id):
+                state = await _读取接收状态(session.id)
+                if state is None:
                     return
+                enabled, after = state
                 if not batches:
                     yield ": keepalive\n\n"
                     continue
+                # 停收时仍推进流位置，重新开启后也要过滤断线期间积压的旧消息。
                 for _, messages in batches:
                     for cursor, message in messages:
+                        if not enabled or (after and _消息顺序(cursor) <= _消息顺序(after)):
+                            continue
                         yield f"id: {cursor}\ndata: {json.dumps(message, ensure_ascii=False)}\n\n"
+                if not enabled:
+                    yield ": keepalive\n\n"
         finally:
+            with CancelScope(shield=True):
+                await redis.zrem(online_key, connection)
             logger.info("手机推送已断开 session_id=%s", session.id)

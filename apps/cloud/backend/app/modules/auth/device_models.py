@@ -55,6 +55,10 @@ class 用户设备会话(Base):
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     device_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    phone_push_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    phone_push_note: Mapped[str | None] = mapped_column(String(60))
+    # 重新开启时的消息流位置，避免重连后补发停收期间的消息。
+    phone_push_after: Mapped[str | None] = mapped_column(String(41))
     client_device_id: Mapped[str | None] = mapped_column(String(64))
     device_type: Mapped[设备会话类型] = mapped_column(
         Enum(设备会话类型, name="devicesessiontype"),
