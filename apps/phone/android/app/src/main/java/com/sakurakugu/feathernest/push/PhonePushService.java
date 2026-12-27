@@ -3,9 +3,12 @@ package com.sakurakugu.feathernest.push;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -18,17 +21,53 @@ import org.json.JSONObject;
 
 public final class PhonePushService extends Service {
     private static final String TAG = "PhonePush";
+    private static final int INITIAL_RETRY_SECONDS = 2;
+    private static final int MAX_RETRY_SECONDS = 120;
+    private static final long STABLE_STREAM_MS = 45_000L;
     private final Handler main = new Handler(Looper.getMainLooper());
     private PhoneNotifications notifications;
     private SharedPreferences progress;
+    private ConnectivityManager connectivity;
+    private Network network;
+    private String url;
+    private String token;
+    private String key;
+    private int lastStartId;
+    private String status = "正在连接消息服务";
     private volatile Subscription active;
+
+    // 网络切换与服务启停统一在主线程处理，旧网络迟到的断开事件不能取消新连接。
+    private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network available) {
+            main.post(() -> {
+                if (available.equals(network)) return;
+                network = available;
+                Log.i(TAG, "默认网络可用，重新订阅推送");
+                reconnect();
+            });
+        }
+
+        @Override
+        public void onLost(Network lost) {
+            main.post(() -> {
+                if (!lost.equals(network)) return;
+                network = null;
+                Log.i(TAG, "默认网络断开，暂停推送重试");
+                reconnect();
+            });
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
         progress = getSharedPreferences("phone_push_progress", MODE_PRIVATE);
         notifications = new PhoneNotifications(this);
-        startForeground(PhoneNotifications.SERVICE_ID, notifications.status("正在连接消息服务"));
+        startForeground(PhoneNotifications.SERVICE_ID, notifications.status(status));
+        connectivity = getSystemService(ConnectivityManager.class);
+        connectivity.registerDefaultNetworkCallback(networkCallback);
+        network = connectivity.getActiveNetwork();
     }
 
     @Override
@@ -38,25 +77,45 @@ public final class PhonePushService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null) {
+        String url = intent == null ? null : intent.getStringExtra("url");
+        String token = intent == null ? null : intent.getStringExtra("token");
+        String key = intent == null ? null : intent.getStringExtra("key");
+        if (url == null || token == null || key == null) {
+            this.token = null;
+            disconnect();
             stopSelf();
             return START_NOT_STICKY;
         }
-        String url = intent.getStringExtra("url");
-        String token = intent.getStringExtra("token");
-        String key = intent.getStringExtra("key");
-        if (active != null) {
+        if (lastStartId != 0) {
             // 每次应用回前台都会同步开关，只让系统保留最后一次启动请求。
-            stopSelf(active.startId);
-            if (active.url.equals(url) && active.token.equals(token) && active.key.equals(key)) {
-                active.startId = startId;
-                return START_REDELIVER_INTENT;
-            }
-            disconnect();
+            stopSelf(lastStartId);
         }
-        active = new Subscription(url, token, key, startId);
-        active.start();
+        lastStartId = startId;
+        if (!url.equals(this.url) || !token.equals(this.token) || !key.equals(this.key)) {
+            this.url = url;
+            this.token = token;
+            this.key = key;
+            reconnect();
+        }
         return START_REDELIVER_INTENT;
+    }
+
+    private void setStatus(String text) {
+        if (text.equals(status)) return;
+        status = text;
+        notifications.updateStatus(text);
+    }
+
+    private void reconnect() {
+        disconnect();
+        if (token == null) return;
+        if (network == null) {
+            setStatus("网络已断开，等待恢复");
+            return;
+        }
+        setStatus("正在连接消息服务");
+        active = new Subscription(url, token, key);
+        active.start();
     }
 
     private void disconnect() {
@@ -71,6 +130,8 @@ public final class PhonePushService extends Service {
 
     @Override
     public void onDestroy() {
+        connectivity.unregisterNetworkCallback(networkCallback);
+        token = null;
         disconnect();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
@@ -80,21 +141,26 @@ public final class PhonePushService extends Service {
         private final String url;
         private final String token;
         private final String key;
-        private int startId;
         private volatile HttpURLConnection connection;
-        private int retrySeconds = 2;
+        private int retrySeconds = INITIAL_RETRY_SECONDS;
 
-        Subscription(String url, String token, String key, int startId) {
+        Subscription(String url, String token, String key) {
             super("PhonePushStream");
             this.url = url;
             this.token = token;
             this.key = key;
-            this.startId = startId;
         }
 
         private void updateStatus(String text) {
             main.post(() -> {
-                if (active == this) notifications.updateStatus(text);
+                if (active == this) setStatus(text);
+            });
+        }
+
+        private void saveCursor(String id) {
+            // 与网络切换串行处理，避免旧连接在新连接之后覆盖进度。
+            main.post(() -> {
+                if (active == this) progress.edit().clear().putString(key, id).apply();
             });
         }
 
@@ -102,7 +168,7 @@ public final class PhonePushService extends Service {
         public void run() {
             while (active == this) {
                 try {
-                    receive();
+                    if (!receive()) return;
                 } catch (IOException | JSONException error) {
                     if (active == this) Log.w(TAG, "推送连接中断：" + error.getClass().getSimpleName());
                 } finally {
@@ -111,17 +177,20 @@ public final class PhonePushService extends Service {
                 }
                 if (active != this) return;
                 updateStatus("连接中断，等待重试");
+                Log.i(TAG, "推送将在 " + retrySeconds + " 秒后重试");
                 try {
                     Thread.sleep(retrySeconds * 1000L);
                 } catch (InterruptedException stopped) {
                     return;
                 }
-                retrySeconds = Math.min(retrySeconds * 2, 120);
+                retrySeconds = Math.min(retrySeconds * 2, MAX_RETRY_SECONDS);
             }
         }
 
-        private void receive() throws IOException, JSONException {
+        // 仅在订阅仍可重试时返回 true。
+        private boolean receive() throws IOException, JSONException {
             connection = (HttpURLConnection) new URL(url).openConnection();
+            if (active != this) return false;
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(75000);
             connection.setInstanceFollowRedirects(false);
@@ -132,41 +201,55 @@ public final class PhonePushService extends Service {
             String cursor = progress.getString(key, null);
             if (cursor != null) connection.setRequestProperty("Last-Event-ID", cursor);
             int code = connection.getResponseCode();
+            if (active != this) return false;
             if (code == 401 || code == 403) {
                 Log.i(TAG, "手机会话已失效，停止接收");
                 main.post(() -> {
-                    if (active == this) stopSelf();
+                    if (active == this) {
+                        PhonePushService.this.token = null;
+                        stopSelf();
+                    }
                 });
-                return;
+                return false;
             }
             String type = connection.getContentType();
             if (code != 200 || type == null || !type.startsWith("text/event-stream")) {
                 Log.w(TAG, "订阅失败，响应码：" + code);
-                return;
+                return true;
             }
             try (BufferedReader input = new BufferedReader(new InputStreamReader(
                     connection.getInputStream(), StandardCharsets.UTF_8))) {
+                long connectedAt = SystemClock.elapsedRealtime();
                 String id = null;
                 String line;
                 while (active == this && (line = input.readLine()) != null) {
-                    if (line.startsWith("id: ")) {
+                    // 首帧只是握手。收到心跳或持续收消息满一个心跳周期后，才恢复最短重试间隔。
+                    if (line.equals(": keepalive")) {
+                        retrySeconds = INITIAL_RETRY_SECONDS;
+                    } else if (line.startsWith("id: ")) {
                         id = line.substring(4);
                     } else if (line.startsWith("data: ") && id != null) {
                         JSONObject data = new JSONObject(line.substring(6));
-                        if (active != this) return;
+                        if (active != this) return false;
                         if (data.length() == 0) {
-                            retrySeconds = 2;
                             updateStatus("正在接收消息");
                             Log.i(TAG, "手机推送已连接");
                         } else {
                             notifications.show(id, data);
+                            if (SystemClock.elapsedRealtime() - connectedAt >= STABLE_STREAM_MS) {
+                                retrySeconds = INITIAL_RETRY_SECONDS;
+                            }
                             Log.i(TAG, "已显示通知：" + data.getString("icon"));
                         }
-                        progress.edit().clear().putString(key, id).apply();
+                        if (!id.equals(cursor)) {
+                            saveCursor(id);
+                            cursor = id;
+                        }
                         id = null;
                     }
                 }
             }
+            return true;
         }
     }
 }

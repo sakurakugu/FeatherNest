@@ -106,8 +106,9 @@ async function 渲染Turnstile() {
     'expired-callback': () => {
       turnstileToken.value = ''
     },
-    'error-callback': () => {
+    'error-callback': (code: string) => {
       turnstileToken.value = ''
+      console.warn('[人机验证] Turnstile 验证失败', code, window.location.hostname)
     },
   })
 }
@@ -256,7 +257,7 @@ watch(
       await 初始化阿里云验证()
     }
   },
-  { immediate: true },
+  { flush: 'post' },
 )
 
 onMounted(() => {
