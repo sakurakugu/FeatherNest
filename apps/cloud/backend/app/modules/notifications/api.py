@@ -7,15 +7,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 
+from app.modules.friend_links.notifications import 读取友链渠道, 写入友链渠道
 from app.modules.notifications.models import 推送渠道
-from app.modules.notifications.phone import 手机通知流, 校验手机会话
+from app.modules.notifications.phone import 手机通知流, 校验手机会话, 确认接收
 from app.shared.auth.device_deps import 获取当前设备会话
 
 from app.modules.notifications.schemas import (
+    发送模式,
     手机推送配置,
     手机推送更新,
     推送渠道创建,
@@ -60,9 +62,14 @@ async def 订阅手机通知(
         session = await 获取当前设备会话(request, db)
         校验手机会话(session)
     return StreamingResponse(
-        手机通知流(session, last_event_id), media_type="text/event-stream",
+        手机通知流(session, last_event_id, request.headers.get("X-Phone-Claim") == "1"), media_type="text/event-stream",
         headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/phone/claim/{ticket}", status_code=status.HTTP_204_NO_CONTENT)
+async def 确认手机推送(ticket: UUID, session=Depends(获取当前设备会话)):
+    await 确认接收(session, ticket)
 
 
 @router.get("/phone/devices", response_model=手机推送配置)
@@ -80,14 +87,14 @@ async def 更新手机推送设置(
 
 class 友链推送渠道配置(BaseModel):
     """友链汇总使用的渠道。"""
+    send_mode: 发送模式 = "parallel"
     channel_ids: list[UUID] = Field(default_factory=list, max_length=100)
     default_channel_ids: list[UUID] = Field(default_factory=list, max_length=100)
 
 
 @router.get("/friend-link-channels", response_model=友链推送渠道配置)
 async def 获取友链推送渠道(_: 用户 = Depends(要求当前用户), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(text("SELECT channel_id, is_default FROM friend_link_notification_channels ORDER BY channel_id"))).all()
-    return {"channel_ids": [row.channel_id for row in rows], "default_channel_ids": [row.channel_id for row in rows if row.is_default]}
+    return await 读取友链渠道(db)
 
 
 @router.put("/friend-link-channels", response_model=友链推送渠道配置)
@@ -99,10 +106,8 @@ async def 保存友链推送渠道(body: 友链推送渠道配置, _: 用户 = D
     channels = (await db.execute(select(推送渠道).where(推送渠道.id.in_(ids)))).scalars().all()
     if len(channels) != len(ids):
         raise HTTPException(status_code=400, detail="推送渠道不存在")
-    await db.execute(text("DELETE FROM friend_link_notification_channels"))
-    for channel_id in ids:
-        await db.execute(text("INSERT INTO friend_link_notification_channels (channel_id, is_default) VALUES (:id, :is_default)"), {"id": channel_id, "is_default": channel_id in default_ids})
-    return {"channel_ids": ids, "default_channel_ids": default_ids}
+    await 写入友链渠道(db, ids, default_ids, body.send_mode)
+    return {"channel_ids": ids, "default_channel_ids": default_ids, "send_mode": body.send_mode}
 
 
 @router.get("/channels", response_model=list[推送渠道信息])

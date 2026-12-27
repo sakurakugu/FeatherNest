@@ -43,6 +43,7 @@ import {
 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import { 获取API错误消息 } from '../../../../shared/api'
+import SendMode from '../components/发送模式设置.vue'
 import { 获取推送渠道 } from '../../api'
 import type { PushChannel } from '../../types'
 import {
@@ -154,6 +155,7 @@ const 表单 = reactive<ScriptTaskPayload>({
   timezone: 'Asia/Shanghai',
   enabled: false,
   notify_on: 'failure',
+  send_mode: 'parallel',
   channel_ids: [],
   environment: null,
 })
@@ -516,6 +518,7 @@ function 编辑(task?: ScriptTask) {
           timezone: task.timezone,
           enabled: task.enabled,
           notify_on: task.notify_on,
+          send_mode: task.send_mode,
           channel_ids: [...task.channel_ids],
           environment: null,
         }
@@ -527,6 +530,7 @@ function 编辑(task?: ScriptTask) {
           timezone: 'Asia/Shanghai',
           enabled: false,
           notify_on: 'failure',
+          send_mode: 'parallel',
           channel_ids: [],
           environment: null,
         },
@@ -1177,6 +1181,9 @@ onBeforeUnmount(停止轮询)
             </ElSelect>
           </ElFormItem>
         </div>
+        <ElFormItem v-if="表单.notify_on !== 'never'" label="发送模式">
+          <SendMode v-model="表单.send_mode" v-model:order="表单.channel_ids" :items="渠道列表" />
+        </ElFormItem>
         <p class="hint">
           脚本文件、依赖缓存和运行日志保存在持久数据卷；任务不设执行超时，退出码 0
           表示成功。脚本具有后端进程的系统权限，请仅运行自己信任的脚本。

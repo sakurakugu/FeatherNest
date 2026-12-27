@@ -11,10 +11,8 @@ from pathlib import Path
 from uuid import UUID
 
 import psutil
-from sqlalchemy import select
 
-from app.modules.notifications.models import 推送渠道
-from app.modules.notifications.service import _发送单渠道, _解密配置
+from app.modules.notifications.service import 按模式发送, _解密配置
 from app.modules.scheduled_tasks.models import 任务运行
 from app.core.config import settings
 from app.shared.db.session import async_session_factory
@@ -105,21 +103,9 @@ async def 发送结果通知(run_id: UUID) -> None:
         if config["notify_on"] == "never" or (config["notify_on"] == "failure" and run.status not in {"failed", "timed_out", "interrupted"}):
             return
         ids = [UUID(value) for value in config["channel_ids"]]
-        channels = (await db.execute(select(推送渠道).where(推送渠道.id.in_(ids)))).scalars().all() if ids else []
-        results = []
-        for channel_id in ids:
-            channel = next((item for item in channels if item.id == channel_id), None)
-            if channel is None or not channel.enabled:
-                results.append({"channel_id": str(channel_id), "success": False, "error": "渠道已删除或停用"})
-                continue
-            try:
-                content = f"任务：{run.task_name}\n运行编号：{run.id}\n状态：{run.status}\n退出码：{run.exit_code}\n开始：{run.started_at}\n结束：{run.finished_at}"
-                result = await _发送单渠道(channel, f"定时任务：{run.task_name}", content)
-                results.append(result.model_dump(mode="json"))
-            except Exception:
-                logger.exception("定时任务结果通知失败：运行=%s，渠道=%s", run_id, channel_id)
-                results.append({"channel_id": str(channel_id), "success": False, "error": "发送异常，请检查后端日志"})
-        run.notification_results = results
+        content = f"任务：{run.task_name}\n运行编号：{run.id}\n状态：{run.status}\n退出码：{run.exit_code}\n开始：{run.started_at}\n结束：{run.finished_at}"
+        outcomes = await 按模式发送(db, ids, config["send_mode"], f"定时任务：{run.task_name}", content)
+        results = [item.model_dump(mode="json") for item in outcomes]
         custom_script = Path(settings.SCHEDULED_TASKS_DIR).resolve() / "files" / "custom-notification.py"
         if custom_script.is_file():
             try:

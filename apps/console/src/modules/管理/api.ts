@@ -18,6 +18,7 @@ import type {
   MCPTokenCreateResponse,
   PushChannel,
   PushContentType,
+  PushSendMode,
   PushProvider,
   PushToken,
   PushTokenCreated,
@@ -253,7 +254,7 @@ export async function 删除推送渠道(id: string): Promise<void> {
 }
 
 export async function 测试推送渠道(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data } = await api.post<{ success: boolean; error: string | null }>(`/notifications/channels/${id}/test`)
+  const { data } = await api.post<{ success: boolean; error: string | null }>(`/notifications/channels/${id}/test`, null, { timeout: 60000 })
   return data
 }
 
@@ -262,12 +263,12 @@ export async function 获取推送令牌(): Promise<PushToken[]> {
   return data
 }
 
-export async function 创建推送令牌(payload: { name: string; channel_ids: string[]; default_channel_ids: string[]; default_content_type: PushContentType }): Promise<PushTokenCreated> {
+export async function 创建推送令牌(payload: { name: string; channel_ids: string[]; default_channel_ids: string[]; send_mode: PushSendMode; default_content_type: PushContentType }): Promise<PushTokenCreated> {
   const { data } = await api.post<PushTokenCreated>('/notifications/tokens', payload)
   return data
 }
 
-export async function 更新推送令牌(id: string, payload: { name?: string; channel_ids?: string[]; default_channel_ids?: string[]; default_content_type?: PushContentType; enabled?: boolean }): Promise<void> {
+export async function 更新推送令牌(id: string, payload: { name?: string; channel_ids?: string[]; default_channel_ids?: string[]; send_mode?: PushSendMode; default_content_type?: PushContentType; enabled?: boolean }): Promise<void> {
   await api.patch(`/notifications/tokens/${id}`, payload)
 }
 
@@ -281,7 +282,7 @@ export async function 删除推送令牌(id: string): Promise<void> {
 }
 
 
-export interface 友链推送渠道配置 { channel_ids: string[]; default_channel_ids: string[] }
+export interface 友链推送渠道配置 { send_mode: PushSendMode; channel_ids: string[]; default_channel_ids: string[] }
 
 export async function 获取友链推送渠道(): Promise<友链推送渠道配置> {
   const { data } = await api.get<友链推送渠道配置>('/notifications/friend-link-channels')

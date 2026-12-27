@@ -6,7 +6,7 @@ import enum
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, String, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -56,6 +56,7 @@ class 用户设备会话(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     device_name: Mapped[str] = mapped_column(String(100), nullable=False)
     phone_push_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    phone_push_position: Mapped[int | None] = mapped_column(Integer)
     phone_push_note: Mapped[str | None] = mapped_column(String(60))
     # 重新开启时的消息流位置，避免重连后补发停收期间的消息。
     phone_push_after: Mapped[str | None] = mapped_column(String(41))

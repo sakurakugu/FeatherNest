@@ -283,10 +283,13 @@ export interface PushChannel {
   updated_at: string
 }
 
+export type PushSendMode = 'parallel' | 'sequential'
+
 export interface PushToken {
   id: string
   name: string
   channel_ids: string[]
+  send_mode: PushSendMode
   default_channel_ids: string[]
   default_content_type: PushContentType
   enabled: boolean

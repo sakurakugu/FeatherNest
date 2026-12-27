@@ -66,7 +66,7 @@ async def 加入队列(db: AsyncSession, task: 定时任务, trigger: str) -> �
     run = 任务运行(task_id=task.id, task_name=task.name, trigger=trigger, snapshot={
         "runtime": task.runtime, "script": task.script,
         "environment_ciphertext": task.environment_ciphertext,
-        "notify_on": task.notify_on, "channel_ids": task.channel_ids,
+        "notify_on": task.notify_on, "send_mode": task.send_mode, "channel_ids": task.channel_ids,
     })
     db.add(run)
     await db.flush()

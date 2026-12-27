@@ -45,12 +45,8 @@ class 友链通知渠道(Base):
         ForeignKey("notification_channels.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    is_default: Mapped[bool] = mapped_column(
-        Boolean,
-        default=False,
-        server_default=text("true"),
-        nullable=False,
-    )
+    position: Mapped[int] = mapped_column(Integer)
+    default_position: Mapped[int | None] = mapped_column(Integer)
 
 
 class 友链通知待发(Base):
@@ -64,6 +60,7 @@ class 友链通知待发(Base):
         ForeignKey("notification_channels.id", ondelete="CASCADE"),
         primary_key=True,
     )
+    send_mode: Mapped[str] = mapped_column(String(16), default="parallel")
     content: Mapped[str] = mapped_column(Text, nullable=False)
     sent: Mapped[bool] = mapped_column(
         Boolean,

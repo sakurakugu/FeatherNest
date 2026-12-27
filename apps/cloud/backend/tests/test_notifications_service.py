@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import unittest
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import HTTPException
@@ -26,9 +27,54 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
         )
         with patch("app.modules.notifications.service.发布手机消息") as publish:
             await _发送单渠道(channel, "提醒", "<p>正文</p>", "html")
-            publish.assert_awaited_once_with("提醒", "正文", "server")
+            publish.assert_awaited_once_with("提醒", "正文", "server", "parallel")
             await _发送单渠道(channel, "告警", "内容", icon="alert")
-            publish.assert_awaited_with("告警", "内容", "alert")
+            publish.assert_awaited_with("告警", "内容", "alert", "parallel")
+
+    async def test_串行按指定顺序跳过异常和不可用渠道且首次成功停止(self):
+        ids = [uuid4() for _ in range(6)]
+        channels = [推送渠道(id=value, name=str(index), enabled=index != 1) for index, value in enumerate(ids)]
+        token = 推送令牌(channel_ids=list(map(str, ids)), default_channel_ids=list(map(str, ids)), send_mode="sequential", default_content_type="text")
+        db = AsyncMock()
+        query = MagicMock()
+        query.scalars.return_value.all.return_value = channels[:0:-1]
+        db.execute.return_value = query
+
+        async def send(channel, *args, **kwargs):
+            if channel.id == ids[2]:
+                raise RuntimeError("模拟单渠道异常")
+            return 推送结果项(channel_id=channel.id, name=channel.name, success=channel.id != ids[3])
+
+        with patch("app.modules.notifications.service._发送单渠道", side_effect=send) as mocked:
+            results = await 发送消息(db, token, 推送消息(title="标题", content="正文"))
+            self.assertEqual([r.channel_id for r in results], ids[:5])
+            self.assertEqual([r.success for r in results], [False] * 4 + [True])
+            self.assertEqual([c.args[0].id for c in mocked.await_args_list], ids[2:5])
+            results = await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=ids[::-1]))
+            self.assertEqual([r.channel_id for r in results], [ids[-1]])
+            results = await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=ids[:4]))
+            self.assertEqual([r.success for r in results], [False] * 4)
+
+    async def test_并发同时开始且隔离异常(self):
+        ids = [uuid4(), uuid4()]
+        token = 推送令牌(channel_ids=list(map(str, ids)), default_channel_ids=list(map(str, ids)), send_mode="parallel", default_content_type="text")
+        db = AsyncMock()
+        query = MagicMock()
+        query.scalars.return_value.all.return_value = [推送渠道(id=value, name="渠道", enabled=True) for value in reversed(ids)]
+        db.execute.return_value = query
+        started = asyncio.Event()
+
+        async def send(channel, *args, **kwargs):
+            if channel.id == ids[1]:
+                started.set()
+                raise RuntimeError("模拟异常")
+            await asyncio.wait_for(started.wait(), 1)
+            return 推送结果项(channel_id=channel.id, name=channel.name, success=True)
+
+        with patch("app.modules.notifications.service._发送单渠道", side_effect=send):
+            results = await 发送消息(db, token, 推送消息(title="标题", content="正文"))
+        self.assertEqual([r.channel_id for r in results], ids)
+        self.assertEqual([r.success for r in results], [True, False])
 
     async def test_重置令牌会替换密钥并保留权限状态(self) -> None:
         token_id = UUID("018f0000-0000-7000-8000-000000000004")

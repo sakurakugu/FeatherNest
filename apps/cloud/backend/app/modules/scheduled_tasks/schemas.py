@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from croniter import croniter
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.notifications.schemas import 发送模式
 from app.shared.db.timestamps import utcnow
 
 
@@ -29,6 +30,7 @@ class 任务配置(BaseModel):
     enabled: bool = False
     environment: dict[str, str] | None = None
     notify_on: Literal["never", "failure", "always"] = "failure"
+    send_mode: 发送模式 = "parallel"
     channel_ids: list[UUID] = Field(default_factory=list, max_length=100)
 
     @field_validator("name", "script")
@@ -80,6 +82,7 @@ class 任务信息(BaseModel):
     enabled: bool
     environment_keys: list[str]
     notify_on: str
+    send_mode: 发送模式
     channel_ids: list[str]
     next_run_at: datetime | None
     created_at: datetime

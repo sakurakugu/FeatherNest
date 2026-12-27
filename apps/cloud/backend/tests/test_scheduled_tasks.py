@@ -153,7 +153,7 @@ class 脚本数据库测试(unittest.IsolatedAsyncioTestCase):
             channel_id = channel.id
         result = 推送结果项(channel_id=channel_id, name="测试渠道", success=False, error="模拟发送失败")
         send = AsyncMock(return_value=result)
-        with patch.object(runner, "_发送单渠道", send):
+        with patch("app.modules.notifications.service._发送单渠道", send):
             _, success_id = await self.入队(channel_ids=[channel_id], notify_on="failure")
             await runner.执行脚本(success_id)
             send.assert_not_awaited()
@@ -163,6 +163,23 @@ class 脚本数据库测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run.status, "failed")
         self.assertFalse(run.notification_results[0]["success"])
         self.assertEqual(send.await_count, 1)
+
+    async def test_串行通知按入队快照发送(self):
+        async with self.sessions() as db:
+            channels = [推送渠道(name=f"渠道{i}", provider="bark", config_ciphertext=_加密配置({})) for i in range(3)]
+            db.add_all(channels)
+            await db.commit()
+        ids = [channel.id for channel in reversed(channels)]
+        task_id, run_id = await self.入队(channel_ids=ids, notify_on="always", send_mode="sequential")
+        async with self.sessions() as db:
+            await service.保存任务(db, 任务配置(name="修改后", script="print(1)", send_mode="parallel"), task_id)
+            await db.commit()
+        outcomes = [推送结果项(channel_id=value, name="测试", success=i == 1) for i, value in enumerate(ids)]
+        with patch("app.modules.notifications.service._发送单渠道", side_effect=outcomes) as send:
+            await runner.发送结果通知(run_id)
+        self.assertEqual([call.args[0].id for call in send.await_args_list], ids[:2])
+        run = await self.读取(run_id)
+        self.assertEqual([r["success"] for r in run.notification_results], [False, True])
 
     async def test_多调度器竞争只执行一次并跳过历史积压(self):
         async with self.sessions() as db:

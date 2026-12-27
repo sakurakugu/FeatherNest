@@ -18,6 +18,7 @@ import {
   ElSwitch,
 } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
+import SendMode from '../components/发送模式设置.vue'
 import PhonePushDialog from '../components/手机推送设置弹窗.vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
@@ -34,13 +35,16 @@ import {
   更新推送渠道,
   更新推送令牌,
 } from '../../api'
-import type { PushChannel, PushContentType, PushProvider, PushToken, PushTokenCreated } from '../../types'
+import type { PushChannel, PushContentType, PushProvider, PushSendMode, PushToken, PushTokenCreated } from '../../types'
 
 const channels = ref<PushChannel[]>([])
 const phoneDialog = ref(false)
 const tokens = ref<PushToken[]>([])
 const friendLinkChannels = ref<string[]>([])
 const friendLinkDefaultChannels = ref<string[]>([])
+const friendLinkMode = ref<PushSendMode>('parallel')
+const friendLinkModeDraft = ref<PushSendMode>('parallel')
+const tokenMode = ref<PushSendMode>('parallel')
 const friendLinkSaving = ref(false)
 const friendLinkDialog = ref(false)
 const friendLinkDraft = ref<string[]>([])
@@ -131,7 +135,7 @@ function 切换令牌排序(field: TokenSortField) {
   tokenSortOrder.value = 'desc'
 }
 
-const tokenRows = computed(() => [{ id: "internal-friend-links", name: "友链每日汇总", channel_ids: friendLinkChannels.value, default_channel_ids: friendLinkDefaultChannels.value, default_content_type: "text", last_used_at: null, enabled: true, internal: true }, ...tokens.value.map((token) => ({ ...token, internal: false }))])
+const tokenRows = computed(() => [{ id: "internal-friend-links", name: "友链每日汇总", send_mode: friendLinkMode.value, channel_ids: friendLinkChannels.value, default_channel_ids: friendLinkDefaultChannels.value, default_content_type: "text", last_used_at: null, enabled: true, internal: true }, ...tokens.value.map((token) => ({ ...token, internal: false }))])
 
 const 当前状态计数 = computed(() => {
   const 列表 = activeTab.value === 'channels' ? channels.value : tokenRows.value
@@ -299,6 +303,7 @@ async function reload() {
     const [channelData, tokenData, friendLinkData] = await Promise.all([获取推送渠道(), 获取推送令牌(), 获取友链推送渠道()])
     channels.value = channelData
     tokens.value = tokenData
+    friendLinkMode.value = friendLinkData.send_mode
     friendLinkChannels.value = friendLinkData.channel_ids
     friendLinkDefaultChannels.value = friendLinkData.default_channel_ids
     emit('push-count-change', tokenData.length)
@@ -313,7 +318,8 @@ async function reload() {
 async function saveFriendLinkChannels() {
   friendLinkSaving.value = true
   try {
-    await 保存友链推送渠道({ channel_ids: friendLinkDraft.value, default_channel_ids: friendLinkDefaultDraft.value })
+    await 保存友链推送渠道({ send_mode: friendLinkModeDraft.value, channel_ids: friendLinkDraft.value, default_channel_ids: friendLinkDefaultDraft.value })
+    friendLinkMode.value = friendLinkModeDraft.value
     friendLinkChannels.value = [...friendLinkDraft.value]
     friendLinkDefaultChannels.value = [...friendLinkDefaultDraft.value]
     friendLinkDialog.value = false
@@ -425,7 +431,7 @@ async function saveChannel() {
 async function testChannel(channel: PushChannel) {
   try {
     const result = await 测试推送渠道(channel.id)
-    if (result.success && channel.provider === 'phone') ElMessage.success('测试消息已入队，请在开启推送的手机上查看')
+    if (result.success && channel.provider === 'phone') ElMessage.success('测试消息已发送，请在手机上查看')
     else if (result.success) ElMessage.success(channel.provider === 'resend' ? 'Resend 已受理测试邮件，请检查收件箱及 Resend 日志' : `测试消息已发送到「${channel.name}」`)
     else ElMessage.error(result.error || '推送测试失败')
   } catch (error) {
@@ -458,6 +464,7 @@ function openTokenDialog(token: PushToken | null = null) {
   tokenName.value = token?.name ?? ''
   tokenChannelIds.value = token ? [...token.channel_ids] : []
   tokenDefaultChannelIds.value = token ? [...token.default_channel_ids] : []
+  tokenMode.value = token?.send_mode ?? 'parallel'
   tokenContentType.value = token?.default_content_type ?? 'text'
   tokenDialog.value = true
 }
@@ -473,7 +480,7 @@ async function saveToken() {
   }
   tokenSaving.value = true
   try {
-    const payload = { name: tokenName.value.trim(), channel_ids: tokenChannelIds.value, default_channel_ids: tokenDefaultChannelIds.value, default_content_type: tokenContentType.value }
+    const payload = { name: tokenName.value.trim(), send_mode: tokenMode.value, channel_ids: tokenChannelIds.value, default_channel_ids: tokenDefaultChannelIds.value, default_content_type: tokenContentType.value }
     if (editingToken.value) {
       await 更新推送令牌(editingToken.value.id, payload)
       ElMessage.success('推送令牌已保存')
@@ -946,7 +953,9 @@ onMounted(reload)
             <span v-if="!row.channel_ids.length" class="manager-muted">未选择</span>
           </div>
           <div class="channel-tags">
-            <span v-for="id in row.default_channel_ids" :key="id" class="d-tag">
+            <small v-if="row.default_channel_ids.length" class="manager-muted">{{ row.send_mode === 'sequential' ? '顺序' : '并发' }}</small>
+            <span v-for="(id, index) in row.default_channel_ids" :key="id" class="d-tag">
+              {{ row.send_mode === 'sequential' ? (index + 1) + '. ' : '' }}
               {{ channels.find((item) => item.id === id)?.name || '已删除渠道' }}
             </span>
             <span v-if="!row.default_channel_ids.length" class="manager-muted">未选择</span>
@@ -974,6 +983,7 @@ onMounted(reload)
                 type="button"
                 title="编辑友链汇总"
                 @click="
+                  friendLinkModeDraft = friendLinkMode;
                   friendLinkDraft = [...friendLinkChannels];
                   friendLinkDefaultDraft = [...friendLinkDefaultChannels];
                   friendLinkDialog = true
@@ -1061,15 +1071,18 @@ onMounted(reload)
             />
           </ElSelect>
         </ElFormItem>
+        <ElFormItem label="发送模式">
+          <SendMode v-model="friendLinkModeDraft" v-model:order="friendLinkDefaultDraft" :items="channels" />
+        </ElFormItem>
         <ElFormItem label="默认文本类型"><ElInput model-value="纯文本" disabled /></ElFormItem>
         <p class="form-hint">
-          每天 21 点发送到已启用的默认渠道；未选择默认渠道时不发送。取消默认渠道后，该渠道待补发的消息暂不发送。
+          未选默认渠道时不发送。待补发消息沿用生成时的模式，仅尝试仍在默认列表中的可用渠道。
         </p>
         </ElForm>
       </div>
       <template #footer>
         <div class="manager-dialog-footer">
-          <span>每天 21 点发送到已启用的默认渠道</span>
+          <span>每天 21 点汇总，失败后次日补发</span>
           <ElButton @click="friendLinkDialog = false">取消</ElButton>
           <ElButton type="primary" :loading="friendLinkSaving" @click="saveFriendLinkChannels">
             保存
@@ -1128,6 +1141,9 @@ onMounted(reload)
             />
           </ElSelect>
         </ElFormItem>
+        <ElFormItem label="发送模式">
+          <SendMode v-model="tokenMode" v-model:order="tokenDefaultChannelIds" :items="channels" />
+        </ElFormItem>
         <ElFormItem label="默认文本类型" required>
           <div class="text-type-group" role="group" aria-label="默认文本类型">
             <button
@@ -1144,7 +1160,7 @@ onMounted(reload)
           </div>
         </ElFormItem>
         <p class="form-hint">
-          调用方未传渠道或文本类型时，使用这里的默认配置。默认渠道必须从允许渠道中选择；调用方传入渠道时，可选择允许范围内的任意渠道。编辑配置后，现有令牌继续有效。
+          调用方未指定渠道时使用默认渠道。传入 channel_ids 时按数组顺序使用指定的允许渠道。编辑后现有令牌继续有效。
         </p>
         </ElForm>
       </div>
@@ -1296,7 +1312,7 @@ onMounted(reload)
           <span class="soft-chip">需要令牌</span>
         </p>
         <p class="sample-hint">
-          不传 channel_ids 时发送到令牌的全部默认渠道；可传 channel_ids 数组选择允许范围内的任意渠道。
+          不传 channel_ids 时使用默认渠道，传入时按数组顺序选择允许渠道。并发模式同时发送，顺序模式在首个成功后停止。results 只包含已尝试的渠道。
           content_type 可选 text（纯文本）、markdown、html，不传时使用令牌的默认文本类型。
         </p>
         <p class="sample-hint">

@@ -41,6 +41,7 @@ from app.modules.notifications.schemas import (
     推送渠道更新,
     推送令牌创建,
     推送令牌更新,
+    发送模式,
     推送文本类型,
     推送消息,
     推送结果项,
@@ -110,6 +111,7 @@ async def 读取手机推送配置(db: AsyncSession) -> 手机推送配置:
     channel = await _读取手机渠道(db)
     config = _解密配置(channel.config_ciphertext)
     return 手机推送配置(
+        send_mode=cast(发送模式, config.get("send_mode", "parallel")),
         icon=cast(手机图标, config.get("icon", "bell")),
         default_enabled=config.get("default_enabled") != "false",
         devices=await 读取手机设备(db),
@@ -120,9 +122,9 @@ async def 保存手机推送配置(db: AsyncSession, body: 手机推送更新) -
     channel = await _读取手机渠道(db, lock=True)
     await 更新手机设备(db, body.devices)
     channel.config_ciphertext = _加密配置({
-        "icon": body.icon, "default_enabled": "true" if body.default_enabled else "false",
+        "send_mode": body.send_mode, "icon": body.icon, "default_enabled": "true" if body.default_enabled else "false",
     })
-    logger.info("已更新手机推送配置 devices=%s default_enabled=%s", len(body.devices), body.default_enabled)
+    logger.info("已更新手机推送配置 mode=%s devices=%s default_enabled=%s", body.send_mode, len(body.devices), body.default_enabled)
 
 
 async def _校验渠道配置(provider: str, config: dict[str, str]) -> None:
@@ -284,6 +286,7 @@ async def 列出令牌(db: AsyncSession) -> list[dict]:
             "name": item.name,
             "channel_ids": [UUID(value) for value in item.channel_ids],
             "default_channel_ids": [UUID(value) for value in item.default_channel_ids],
+            "send_mode": item.send_mode,
             "default_content_type": item.default_content_type,
             "enabled": item.enabled,
             "last_used_at": item.last_used_at,
@@ -311,6 +314,7 @@ async def 创建令牌(db: AsyncSession, body: 推送令牌创建) -> dict:
         token_hash=hashlib.sha256(token_value.encode()).hexdigest(),
         channel_ids=[str(value) for value in body.channel_ids],
         default_channel_ids=[str(value) for value in body.default_channel_ids],
+        send_mode=body.send_mode,
         default_content_type=body.default_content_type,
         enabled=True,
     )
@@ -321,6 +325,7 @@ async def 创建令牌(db: AsyncSession, body: 推送令牌创建) -> dict:
         "name": token.name,
         "channel_ids": body.channel_ids,
         "default_channel_ids": body.default_channel_ids,
+        "send_mode": token.send_mode,
         "default_content_type": token.default_content_type,
         "enabled": token.enabled,
         "last_used_at": token.last_used_at,
@@ -346,6 +351,8 @@ async def 更新令牌(db: AsyncSession, token_id: UUID, body: 推送令牌更�
         token.default_channel_ids = [str(value) for value in body.default_channel_ids]
     if body.name is not None:
         token.name = body.name
+    if body.send_mode is not None:
+        token.send_mode = body.send_mode
     if body.default_content_type is not None:
         token.default_content_type = body.default_content_type
     if body.enabled is not None:
@@ -365,6 +372,7 @@ async def 重置令牌(db: AsyncSession, token_id: UUID) -> dict:
         "name": token.name,
         "channel_ids": [UUID(value) for value in token.channel_ids],
         "default_channel_ids": [UUID(value) for value in token.default_channel_ids],
+        "send_mode": token.send_mode,
         "default_content_type": token.default_content_type,
         "enabled": token.enabled,
         "last_used_at": token.last_used_at,
@@ -398,23 +406,41 @@ async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息
     requested = {str(item) for item in channel_ids}
     if not requested.issubset(permitted):
         raise HTTPException(status_code=403, detail="推送令牌无权使用请求中的渠道")
-    channels = (
-        await db.execute(select(推送渠道).where(推送渠道.id.in_(channel_ids), 推送渠道.enabled.is_(True)))
-    ).scalars().all()
+    logger.info("推送请求 token_id=%s default_channels=%s", token.id, body.channel_ids is None)
+    return await 按模式发送(db, channel_ids, token.send_mode, body.title, body.content, content_type, icon=body.icon)
+
+
+async def 按模式发送(
+    db: AsyncSession, channel_ids: list[UUID], mode: str, title: str, content: str,
+    content_type: 推送文本类型 = "text", *, icon: 手机图标 | None = None,
+) -> list[推送结果项]:
+    """按配置顺序返回尝试结果，串行模式在首次成功后停止。"""
+    if not channel_ids:
+        return []
+    channels = (await db.execute(select(推送渠道).where(推送渠道.id.in_(channel_ids)))).scalars().all()
     by_id = {item.id: item for item in channels}
-    enabled_results = await asyncio.gather(*(
-        _发送单渠道(channel, body.title, body.content, content_type, icon=body.icon)
-        for channel in channels
-    ))
-    results_by_id = {item.channel_id: item for item in enabled_results}
-    results = []
-    for channel_id in channel_ids:
+
+    async def 尝试发送(channel_id: UUID) -> 推送结果项:
         channel = by_id.get(channel_id)
-        if channel is None:
-            results.append(推送结果项(channel_id=channel_id, name="", success=False, error="渠道不存在或已停用"))
-        else:
-            results.append(results_by_id[channel_id])
-    logger.info("推送请求已处理 token_id=%s channel_count=%s content_type=%s default_channels=%s", token.id, len(channel_ids), content_type, body.channel_ids is None)
+        if channel is None or not channel.enabled:
+            return 推送结果项(channel_id=channel_id, name=channel.name if channel else "", success=False, error="渠道不存在或已停用")
+        try:
+            return await _发送单渠道(channel, title, content, content_type, icon=icon)
+        except Exception as exc:
+            logger.error("推送渠道发送异常 channel_id=%s error_type=%s", channel_id, type(exc).__name__)
+            return 推送结果项(channel_id=channel_id, name=channel.name, success=False, error="发送异常，请检查后端日志")
+
+    results: list[推送结果项] = []
+    if mode == "sequential":
+        for channel_id in channel_ids:
+            result = await 尝试发送(channel_id)
+            results.append(result)
+            if result.success:
+                break
+    else:
+        results = await asyncio.gather(*(尝试发送(channel_id) for channel_id in channel_ids))
+    logger.info("推送完成 mode=%s channels=%d attempted=%d succeeded=%d",
+                mode, len(channel_ids), len(results), sum(item.success for item in results))
     return results
 
 
@@ -425,9 +451,11 @@ async def _发送单渠道(
     try:
         if channel.provider == "phone":
             if content_type != "text":
-                html = markdown.markdown(content) if content_type == "markdown" else content
-                content = BeautifulSoup(html, "html.parser").get_text(separator="\n").strip() or title
-            await 发布手机消息(title, content, icon or config.get("icon", "bell"))
+                phone_html = markdown.markdown(content) if content_type == "markdown" else content
+                content = BeautifulSoup(phone_html, "html.parser").get_text(separator="\n").strip() or title
+            accepted = await 发布手机消息(title, content, icon or config.get("icon", "bell"), config.get("send_mode", "parallel"))
+            if not accepted:
+                return 推送结果项(channel_id=channel.id, name=channel.name, success=False, error="没有可接收的手机或设备未及时确认")
             return 推送结果项(channel_id=channel.id, name=channel.name, success=True)
         if channel.provider == "resend":
             mail_config = 邮件渠道配置.从渠道配置(config)
@@ -549,7 +577,7 @@ async def _构建请求(client: httpx.AsyncClient, provider: str, config: dict[s
             headers["Authorization"] = f"Bearer {token}"
         return await client.post(f"{base}/{quote(topic, safe='')}", json=body, headers=headers)
     if provider == "wxpusher":
-        body: dict[str, object] = {
+        body = {
             "appToken": config["app_token"],
             "content": content,
             "summary": title[:100],
@@ -589,8 +617,8 @@ async def _构建请求(client: httpx.AsyncClient, provider: str, config: dict[s
         await _校验公开HTTPS地址(url)
         headers = json.loads(config.get("headers", "{}"))
         template = config.get("body_template", '{"title":"{{title}}","content":"{{content}}","content_type":"{{content_type}}"}')
-        body = template.replace("{{content_type}}", content_type).replace("{{title}}", json.dumps(title, ensure_ascii=False)[1:-1]).replace("{{content}}", json.dumps(content, ensure_ascii=False)[1:-1])
-        return await client.request(config.get("method", "POST").upper(), url, content=body, headers={"Content-Type": "application/json", **headers})
+        payload = template.replace("{{content_type}}", content_type).replace("{{title}}", json.dumps(title, ensure_ascii=False)[1:-1]).replace("{{content}}", json.dumps(content, ensure_ascii=False)[1:-1])
+        return await client.request(config.get("method", "POST").upper(), url, content=payload, headers={"Content-Type": "application/json", **headers})
     raise ValueError("未知推送平台")
 
 

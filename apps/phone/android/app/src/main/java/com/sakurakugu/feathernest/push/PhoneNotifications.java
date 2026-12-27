@@ -70,6 +70,13 @@ final class PhoneNotifications {
         return bitmap;
     }
 
+    boolean canShow() {
+        if (!manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT < 26) return true;
+        NotificationChannel channel = manager.getNotificationChannel(MESSAGES);
+        return channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
     void show(String id, JSONObject message) throws JSONException {
         int resource;
         int color;

@@ -187,6 +187,23 @@ public final class PhonePushService extends Service {
             }
         }
 
+        // 串行通知先领取再显示，防止迟到的消息在多台手机上同时弹出。
+        private boolean claim(String ticket) throws IOException {
+            if (!notifications.canShow()) return false;
+            String id = java.util.UUID.fromString(ticket).toString();
+            HttpURLConnection request = (HttpURLConnection) new URL(new URL(url), "claim/" + id).openConnection();
+            try {
+                request.setInstanceFollowRedirects(false);
+                request.setConnectTimeout(3000);
+                request.setReadTimeout(5000);
+                request.setRequestMethod("POST");
+                request.setRequestProperty("Authorization", "Bearer " + token);
+                return request.getResponseCode() == 204;
+            } finally {
+                request.disconnect();
+            }
+        }
+
         // 仅在订阅仍可重试时返回 true。
         private boolean receive() throws IOException, JSONException {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -197,6 +214,7 @@ public final class PhonePushService extends Service {
             connection.setUseCaches(false);
             connection.setRequestProperty("Accept", "text/event-stream");
             connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("X-Phone-Claim", "1");
             connection.setRequestProperty("Authorization", "Bearer " + token);
             String cursor = progress.getString(key, null);
             if (cursor != null) connection.setRequestProperty("Last-Event-ID", cursor);
@@ -234,6 +252,8 @@ public final class PhonePushService extends Service {
                         if (data.length() == 0) {
                             updateStatus("正在接收消息");
                             Log.i(TAG, "手机推送已连接");
+                        } else if (data.has("ticket") && !claim(data.getString("ticket"))) {
+                            Log.i(TAG, "手机通知未领取，跳过显示");
                         } else {
                             notifications.show(id, data);
                             if (SystemClock.elapsedRealtime() - connectedAt >= STABLE_STREAM_MS) {

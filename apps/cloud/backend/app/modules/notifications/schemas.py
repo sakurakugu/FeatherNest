@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 外部推送平台 = Literal["bark", "serverchan", "pushplus", "wxpusher", "ntfy", "wecom", "feishu", "dingtalk", "webhook", "resend"]
 推送平台 = 外部推送平台 | Literal["phone"]
 手机图标 = Literal["bell", "todo", "alert", "chat", "server", "mail"]
+发送模式 = Literal["parallel", "sequential"]
 推送文本类型 = Literal["text", "markdown", "html"]
 
 
@@ -28,12 +29,15 @@ class 手机接收设备(手机接收设置):
 
 class 手机推送配置(BaseModel):
     icon: 手机图标
+    send_mode: 发送模式
     default_enabled: bool
     devices: list[手机接收设备]
 
 
 class 手机推送更新(BaseModel):
+    """设备数组按发送优先级排列。"""
     icon: 手机图标
+    send_mode: 发送模式
     default_enabled: bool
     devices: list[手机接收设置]
 
@@ -92,6 +96,7 @@ class 推送令牌创建(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     channel_ids: list[UUID] = Field(min_length=1, max_length=20)
     default_channel_ids: list[UUID] = Field(min_length=1, max_length=20)
+    send_mode: 发送模式 = "parallel"
     default_content_type: 推送文本类型 = "text"
 
     @field_validator("name")
@@ -114,10 +119,11 @@ class 推送令牌更新(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     channel_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=20)
     default_channel_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=20)
+    send_mode: 发送模式 | None = None
     default_content_type: 推送文本类型 | None = None
     enabled: bool | None = None
 
-    @field_validator("name", "channel_ids", "default_channel_ids", "default_content_type", "enabled")
+    @field_validator("name", "channel_ids", "default_channel_ids", "default_content_type", "send_mode", "enabled")
     @classmethod
     def 更新值不能为空(cls, value):
         if value is None:
@@ -140,6 +146,7 @@ class 推送令牌信息(BaseModel):
     name: str
     channel_ids: list[UUID]
     default_channel_ids: list[UUID]
+    send_mode: 发送模式
     default_content_type: 推送文本类型
     enabled: bool
     last_used_at: datetime | None

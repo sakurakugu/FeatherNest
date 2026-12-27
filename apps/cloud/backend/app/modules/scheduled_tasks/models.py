@@ -25,6 +25,7 @@ class 定时任务(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     environment_ciphertext: Mapped[str] = mapped_column(Text)
     notify_on: Mapped[str] = mapped_column(String(16), default="failure")
+    send_mode: Mapped[str] = mapped_column(String(16), default="parallel", nullable=False)
     channel_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

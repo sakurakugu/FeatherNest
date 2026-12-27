@@ -2992,6 +2992,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/notifications/phone/claim/{ticket}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations['\u786E\u8BA4\u624B\u673A\u63A8\u9001_api_v1_notifications_phone_claim__ticket__post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/notifications/phone/devices': {
     parameters: {
       query?: never
@@ -5102,6 +5118,7 @@ export interface components {
       tracks?: components['schemas']['app__modules__music__schemas__________3'][]
     }
     app__modules__notifications__api__________: {
+      send_mode?: 'parallel' | 'sequential'
       channel_ids?: string[]
       default_channel_ids?: string[]
     }
@@ -5123,6 +5140,7 @@ export interface components {
       name: string
       channel_ids: string[]
       default_channel_ids: string[]
+      send_mode: 'parallel' | 'sequential'
       default_content_type: 'text' | 'markdown' | 'html'
       enabled: boolean
       last_used_at: string | null
@@ -5139,6 +5157,7 @@ export interface components {
       name: string
       channel_ids: string[]
       default_channel_ids: string[]
+      send_mode: 'parallel' | 'sequential'
       default_content_type: 'text' | 'markdown' | 'html'
       enabled: boolean
       last_used_at: string | null
@@ -5149,6 +5168,7 @@ export interface components {
     }
     app__modules__notifications__schemas__________2: {
       icon: 'bell' | 'todo' | 'alert' | 'chat' | 'server' | 'mail'
+      send_mode: 'parallel' | 'sequential'
       default_enabled: boolean
       devices: components['schemas']['app__modules__notifications__schemas__________1'][]
     }
@@ -5159,6 +5179,7 @@ export interface components {
         | 'serverchan'
         | 'pushplus'
         | 'wxpusher'
+        | 'ntfy'
         | 'wecom'
         | 'feishu'
         | 'dingtalk'
@@ -5180,12 +5201,14 @@ export interface components {
       name: string
       channel_ids: string[]
       default_channel_ids: string[]
+      send_mode?: 'parallel' | 'sequential'
       default_content_type?: 'text' | 'markdown' | 'html'
     }
     app__modules__notifications__schemas__________6: {
       name?: string | null
       channel_ids?: string[] | null
       default_channel_ids?: string[] | null
+      send_mode?: ('parallel' | 'sequential') | null
       default_content_type?: ('text' | 'markdown' | 'html') | null
       enabled?: boolean | null
     }
@@ -5199,6 +5222,7 @@ export interface components {
     }
     app__modules__notifications__schemas__________8: {
       icon: 'bell' | 'todo' | 'alert' | 'chat' | 'server' | 'mail'
+      send_mode: 'parallel' | 'sequential'
       default_enabled: boolean
       devices: components['schemas']['app__modules__notifications__schemas__________7'][]
     }
@@ -5211,6 +5235,7 @@ export interface components {
             | 'serverchan'
             | 'pushplus'
             | 'wxpusher'
+            | 'ntfy'
             | 'wecom'
             | 'feishu'
             | 'dingtalk'
@@ -5234,6 +5259,7 @@ export interface components {
         [key: string]: string
       } | null
       notify_on?: 'never' | 'failure' | 'always'
+      send_mode?: 'parallel' | 'sequential'
       channel_ids?: string[]
     }
     app__modules__scheduled_tasks__schemas________2: {
@@ -5246,6 +5272,7 @@ export interface components {
       enabled: boolean
       environment_keys: string[]
       notify_on: string
+      send_mode: 'parallel' | 'sequential'
       channel_ids: string[]
       next_run_at: string | null
       created_at: string
@@ -12253,6 +12280,33 @@ export interface operations {
     requestBody?: never
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u786E\u8BA4\u624B\u673A\u63A8\u9001_api_v1_notifications_phone_claim__ticket__post': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        ticket: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
         headers: {
           [name: string]: unknown
         }

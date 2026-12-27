@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElButton, ElDialog, ElInput, ElMessage, ElOption, ElSelect, ElSwitch } from 'element-plus'
 import { 获取API错误消息 } from '../../../../shared/api'
 import { 保存手机推送配置, 获取手机推送配置, type 手机推送配置 } from '../../api'
+import SendMode from './发送模式设置.vue'
 
 const emit = defineEmits<{ close: [] }>()
 const visible = ref(true)
@@ -16,6 +17,13 @@ type Device = 手机推送配置['devices'][number]
 let original = new Map<string, Device>()
 let timer: number | undefined
 let loading = false
+
+function moveDevice(index: number, step: number) {
+  const devices = draft.value?.devices
+  if (!devices || !devices[index + step]) return
+  const [item] = devices.splice(index, 1)
+  devices.splice(index + step, 0, item!)
+}
 
 function changed(item: Device) {
   const before = original.get(item.session_id)
@@ -36,6 +44,9 @@ async function refresh() {
       if (edit) return { ...device, enabled: edit.enabled, note: edit.note }
       return { ...device }
     })
+    // 刷新时保留当前排序，新登录的设备排在末尾。
+    const positions = new Map(draft.value?.devices.map((item, index) => [item.session_id, index]))
+    devices.sort((a, b) => (positions.get(a.session_id) ?? Infinity) - (positions.get(b.session_id) ?? Infinity))
     draft.value = { ...(draft.value ?? current), devices }
     errorText.value = ''
   } catch (error) {
@@ -49,11 +60,12 @@ async function save() {
   if (!draft.value || saving.value) return
   saving.value = true
   try {
-    const { icon, default_enabled, devices } = draft.value
+    const { icon, send_mode, default_enabled, devices } = draft.value
     await 保存手机推送配置({
       icon,
+      send_mode,
       default_enabled,
-      devices: devices.filter(changed).map(({ session_id, enabled, note }) => ({ session_id, enabled, note })),
+      devices: devices.map(({ session_id, enabled, note }) => ({ session_id, enabled, note })),
     })
     ElMessage.success('手机推送设置已保存')
     visible.value = false
@@ -100,11 +112,15 @@ onUnmounted(() => window.clearInterval(timer))
             <ElSwitch v-model="draft.default_enabled" aria-label="新登录设备默认接收推送" />
           </div>
         </div>
+        <div class="manager-form-section">发送模式</div>
+        <SendMode v-model="draft.send_mode" phone />
         <div class="manager-form-section">接收设备 · 已开启 {{ enabledCount }} / {{ draft.devices.length }}</div>
         <p v-if="!draft.devices.length">暂无已登录的手机</p>
-        <div v-for="device in draft.devices" :key="device.session_id" class="device">
+        <div
+v-for="(device, index) in draft.devices" :key="device.session_id" class="device"
+          :class="{ ordered: draft.send_mode === 'sequential' }">
           <div class="manager-switch-copy">
-            <strong>{{ device.device_name }}</strong>
+            <strong><template v-if="draft.send_mode === 'sequential'">{{ index + 1 }}. </template>{{ device.device_name }}</strong>
             <span>{{ loginTime.format(new Date(device.created_at)) }} 登录</span>
           </div>
           <ElInput
@@ -116,6 +132,10 @@ onUnmounted(() => window.clearInterval(timer))
           />
           <span class="status" :class="{ online: device.online }">{{ device.online ? '在线' : '离线' }}</span>
           <ElSwitch v-model="device.enabled" :aria-label="device.device_name + ' 接收推送'" />
+          <div v-if="draft.send_mode === 'sequential'" class="device-order">
+            <ElButton link type="primary" :aria-label="'第 ' + (index + 1) + ' 台上移'" :disabled="index === 0" @click="moveDevice(index, -1)">上移</ElButton>
+            <ElButton link type="primary" :aria-label="'第 ' + (index + 1) + ' 台下移'" :disabled="index === draft.devices.length - 1" @click="moveDevice(index, 1)">下移</ElButton>
+          </div>
         </div>
       </template>
       <p v-else-if="!errorText">正在加载接收设备…</p>
@@ -153,6 +173,14 @@ onUnmounted(() => window.clearInterval(timer))
   padding: 12px 0;
   overflow-wrap: anywhere;
 }
+.device.ordered {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto auto;
+  gap: 10px;
+}
+.device-order {
+  display: flex;
+  white-space: nowrap;
+}
 .device + .device {
   border-top: 1px solid var(--manager-line-soft);
 }
@@ -177,7 +205,9 @@ onUnmounted(() => window.clearInterval(timer))
 }
 @media (max-width: 540px) {
   .options { grid-template-columns: 1fr; }
-  .device { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .device.ordered, .device { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
   .device .el-input { grid-column: 1 / -1; grid-row: 2; }
+  .device.ordered .el-input { grid-column: 1 / 3; }
+  .device-order { grid-row: 2; grid-column: 3; }
 }
 </style>

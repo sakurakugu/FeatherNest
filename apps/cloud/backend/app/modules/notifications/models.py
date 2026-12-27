@@ -40,6 +40,7 @@ class 推送令牌(Base):
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    send_mode: Mapped[str] = mapped_column(String(16), default="parallel", nullable=False)
     channel_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     default_channel_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     default_content_type: Mapped[str] = mapped_column(String(16), default="text", nullable=False)

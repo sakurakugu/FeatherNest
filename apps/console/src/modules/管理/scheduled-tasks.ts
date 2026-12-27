@@ -1,4 +1,5 @@
 import api from '../../shared/api'
+import type { PushSendMode } from './types'
 
 export interface ScriptTask {
   id: string
@@ -10,6 +11,7 @@ export interface ScriptTask {
   enabled: boolean
   environment_keys: string[]
   notify_on: 'never' | 'failure' | 'always'
+  send_mode: PushSendMode
   channel_ids: string[]
   next_run_at: string | null
 }

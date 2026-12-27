@@ -1,6 +1,7 @@
 """单用户手机通知流。每台手机保存自己的进度，连接等待期间释放数据库会话。"""
 
 from collections.abc import AsyncIterator
+import asyncio
 import json
 import time
 from typing import cast
@@ -23,16 +24,70 @@ from app.shared.kernel.logger import get_logger
 logger = get_logger(__name__)
 消息流 = "notifications:phone"
 保留秒数 = 24 * 3600
+确认秒数 = 5
 消息批次 = list[tuple[str, list[tuple[str, dict[str, str]]]]]
 
 
-async def 发布手机消息(title: str, content: str, icon: str) -> None:
+def _确认键(ticket: UUID) -> str:
+    return f"notifications:phone:claim:{ticket}"
+
+
+async def 确认接收(session: 用户设备会话, ticket: UUID) -> None:
+    """仅当前目标设备能领取一次，过期或重复请求不能再显示通知。"""
+    校验手机会话(session)
     redis = await get_redis()
+    if not session.phone_push_enabled or not await redis.eval(
+        """
+        if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+        redis.call('SET', KEYS[1], 'accepted', 'EX', 30)
+        return 1
+        """, 1, _确认键(ticket), str(session.id),
+    ):
+        raise HTTPException(status_code=409, detail="通知已过期或已由设备接收")
+
+
+async def _入队(redis: aioredis.Redis, message: dict[str, str]) -> None:
     async with redis.pipeline() as pipe:
-        pipe.xadd(消息流, {"title": title, "content": content[:4000], "icon": icon}, maxlen=200, approximate=False)
+        pipe.xadd(消息流, dict(message.items()), maxlen=200, approximate=False)
         pipe.expire(消息流, 保留秒数)
         results = await pipe.execute()
-    logger.info("手机通知已入队 id=%s icon=%s", results[0], icon)
+    logger.info("手机通知已入队 id=%s icon=%s", results[0], message["icon"])
+
+
+async def _尝试手机(redis: aioredis.Redis, session_id: UUID, message: dict[str, str]) -> bool:
+    ticket = uuid4()
+    key = _确认键(ticket)
+    await redis.set(key, str(session_id), ex=确认秒数)
+    await _入队(redis, {**message, "target": str(session_id), "ticket": str(ticket)})
+    # 以 Redis 过期为界，防止切到下一台后迟到的确认仍然生效。
+    while True:
+        state = await redis.get(key)
+        if state == "accepted":
+            logger.info("手机已确认接收 session_id=%s", session_id)
+            return True
+        if state is None:
+            logger.warning("手机接收确认超时 session_id=%s", session_id)
+            return False
+        await asyncio.sleep(0.1)
+
+
+async def 发布手机消息(title: str, content: str, icon: str, mode: str) -> bool:
+    redis = await get_redis()
+    message = {"title": title, "content": content[:4000], "icon": icon}
+    async with async_session_factory() as db:
+        devices = await 读取手机设备(db)
+    enabled = [device for device in devices if device.enabled]
+    if not enabled:
+        return False
+    if mode == "parallel":
+        # 并发广播保留断线续收能力。
+        await _入队(redis, message)
+        return True
+    for device in enabled:
+        if device.online and await _尝试手机(redis, device.session_id, message):
+            return True
+    logger.warning("手机串行推送无人确认 devices=%d", len(enabled))
+    return False
 
 
 def 校验手机会话(session: 用户设备会话) -> None:
@@ -55,7 +110,9 @@ def _在线键(session_id: UUID) -> str:
 
 async def 读取手机设备(db: AsyncSession) -> list[手机接收设备]:
     sessions = (await db.scalars(
-        select(用户设备会话).where(*_有效手机条件()).order_by(用户设备会话.created_at.desc())
+        select(用户设备会话).where(*_有效手机条件()).order_by(
+            用户设备会话.phone_push_position.asc().nulls_last(), 用户设备会话.created_at.desc(), 用户设备会话.id,
+        )
     )).all()
     if not sessions:
         return []
@@ -77,7 +134,7 @@ async def 读取手机设备(db: AsyncSession) -> list[手机接收设备]:
 async def 更新手机设备(db: AsyncSession, devices: list[手机接收设置]) -> None:
     if not devices:
         return
-    updates = {item.session_id: item for item in devices}
+    updates = {item.session_id: (index, item) for index, item in enumerate(devices)}
     sessions = (await db.scalars(select(用户设备会话).where(
         *_有效手机条件(), 用户设备会话.id.in_(updates.keys()),
     ).with_for_update().execution_options(populate_existing=True))).all()
@@ -85,7 +142,8 @@ async def 更新手机设备(db: AsyncSession, devices: list[手机接收设置]
         raise HTTPException(status_code=409, detail="手机登录会话已变化，请刷新设备列表后重试")
     tail = None
     for session in sessions:
-        item = updates[session.id]
+        position, item = updates[session.id]
+        session.phone_push_position = position
         if item.enabled and not session.phone_push_enabled:
             if tail is None:
                 redis = await get_redis()
@@ -109,7 +167,7 @@ def _消息顺序(message_id: str) -> tuple[int, int]:
     return int(millis), int(sequence)
 
 
-async def 手机通知流(session: 用户设备会话, last_id: str | None) -> AsyncIterator[str]:
+async def 手机通知流(session: 用户设备会话, last_id: str | None, can_claim: bool = False) -> AsyncIterator[str]:
     # 阻塞读取使用独立连接，超时必须长于心跳周期，避免影响普通缓存请求。
     async with aioredis.from_url(
         settings.REDIS_URL, decode_responses=True, socket_timeout=60, protocol=2,
@@ -145,12 +203,20 @@ async def 手机通知流(session: 用户设备会话, last_id: str | None) -> A
                     yield ": keepalive\n\n"
                     continue
                 # 停收时仍推进流位置，重新开启后也要过滤断线期间积压的旧消息。
+                delivered = False
                 for _, messages in batches:
                     for cursor, message in messages:
                         if not enabled or (after and _消息顺序(cursor) <= _消息顺序(after)):
                             continue
+                        if "target" in message:
+                            if not can_claim or message["target"] != str(session.id):
+                                continue
+                            if await redis.get(_确认键(UUID(message["ticket"]))) != str(session.id):
+                                continue
+                            message = {key: value for key, value in message.items() if key != "target"}
+                        delivered = True
                         yield f"id: {cursor}\ndata: {json.dumps(message, ensure_ascii=False)}\n\n"
-                if not enabled:
+                if not delivered:
                     yield ": keepalive\n\n"
         finally:
             with CancelScope(shield=True):
