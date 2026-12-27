@@ -57,7 +57,7 @@ class Ntfy兼容接口测试(unittest.IsolatedAsyncioTestCase):
                         "Authorization": "Bearer fn_push_test_token",
                         "Title": encoded_title,
                         "Priority": "high",
-                        "Tags": "white_check_mark,rocket",
+                        "Tags": "white_check_mark,rocket,todo",
                         "Click": "https://www.sakurakugu.com",
                         "Markdown": "yes",
                     },
@@ -70,13 +70,14 @@ class Ntfy兼容接口测试(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["title"], "任务完成通知")
         self.assertEqual(body["message"], "构建已完成")
         self.assertEqual(body["priority"], 4)
-        self.assertEqual(body["tags"], ["white_check_mark", "rocket"])
+        self.assertEqual(body["tags"], ["white_check_mark", "rocket", "todo"])
         self.assertEqual(body["click"], "https://www.sakurakugu.com")
         self.assertIsInstance(body["id"], str)
         self.assertIsInstance(body["time"], int)
         mock_verify.assert_awaited_once()
         sent_msg = mock_send.await_args.args[2]
         self.assertEqual(sent_msg.title, "任务完成通知")
+        self.assertEqual(sent_msg.icon, "todo")
         self.assertEqual(sent_msg.content_type, "markdown")
         self.assertIn("[打开链接](https://www.sakurakugu.com)", sent_msg.content)
 

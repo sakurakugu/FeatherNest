@@ -12,6 +12,7 @@ import { 配置API客户端上下文 } from '@feathernest/api'
 import { 使用设置存储 } from '@feathernest/domain/system'
 import type { Router } from 'vue-router'
 import { watch } from 'vue'
+import { 同步手机推送, 手机推送回到前台, 支持手机推送 } from './phone-push'
 import { 初始化原生外壳, 是否为原生应用, 同步原生主题 } from './native-shell'
 import { 开发者快捷登录 } from '../modules/认证/lib/dev-login'
 import {
@@ -64,10 +65,15 @@ export function 初始化应用外壳(pinia: Pinia, router: Router): Promise<voi
     )
     apiEnvironment.初始化()
     await 初始化原生外壳(router)
+    if (支持手机推送) {
+      watch(() => auth.isAuthenticated, () => void 同步手机推送())
+      if (!获取存储的手机令牌() || auth.isAuthenticated) void 同步手机推送()
+    }
     void phoneUsage.补采屏幕使用事件()
     if (是否为原生应用()) {
       await App.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
+          手机推送回到前台()
           void phoneUsage.补采屏幕使用事件()
         }
       })

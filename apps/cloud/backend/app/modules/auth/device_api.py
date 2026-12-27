@@ -48,7 +48,7 @@ router = APIRouter(prefix="/auth/device", tags=["auth"])
 async def login_device(
     body: 设备登录请求,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """设备登录。"""
     配置 = await 读取认证运行配置(db)

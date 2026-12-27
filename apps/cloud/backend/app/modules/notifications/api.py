@@ -5,12 +5,16 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 
 from app.modules.notifications.models import 推送渠道
+from app.modules.notifications.phone import 手机通知流, 校验手机会话
+from app.shared.auth.device_deps import 获取当前设备会话
 
 from app.modules.notifications.schemas import (
     推送渠道创建,
@@ -24,6 +28,7 @@ from app.modules.notifications.schemas import (
     推送发送响应,
 )
 from app.modules.notifications.service import (
+    _加密配置,
     创建渠道,
     创建令牌,
     删除渠道,
@@ -39,9 +44,28 @@ from app.modules.notifications.service import (
 )
 from app.modules.users.models import 用户
 from app.shared.auth.deps import 要求当前用户
-from app.shared.db.session import get_db
+from app.shared.db.session import async_session_factory, get_db
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+@router.get("/phone/stream", response_class=StreamingResponse)
+async def 订阅手机通知(
+    request: Request,
+    last_event_id: Annotated[str | None, Header(pattern=r"^[0-9]{1,19}-[0-9]{1,19}$")] = None,
+) -> StreamingResponse:
+    async with async_session_factory.begin() as db:
+        session = await 获取当前设备会话(request, db)
+        校验手机会话(session)
+        # 多台手机同时首次连接时，由渠道名称的唯一约束避免重复创建。
+        if not await db.scalar(select(推送渠道.id).where(推送渠道.provider == "phone").limit(1)):
+            await db.execute(insert(推送渠道).values(
+                name="栖羽手机端", provider="phone", config_ciphertext=_加密配置({}), enabled=True,
+            ).on_conflict_do_nothing(index_elements=[推送渠道.name]))
+    return StreamingResponse(
+        手机通知流(session, last_event_id), media_type="text/event-stream",
+        headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 class 友链推送渠道配置(BaseModel):

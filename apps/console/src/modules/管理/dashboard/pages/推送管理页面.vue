@@ -244,7 +244,10 @@ const channelForm = reactive({ name: '', provider: 'bark' as PushProvider, confi
 const wxpusherForm = reactive({ appToken: '', uids: '', topicIds: '' })
 const resendForm = reactive({ apiKey: '', fromAddress: '', to: '', replyTo: '' })
 
+const phoneIcon = ref('')
+const phoneIcons = { bell: '通用铃铛', todo: '待办', alert: '告警', chat: '消息', server: '服务器', mail: '邮件' }
 const providerOptions: Array<{ label: string; value: PushProvider }> = [
+  { label: '栖羽手机端', value: 'phone' },
   { label: 'Bark', value: 'bark' },
   { label: 'Server 酱', value: 'serverchan' },
   { label: 'PushPlus', value: 'pushplus' },
@@ -257,6 +260,7 @@ const providerOptions: Array<{ label: string; value: PushProvider }> = [
 ]
 
 const configExamples: Record<PushProvider, string> = {
+  phone: '{}',
   bark: '{\n  "device_key": "你的设备推送密钥",\n  "server_url": "https://api.day.app"\n}',
   serverchan: '{\n  "send_key": "你的 SendKey"\n}',
   pushplus: '{\n  "token": "你的 Token"\n}',
@@ -342,6 +346,7 @@ function changeProvider(provider: PushProvider) {
 }
 
 function resetChannelForms() {
+  phoneIcon.value = editingChannel.value ? '' : 'bell'
   resendForm.apiKey = ''
   resendForm.fromAddress = ''
   resendForm.to = ''
@@ -357,7 +362,9 @@ async function saveChannel() {
     return
   }
   let config: Record<string, string> | undefined
-  if (channelForm.provider === 'resend') {
+  if (channelForm.provider === 'phone') {
+    if (phoneIcon.value) config = { icon: phoneIcon.value }
+  } else if (channelForm.provider === 'resend') {
     const mailConfig: Record<string, string> = {}
     if (resendForm.apiKey.trim()) mailConfig.api_key = resendForm.apiKey.trim()
     if (resendForm.fromAddress.trim()) mailConfig.from_address = resendForm.fromAddress.trim()
@@ -414,7 +421,8 @@ async function saveChannel() {
 async function testChannel(channel: PushChannel) {
   try {
     const result = await 测试推送渠道(channel.id)
-    if (result.success) ElMessage.success(channel.provider === 'resend' ? 'Resend 已受理测试邮件，请检查收件箱及 Resend 日志' : `测试消息已发送到「${channel.name}」`)
+    if (result.success && channel.provider === 'phone') ElMessage.success('测试消息已入队，请在开启推送的手机上查看')
+    else if (result.success) ElMessage.success(channel.provider === 'resend' ? 'Resend 已受理测试邮件，请检查收件箱及 Resend 日志' : `测试消息已发送到「${channel.name}」`)
     else ElMessage.error(result.error || '推送测试失败')
   } catch (error) {
     ElMessage.error(获取API错误消息(error, '推送测试失败'))
@@ -1172,7 +1180,15 @@ onMounted(reload)
             />
           </ElSelect>
         </ElFormItem>
-        <template v-if="channelForm.provider === 'resend'">
+        <template v-if="channelForm.provider === 'phone'">
+          <ElFormItem label="默认通知图标">
+            <ElSelect v-model="phoneIcon" placeholder="保留当前图标">
+              <ElOption v-for="(label, icon) in phoneIcons" :key="icon" :value="icon" :label="label" />
+            </ElSelect>
+          </ElFormItem>
+          <p>发送到已登录并开启推送的手机。发送时可用 icon 字段覆盖默认图标。</p>
+        </template>
+        <template v-else-if="channelForm.provider === 'resend'">
           <ElFormItem label="Resend API Key" :required="!editingChannel">
             <ElInput
               v-model="resendForm.apiKey"

@@ -11,6 +11,7 @@ import secrets
 import socket
 import time
 from ipaddress import ip_address
+from typing import cast, get_args
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
@@ -20,6 +21,7 @@ from bs4 import BeautifulSoup
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from pydantic import ValidationError
+from redis.exceptions import RedisError
 from app.integrations.email.schemas import 邮件渠道配置, 邮件发送请求
 from app.integrations.email.service import 发送邮件, 邮件发送错误
 from sqlalchemy import select
@@ -28,7 +30,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.notifications.models import 推送渠道, 推送令牌
+from app.modules.notifications.phone import 发布手机消息
 from app.modules.notifications.schemas import (
+    手机图标,
     推送渠道创建,
     推送渠道更新,
     推送令牌创建,
@@ -42,6 +46,7 @@ from app.shared.db.timestamps import utcnow
 
 logger = get_logger(__name__)
 渠道必填配置: dict[str, set[str]] = {
+    "phone": set(),
     "bark": {"device_key"},
     "serverchan": {"send_key"},
     "pushplus": {"token"},
@@ -72,6 +77,8 @@ def _解密配置(ciphertext: str) -> dict[str, str]:
 
 
 async def _校验渠道配置(provider: str, config: dict[str, str]) -> None:
+    if provider == "phone" and config.get("icon", "bell") not in get_args(手机图标):
+        raise HTTPException(status_code=400, detail="不支持的手机通知图标")
     missing = 渠道必填配置[provider] - {key for key, value in config.items() if value.strip()}
     if missing:
         raise HTTPException(status_code=400, detail=f"渠道配置缺少必填项：{', '.join(sorted(missing))}")
@@ -324,7 +331,7 @@ async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息
     channel_ids = body.channel_ids if body.channel_ids is not None else [UUID(value) for value in token.default_channel_ids]
     if not channel_ids:
         raise HTTPException(status_code=400, detail="令牌没有默认渠道，请先编辑令牌配置")
-    content_type = body.content_type or token.default_content_type
+    content_type = body.content_type or cast(推送文本类型, token.default_content_type)
     permitted = set(token.channel_ids)
     requested = {str(item) for item in channel_ids}
     if not requested.issubset(permitted):
@@ -333,7 +340,10 @@ async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息
         await db.execute(select(推送渠道).where(推送渠道.id.in_(channel_ids), 推送渠道.enabled.is_(True)))
     ).scalars().all()
     by_id = {item.id: item for item in channels}
-    enabled_results = await asyncio.gather(*(_发送单渠道(channel, body.title, body.content, content_type) for channel in channels))
+    enabled_results = await asyncio.gather(*(
+        _发送单渠道(channel, body.title, body.content, content_type, icon=body.icon)
+        for channel in channels
+    ))
     results_by_id = {item.channel_id: item for item in enabled_results}
     results = []
     for channel_id in channel_ids:
@@ -346,9 +356,17 @@ async def 发送消息(db: AsyncSession, token: 推送令牌, body: 推送消息
     return results
 
 
-async def _发送单渠道(channel: 推送渠道, title: str, content: str, content_type: 推送文本类型 = "text") -> 推送结果项:
+async def _发送单渠道(
+    channel: 推送渠道, title: str, content: str, content_type: 推送文本类型 = "text", *, icon: 手机图标 | None = None,
+) -> 推送结果项:
     config = _解密配置(channel.config_ciphertext)
     try:
+        if channel.provider == "phone":
+            if content_type != "text":
+                html = markdown.markdown(content) if content_type == "markdown" else content
+                content = BeautifulSoup(html, "html.parser").get_text(separator="\n").strip() or title
+            await 发布手机消息(title, content, icon or config.get("icon", "bell"))
+            return 推送结果项(channel_id=channel.id, name=channel.name, success=True)
         if channel.provider == "resend":
             mail_config = 邮件渠道配置.从渠道配置(config)
             html = markdown.markdown(content) if content_type == "markdown" else content if content_type == "html" else None
@@ -386,6 +404,9 @@ async def _发送单渠道(channel: 推送渠道, title: str, content: str, cont
                 logger.warning("WXPusher 推送失败 channel_id=%s code=%s", channel.id, code)
                 return 推送结果项(channel_id=channel.id, name=channel.name, success=False, error=error)
             raise ValueError("推送平台返回失败状态")
+    except RedisError:
+        logger.exception("手机推送入队失败 channel_id=%s", channel.id)
+        return 推送结果项(channel_id=channel.id, name=channel.name, success=False, error="手机推送队列暂不可用")
     except 邮件发送错误 as exc:
         logger.warning("邮件推送失败 channel_id=%s status_code=%s", channel.id, exc.status_code)
         return 推送结果项(channel_id=channel.id, name=channel.name, success=False, error=str(exc))

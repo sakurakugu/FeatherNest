@@ -19,6 +19,17 @@ from app.modules.notifications.service import 创建令牌, 删除渠道, 发送
 
 
 class 推送服务测试(unittest.IsolatedAsyncioTestCase):
+    async def test_手机渠道使用默认图标且可按消息覆盖(self) -> None:
+        channel = 推送渠道(
+            id=UUID("018f0000-0000-7000-8000-000000000007"), name="手机", provider="phone",
+            config_ciphertext=_加密配置({"icon": "server"}), enabled=True,
+        )
+        with patch("app.modules.notifications.service.发布手机消息") as publish:
+            await _发送单渠道(channel, "提醒", "<p>正文</p>", "html")
+            publish.assert_awaited_once_with("提醒", "正文", "server")
+            await _发送单渠道(channel, "告警", "内容", icon="alert")
+            publish.assert_awaited_with("告警", "内容", "alert")
+
     async def test_重置令牌会替换密钥并保留权限状态(self) -> None:
         token_id = UUID("018f0000-0000-7000-8000-000000000004")
         channel_id = UUID("018f0000-0000-7000-8000-000000000005")
@@ -199,19 +210,19 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
         result.scalars.return_value.all.return_value = channels[:1]
         db.execute.return_value = result
 
-        async def send(channel, title, content, content_type):
+        async def send(channel, title, content, content_type, *, icon):
             return 推送结果项(channel_id=channel.id, name=channel.name, success=True)
 
         with patch("app.modules.notifications.service._发送单渠道", side_effect=send) as mocked:
             results = await 发送消息(db, token, 推送消息(title="标题", content="正文"))
             self.assertEqual([item.channel_id for item in results], ids[:1])
-            mocked.assert_awaited_once_with(channels[0], "标题", "正文", "html")
+            mocked.assert_awaited_once_with(channels[0], "标题", "正文", "html", icon=None)
             self.assertTrue(all(call.args[3] == "html" for call in mocked.call_args_list))
             mocked.reset_mock()
             result.scalars.return_value.all.return_value = channels[1:]
-            results = await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=ids[1:], content_type="markdown"))
+            results = await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=ids[1:], content_type="markdown", icon="todo"))
             self.assertEqual(len(results), 1)
-            mocked.assert_awaited_once_with(channels[1], "标题", "正文", "markdown")
+            mocked.assert_awaited_once_with(channels[1], "标题", "正文", "markdown", icon="todo")
 
         with self.assertRaises(HTTPException) as error:
             await 发送消息(db, token, 推送消息(title="标题", content="正文", channel_ids=[UUID("018f0000-0000-7000-8000-000000000007")]))

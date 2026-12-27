@@ -3,6 +3,7 @@ package com.sakurakugu.feathernest;
 import android.os.Bundle;
 import android.webkit.WebView;
 import com.sakurakugu.feathernest.plugins.PhoneUsagePlugin;
+import com.sakurakugu.feathernest.plugins.PhonePushPlugin;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -10,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(PhoneUsagePlugin.class);
+        registerPlugin(PhonePushPlugin.class);
         super.onCreate(savedInstanceState);
         配置链接长按行为();
     }

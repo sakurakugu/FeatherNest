@@ -8,7 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-推送平台 = Literal["bark", "serverchan", "pushplus", "wxpusher", "wecom", "feishu", "dingtalk", "webhook", "resend"]
+推送平台 = Literal["phone", "bark", "serverchan", "pushplus", "wxpusher", "wecom", "feishu", "dingtalk", "webhook", "resend"]
+手机图标 = Literal["bell", "todo", "alert", "chat", "server", "mail"]
 推送文本类型 = Literal["text", "markdown", "html"]
 
 
@@ -118,6 +119,7 @@ class 推送令牌创建响应(推送令牌信息):
 
 
 class 推送消息(BaseModel):
+    icon: 手机图标 | None = Field(default=None, description="覆盖手机渠道的默认通知图标")
     channel_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=20)
     content_type: 推送文本类型 | None = None
     title: str = Field(min_length=1, max_length=200)

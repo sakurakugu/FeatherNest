@@ -12,13 +12,13 @@ import secrets
 import string
 import time
 from email.header import decode_header, make_header
-from typing import Any
+from typing import Any, cast, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.notifications.schemas import 推送消息
+from app.modules.notifications.schemas import 手机图标, 推送消息
 from app.modules.notifications.service import 发送消息, 验证令牌
 from app.shared.db.session import get_db
 from app.shared.kernel.logger import get_logger
@@ -239,6 +239,7 @@ async def _处理发布请求(
         return _ntfy错误响应(413, 41300, "message too large")
 
     payload = 推送消息(
+        icon=next((cast(手机图标, tag) for tag in tags if tag in get_args(手机图标)), None),
         title=final_title,
         content=final_content,
         content_type="markdown" if is_markdown else None,

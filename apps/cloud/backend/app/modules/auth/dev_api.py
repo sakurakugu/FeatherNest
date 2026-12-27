@@ -55,7 +55,7 @@ async def dev_login(
 async def 开发登录设备(
     body: 设备开发者登录请求,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """开发模式下按角色一键创建并登录设备账号。"""
     user = await 开发用户登录(db)

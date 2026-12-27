@@ -2976,6 +2976,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/notifications/phone/stream': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u8BA2\u9605\u624B\u673A\u901A\u77E5_api_v1_notifications_phone_stream_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/notifications/friend-link-channels': {
     parameters: {
       query?: never
@@ -5074,6 +5090,7 @@ export interface components {
       default_channel_ids?: string[]
     }
     app__modules__notifications__schemas______: {
+      icon?: ('bell' | 'todo' | 'alert' | 'chat' | 'server' | 'mail') | null
       channel_ids?: string[] | null
       content_type?: ('text' | 'markdown' | 'html') | null
       title: string
@@ -5099,6 +5116,7 @@ export interface components {
     app__modules__notifications__schemas__________1: {
       name: string
       provider:
+        | 'phone'
         | 'bark'
         | 'serverchan'
         | 'pushplus'
@@ -5137,6 +5155,7 @@ export interface components {
       id: string
       name: string
       provider:
+        | 'phone'
         | 'bark'
         | 'serverchan'
         | 'pushplus'
@@ -12171,6 +12190,33 @@ export interface operations {
         content: {
           'application/json': components['schemas']['app__modules__music__schemas____________5']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u8BA2\u9605\u624B\u673A\u901A\u77E5_api_v1_notifications_phone_stream_get': {
+    parameters: {
+      query?: never
+      header?: {
+        'last-event-id'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

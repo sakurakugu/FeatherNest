@@ -265,6 +265,7 @@ export type PushProvider =
   | 'serverchan'
   | 'pushplus'
   | 'wxpusher'
+  | 'phone'
   | 'wecom'
   | 'feishu'
   | 'dingtalk'
