@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.device_models import 设备会话范围, 用户设备会话
+from app.modules.auth.device_models import 设备会话范围, 设备会话类型, 用户设备会话
 from app.modules.auth.device_service import 按令牌获取设备会话, 获取设备会话用户
 from app.modules.users.models import 用户
 from app.shared.db.session import get_db
@@ -37,7 +37,11 @@ async def 解析设备会话可选(
         return None
 
     try:
-        return await 按令牌获取设备会话(db, token)
+        session = await 按令牌获取设备会话(db, token)
+        # WebDAV 专用密码只用于绑定目录的协议认证。
+        if session.device_type == 设备会话类型.webdav:
+            return None
+        return session
     except HTTPException:
         return None
 

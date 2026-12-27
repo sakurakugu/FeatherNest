@@ -12,6 +12,7 @@ from starlette.datastructures import Headers, UploadFile
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.modules.files.credential_activity import 记录凭证访问
 from app.modules.files.models import FileCredential, FileFolder, FileSpace
 from app.modules.files.s3_auth import S3Error, S3Principal, 密钥加密器
 from app.modules.files.s3_objects import 解析时间
@@ -109,6 +110,7 @@ async def 表单上传(request, db, bucket, key):
             raise S3Error("InvalidAccessKeyId", "访问密钥或存储桶不可用", 403)
         credential, space, root = row
         token = fields.get("x-amz-security-token", "")
+        parent = None
         if credential.expires_at:
             parent = await db.get(FileCredential, credential.parent_id)
             if credential.expires_at <= datetime.now(timezone.utc) or parent is None or parent.revoked_at or not hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), credential.session_token_hash or ""):
@@ -159,6 +161,9 @@ async def 表单上传(request, db, bucket, key):
         proxy.state.s3_key = fields["key"]
         principal = S3Principal(credential, space, root)
         await 锁定文件事务(db)
+        记录凭证访问(credential, request)
+        if parent is not None:
+            记录凭证访问(parent, request)
         await 同步目录索引(db, principal)
         user = await db.scalar(select(用户).limit(1))
         response = await 上传对象(proxy, db, principal, user, fields["key"])

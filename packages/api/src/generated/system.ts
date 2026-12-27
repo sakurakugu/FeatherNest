@@ -96,6 +96,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/auth/credentials': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5217\u51FA\u8BBF\u95EE\u51ED\u8BC1_api_v1_auth_credentials_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/auth/device/login': {
     parameters: {
       query?: never
@@ -187,6 +203,22 @@ export interface paths {
     put?: never
     post: operations['\u521B\u5EFAMCP\u4EE4\u724C_api_v1_auth_mcp_token_post']
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/auth/mcp/token/{session_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__session_id__delete']
     options?: never
     head?: never
     patch?: never
@@ -4328,6 +4360,21 @@ export interface components {
     app__modules__articles__schemas___________3: {
       visibility: 'public' | 'login_required'
     }
+    app__modules__auth__credentials_api________: {
+      id: string
+      protocol: 'webdav' | 'mcp' | 's3' | 'git'
+      name: string
+      read_only: boolean
+      target: string
+      resource_name?: string | null
+      repo_id?: string | null
+      created_at: string
+      last_used_at: string | null
+      last_ip: string | null
+      last_user_agent: string | null
+      expires_at?: string | null
+      revoked_at: string | null
+    }
     app__modules__auth__device_models__________1: 'desktop' | 'mcp' | 'phone' | 'webdav' | 'other'
     app__modules__auth__device_models__________2: 'full_client' | 'mcp_readonly' | 'mcp_full'
     'app__modules__auth__device_schemas________-Input': {
@@ -5723,6 +5770,25 @@ export interface operations {
       }
     }
   }
+  '\u5217\u51FA\u8BBF\u95EE\u51ED\u8BC1_api_v1_auth_credentials_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__credentials_api________'][]
+        }
+      }
+    }
+  }
   login_device_api_v1_auth_device_login_post: {
     parameters: {
       query?: never
@@ -5885,6 +5951,33 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MCP______-Output']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__session_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        session_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

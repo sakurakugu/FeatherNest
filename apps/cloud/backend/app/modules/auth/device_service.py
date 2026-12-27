@@ -25,6 +25,12 @@ from app.shared.kernel.config import settings
 
 
 DEVICE_TOKEN_HASH_LENGTH = 64
+凭证类型 = (设备会话类型.mcp, 设备会话类型.webdav)
+
+
+def 查询登录设备() -> Select[用户设备会话]:
+    """设备登录的列出、退出和批量退出使用同一范围。"""
+    return 构建设备会话查询().where(用户设备会话.device_type.not_in(凭证类型))
 
 
 @dataclass(slots=True)
@@ -76,7 +82,7 @@ def 校验设备权限范围(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的设备权限范围")
 
 
-def 构建设备会话查询() -> Select[tuple[用户设备会话]]:
+def 构建设备会话查询() -> Select[用户设备会话]:
     """构造设备会话基础查询。"""
     return select(用户设备会话)
 
@@ -161,7 +167,7 @@ async def 列出用户设备会话(
 ) -> list[用户设备会话]:
     """列出用户设备会话。"""
     result = await db.execute(
-        构建设备会话查询()
+        查询登录设备()
         .order_by(用户设备会话.created_at.desc())
     )
     return list(result.scalars().all())
@@ -262,7 +268,7 @@ async def 按ID吊销设备会话(
 ) -> None:
     """按 ID 吊销设备会话。"""
     result = await db.execute(
-        构建设备会话查询().where(用户设备会话.id == target_session_id)
+        查询登录设备().where(用户设备会话.id == target_session_id)
     )
     session = result.scalar_one_or_none()
     if session is None:
@@ -273,19 +279,14 @@ async def 按ID吊销设备会话(
 async def 吊销全部用户设备会话(
     db: AsyncSession,
     *,
+    include_credentials: bool,
     exclude_session_id: UUID | None = None,
 ) -> int:
-    """吊销当前用户的全部设备会话。"""
-    result = await db.execute(
-        构建设备会话查询()
-    )
-    sessions = list(result.scalars().all())
-    revoked_count = 0
+    """修改密码时一并吊销设备表中的专用凭证，退出其他登录时保留凭证。"""
+    query = 构建设备会话查询() if include_credentials else 查询登录设备()
+    if exclude_session_id is not None:
+        query = query.where(用户设备会话.id != exclude_session_id)
+    sessions = list(await db.scalars(query.where(用户设备会话.revoked_at.is_(None))))
     for session in sessions:
-        if session.revoked_at is not None:
-            continue
-        if exclude_session_id is not None and session.id == exclude_session_id:
-            continue
         await 吊销设备会话(session)
-        revoked_count += 1
-    return revoked_count
+    return len(sessions)

@@ -32,6 +32,14 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
                 await 从设备令牌可选获取当前用户(request, AsyncMock())
         self.assertEqual(error.exception.status_code, 403)
 
+    async def test_WebDAV凭证不能充当设备登录(self):
+        from app.modules.auth.device_models import 设备会话类型
+
+        request = Request({"type": "http", "headers": [(b"authorization", b"Bearer test")]})
+        session = SimpleNamespace(device_type=设备会话类型.webdav, scope=设备会话范围.full_client)
+        with patch("app.shared.auth.device_deps.按令牌获取设备会话", AsyncMock(return_value=session)):
+            self.assertIsNone(await 从设备令牌可选获取当前用户(request, AsyncMock()))
+
     async def test_修改密码同时撤销网页和设备会话(self):
         from app.modules.users.profile import 修改当前用户密码
         user = SimpleNamespace(id="owner", password_hash="old")
@@ -44,7 +52,7 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
             db = AsyncMock()
             await 修改当前用户密码(db, user, body)
         revoke_web.assert_awaited_once_with()
-        revoke_devices.assert_awaited_once_with(db, current_user=user)
+        revoke_devices.assert_awaited_once_with(db, include_credentials=True)
 
     def _构建应用(self):
         class 空结果:

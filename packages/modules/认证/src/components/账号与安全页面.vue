@@ -1,285 +1,159 @@
 <script setup lang="ts">
-import { ArrowLeftBold, Delete } from '@element-plus/icons-vue'
+import { ArrowLeftBold } from '@element-plus/icons-vue'
 import { 获取API错误消息 } from '@feathernest/api'
-import type { LoginSessionInfo } from '@feathernest/domain/auth'
 import {
   使用认证存储,
+  分类访问列表,
+  吊销访问凭证,
+  整理登录会话,
+  整理访问凭证,
+  访问状态,
   撤销所有浏览器会话,
   撤销所有设备会话,
   撤销浏览器会话,
   撤销设备会话,
   获取全部登录会话,
+  获取访问凭证,
+  type 访问分类,
+  type 账号访问项,
 } from '@feathernest/domain/auth'
 import {
   AppIconButton,
   RefreshButton,
   SortDirectionIcon,
-  比较中文自然顺序 as 比较会话文本,
+  比较中文自然顺序,
   补足刷新时长,
 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
-import {
-  ElButton,
-  ElIcon,
-  ElMessage,
-  ElPopconfirm,
-  ElSkeleton,
-} from 'element-plus'
+import { ElButton, ElIcon, ElMessage, ElPopconfirm, ElSkeleton } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AccountProfilePanel from './账号资料面板.vue'
 
-type SessionTableItem = LoginSessionInfo
-
 const props = withDefaults(
   defineProps<{
-    infoTitle?: string
     showBack?: boolean
     backTo?: string
     sessionEndRedirect?: RouteLocationRaw
   }>(),
   {
-    infoTitle:
-      '这里同时管理浏览器 Cookie 登录与原生设备令牌会话。浏览器会话按当前账号的登录记录展示。',
     showBack: false,
     backTo: '/',
     sessionEndRedirect: () => ({ path: '/' }),
   },
 )
-
+const emit = defineEmits<{ 'active-device-count-change': [count: number] }>()
 const profilePanel = ref<InstanceType<typeof AccountProfilePanel> | null>(null)
-
 const auth = 使用认证存储()
 const router = useRouter()
 const loading = ref(true)
 const refreshing = ref(false)
-const revokingSessionId = ref<string | null>(null)
-const revokingAll = ref(false)
-const 显示历史会话 = ref(false)
-const sessions = ref<SessionTableItem[]>([])
-const sessionGridColumns = 'minmax(190px, 1.4fr) 120px minmax(150px, 1fr) 150px 150px 64px'
-type SessionSortField = 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
-const 会话排序字段 = ref<SessionSortField | ''>('')
-const 会话排序方向 = ref<'asc' | 'desc'>('desc')
+const 操作中 = ref('')
+const 显示历史 = ref(false)
+const 当前分类 = ref<访问分类>('all')
+const 记录 = ref<账号访问项[]>([])
+const 列表 = computed(() => 分类访问列表(记录.value, 当前分类.value, 显示历史.value))
+const 其他登录数 = computed(() => 列表.value.activeLogins.filter((row) => !row.current).length)
+const 列定义 = [
+  { key: 'name', label: '名称' },
+  { key: 'scope', label: '权限范围' },
+  { key: 'client', label: '客户端与 IP' },
+  { key: 'last_used_at', label: '最近使用' },
+  { key: 'expires_at', label: '过期时间' },
+] as const
+type 排序字段 = (typeof 列定义)[number]['key']
+const 排序 = ref<{ key: 排序字段; direction: 'asc' | 'desc' } | null>(null)
 
-const activeSessions = computed(() => sessions.value.filter(isActive))
-const historicalSessions = computed(() => sessions.value.filter((session) => !isActive(session)))
-const emit = defineEmits<{ 'active-device-count-change': [count: number] }>()
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '未记录'
-  }
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+function 切换排序(key: 排序字段) {
+  if (排序.value?.key !== key) 排序.value = { key, direction: 'asc' }
+  else if (排序.value.direction === 'asc') 排序.value.direction = 'desc'
+  else 排序.value = null
 }
 
-function 切换会话排序(field: SessionSortField) {
-  if (会话排序字段.value !== field) {
-    会话排序字段.value = field
-    会话排序方向.value = 'asc'
-  } else if (会话排序方向.value === 'asc') {
-    会话排序方向.value = 'desc'
-  } else {
-    会话排序字段.value = ''
-    会话排序方向.value = 'desc'
-  }
-}
-
-function 重置会话排序() {
-  会话排序字段.value = ''
-  会话排序方向.value = 'desc'
-}
-
-function 会话排序已启用() {
-  return Boolean(会话排序字段.value)
-}
-
-function 重置当前会话排序() {
-  if (!会话排序字段.value) {
-    return
-  }
-  重置会话排序()
-}
-
-function 会话排序图标(field: SessionSortField) {
-  if (会话排序字段.value !== field) {
-    return ''
-  }
-  return 会话排序方向.value
-}
-
-function 比较会话时间(left: string, right: string) {
-  const leftTime = new Date(left).getTime()
-  const rightTime = new Date(right).getTime()
-  return leftTime - rightTime
-}
-
-const 排序后会话列表 = computed(() => {
-  if (!会话排序字段.value) {
-    return sessions.value
-  }
-  const direction = 会话排序方向.value === 'asc' ? 1 : -1
-  return [...sessions.value].sort((left, right) => {
-    let result = 0
-    switch (会话排序字段.value) {
-      case 'device_name':
-        result = 比较会话文本(left.device_name, right.device_name)
-        break
-      case 'scope':
-        result = 比较会话文本(formatScopeLabel(left), formatScopeLabel(right))
-        break
-      case 'platform':
-        result = 比较会话文本(left.platform || '', right.platform || '')
-        break
-      case 'last_used_at':
-        if (!left.last_used_at && !right.last_used_at) break
-        if (!left.last_used_at) return 1
-        if (!right.last_used_at) return -1
-        result = 比较会话时间(left.last_used_at, right.last_used_at)
-        break
-      case 'expires_at':
-        result = 比较会话时间(left.expires_at, right.expires_at)
-        break
+const 排序后列表 = computed(() => {
+  const { key, direction } = 排序.value ?? { key: 'last_used_at', direction: 'desc' }
+  const factor = direction === 'asc' ? 1 : -1
+  return [...列表.value.rows].sort((a, b) => {
+    let diff = 0
+    if (key === 'last_used_at' || key === 'expires_at') {
+      const left = a.source[key]
+      const right = b.source[key]
+      if (left && right) diff = Date.parse(left) - Date.parse(right)
+      else if (left || right) return left ? -1 : 1
+    } else {
+      diff = 比较中文自然顺序(a[key] ?? '', b[key] ?? '')
     }
-    return (
-      result * direction ||
-      比较会话文本(left.device_name, right.device_name) * direction ||
-      left.id.localeCompare(right.id)
-    )
+    return diff * factor || Date.parse(b.source.created_at) - Date.parse(a.source.created_at)
   })
 })
 
-function formatDeviceTypeLabel(deviceType: SessionTableItem['device_type']): string {
-  if (deviceType === 'browser') {
-    return '浏览器'
-  }
-  if (deviceType === 'desktop') {
-    return '桌面端'
-  }
-  if (deviceType === 'phone') {
-    return '手机端'
-  }
-  if (deviceType === 'mcp') {
-    return 'MCP 令牌'
-  }
-  if (deviceType === 'webdav') {
-    return 'WebDAV 同步'
-  }
-  return '其他设备'
+function 格式化时间(value: string) {
+  return new Date(value).toLocaleString('zh-CN', { hour12: false })
 }
 
-function formatScopeLabel(session: SessionTableItem): string {
-  if (session.kind === 'browser') {
-    return '浏览器 Cookie'
-  }
-  if (session.device_type === 'webdav') {
-    return 'WebDAV 完整读写'
-  }
-  if (session.scope === 'mcp_readonly') {
-    return 'MCP 只读'
-  }
-  if (session.scope === 'mcp_full') {
-    return 'MCP 读写'
-  }
-  return '完整客户端权限'
-}
-
-function formatPlatformDetail(session: SessionTableItem): string {
-  if (session.kind === 'browser') {
-    return session.last_ip || '未记录 IP'
-  }
-  return session.client_version || '未记录版本'
-}
-
-function isRevoked(session: SessionTableItem): boolean {
-  return session.kind === 'device' && Boolean(session.revoked_at)
-}
-
-function isExpired(session: SessionTableItem): boolean {
-  return session.kind === 'device' && new Date(session.expires_at).getTime() <= Date.now()
-}
-
-function isActive(session: SessionTableItem): boolean {
-  if (session.kind === 'browser') {
-    return new Date(session.expires_at).getTime() > Date.now()
-  }
-  return !session.revoked_at && !isExpired(session)
-}
-
-function canRevoke(session: SessionTableItem): boolean {
-  return session.kind === 'browser' || !session.revoked_at
-}
-
-async function 刷新账号数据() {
-  await loadSessions({ silent: true })
-}
-
-async function loadSessions(options: { silent?: boolean } = {}) {
-  const { silent = false } = options
-  const 开始时刻 = performance.now()
-  if (silent) {
-    refreshing.value = true
-  } else {
-    loading.value = true
-  }
-
+async function 加载列表() {
+  const start = performance.now()
+  refreshing.value = !loading.value
   try {
-    const data = await 获取全部登录会话()
-    sessions.value = data
-    emit('active-device-count-change', data.filter(isActive).length)
+    const [logins, credentials] = await Promise.all([获取全部登录会话(), 获取访问凭证()])
+    记录.value = [...logins.map(整理登录会话), ...credentials.map(整理访问凭证)]
+    emit('active-device-count-change', 列表.value.activeLogins.length)
   } catch (error) {
-    ElMessage.error(获取API错误消息(error, '加载登录会话失败'))
+    ElMessage.error(获取API错误消息(error, '加载登录会话和访问凭证失败'))
   } finally {
-    await 补足刷新时长(开始时刻)
+    await 补足刷新时长(start)
     loading.value = false
     refreshing.value = false
   }
 }
 
-function handleBack() {
-  if (props.showBack) {
-    void router.push(props.backTo)
-  }
+function 确认提示(row: 账号访问项) {
+  if (row.category === 'credential')
+    return `确认吊销「${row.name}」？使用该凭证的客户端将无法继续访问。`
+  return row.current ? '确认退出当前登录？' : `确认退出「${row.name}」的登录？`
 }
 
-async function handleRevoke(session: SessionTableItem) {
-  revokingSessionId.value = session.id
+async function 撤销记录(row: 账号访问项) {
+  操作中.value = row.key
   try {
-    if (session.is_current) {
+    if (row.category === 'credential') {
+      await 吊销访问凭证(row.source)
+      ElMessage.success('访问凭证已吊销')
+    } else {
+      const session = row.source
       if (session.kind === 'browser') {
-        await auth.登出()
+        if (row.current) await auth.登出()
+        else await 撤销浏览器会话(session.id)
       } else {
         await 撤销设备会话(session.id)
-        auth.清除会话()
+        if (row.current) auth.清除会话()
       }
-      ElMessage.success('当前登录已退出')
-      await router.replace(props.sessionEndRedirect)
-      return
+      ElMessage.success(row.current ? '当前登录已退出' : '登录会话已退出')
+      if (row.current) {
+        await router.replace(props.sessionEndRedirect)
+        return
+      }
     }
-    if (session.kind === 'browser') {
-      await 撤销浏览器会话(session.id)
-    } else {
-      await 撤销设备会话(session.id)
-    }
-    ElMessage.success(session.kind === 'browser' ? '浏览器会话已退出' : '设备会话已吊销')
-    await loadSessions({ silent: true })
+    await 加载列表()
   } catch (error) {
-    ElMessage.error(获取API错误消息(error, '退出登录会话失败'))
+    ElMessage.error(
+      获取API错误消息(error, row.category === 'credential' ? '吊销凭证失败' : '退出登录失败'),
+    )
   } finally {
-    revokingSessionId.value = null
+    操作中.value = ''
   }
 }
 
-async function handleRevokeAll() {
-  revokingAll.value = true
+async function 退出其他登录() {
+  操作中.value = 'all'
   try {
-    await Promise.all([撤销所有设备会话(), 撤销所有浏览器会话()])
-    ElMessage.success('其他登录会话已全部退出')
-    await loadSessions({ silent: true })
-  } catch (error) {
-    ElMessage.error(获取API错误消息(error, '批量退出登录会话失败'))
+    const results = await Promise.allSettled([撤销所有设备会话(), 撤销所有浏览器会话()])
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed) ElMessage.error(获取API错误消息(failed.reason, '部分登录未能退出，请刷新核对'))
+    else ElMessage.success('其他登录会话已全部退出')
+    await 加载列表()
   } finally {
-    revokingAll.value = false
+    操作中.value = ''
   }
 }
 
@@ -287,7 +161,7 @@ onMounted(async () => {
   try {
     await auth.需要时恢复用户()
     profilePanel.value?.syncFormFromUser()
-    await loadSessions()
+    await 加载列表()
   } finally {
     loading.value = false
   }
@@ -298,170 +172,152 @@ onMounted(async () => {
   <div class="manager-page account-manager">
     <header class="manager-head">
       <div class="account-head-main">
-        <AppIconButton v-if="showBack" class="account-back" label="返回上一层" @click="handleBack">
+        <AppIconButton
+          v-if="showBack"
+          class="account-back"
+          label="返回上一层"
+          @click="router.push(backTo)"
+        >
           <ArrowLeftBold />
         </AppIconButton>
         <div>
           <h1>账号与安全</h1>
           <p>
-            资料、密码与登录会话 · {{ activeSessions.length }} 个有效，{{
-              historicalSessions.length
-            }}
-            个历史
+            当前有效 · {{ 列表.activeLogins.length }} 个登录会话 ·
+            {{ 列表.activeCredentials.length }} 个访问凭证
           </p>
         </div>
       </div>
       <div class="manager-head-actions">
-        <RefreshButton :loading="refreshing" @click="刷新账号数据" />
+        <RefreshButton :loading="refreshing" @click="加载列表" />
       </div>
     </header>
-
     <div class="account-body">
       <ElSkeleton :loading="loading" animated class="account-skeleton">
         <div class="account-content">
           <AccountProfilePanel ref="profilePanel" :session-end-redirect="sessionEndRedirect" />
-
           <section class="manager-panel sessions-panel">
-            <header class="sessions-header">
-              <span>登录会话</span>
+            <header class="manager-tabs-row sessions-header">
+              <nav class="manager-tabs" aria-label="登录会话和访问凭证">
+                <button
+                  v-for="tab in 列表.tabs"
+                  :key="tab.value"
+                  type="button"
+                  class="manager-tab"
+                  :class="{ 'is-active': 当前分类 === tab.value }"
+                  :aria-pressed="当前分类 === tab.value"
+                  @click="当前分类 = tab.value"
+                >
+                  {{ tab.label }} <small>{{ tab.count }}</small>
+                </button>
+              </nav>
               <div class="sessions-actions">
-                <span class="state-chip"> <i />当前有效 {{ activeSessions.length }} 个 </span>
-                <ElButton text size="small" @click="显示历史会话 = !显示历史会话">
-                  {{ 显示历史会话 ? '隐藏历史' : `查看历史 ${historicalSessions.length}` }}
+                <ElButton
+                  text
+                  size="small"
+                  :disabled="!显示历史 && !列表.historicalCount"
+                  @click="显示历史 = !显示历史"
+                >
+                  {{ 显示历史 ? '隐藏历史' : `查看历史 ${列表.historicalCount}` }}
                 </ElButton>
-                <ElButton v-if="会话排序已启用()" text size="small" @click="重置当前会话排序">
-                  默认排序
-                </ElButton>
+                <ElButton v-if="排序" text size="small" @click="排序 = null">默认排序</ElButton>
                 <ElPopconfirm
-                  v-if="activeSessions.length > 0"
-                  title="确认退出其他全部登录会话？当前会话会保留。"
-                  width="280"
-                  @confirm="handleRevokeAll"
+                  v-if="当前分类 !== 'credential' && 其他登录数"
+                  :title="`确认退出其他 ${其他登录数} 个登录会话？当前登录和所有访问凭证都会保留。`"
+                  width="290"
+                  @confirm="退出其他登录"
                 >
                   <template #reference>
-                    <ElButton type="danger" plain size="small" :loading="revokingAll">
-                      <ElIcon><Delete /></ElIcon>
-                      <span>退出其他全部登录</span>
+                    <ElButton
+                      type="danger"
+                      plain
+                      size="small"
+                      :disabled="!!操作中"
+                      :loading="操作中 === 'all'"
+                    >
+                      退出其他登录
                     </ElButton>
                   </template>
                 </ElPopconfirm>
               </div>
             </header>
-
-            <p class="sessions-tip">{{ infoTitle }}</p>
-
             <div class="sessions-scroll">
-              <div v-if="!sessions.length" class="manager-empty">暂无登录会话记录</div>
-              <div v-else-if="!显示历史会话 && !activeSessions.length" class="manager-empty">
-                暂无有效登录会话
+              <div v-if="!排序后列表.length" class="manager-empty">
+                暂无{{ 显示历史 ? '' : '有效'
+                }}{{
+                  当前分类 === 'credential'
+                    ? '访问凭证'
+                    : 当前分类 === 'login'
+                      ? '登录会话'
+                      : '记录'
+                }}
               </div>
               <div v-else class="manager-table sessions-table">
-                <div
-                  class="manager-row manager-row-head"
-                  :style="{ '--manager-grid-columns': sessionGridColumns }"
-                >
+                <div class="manager-row manager-row-head">
                   <button
+                    v-for="column in 列定义"
+                    :key="column.key"
                     type="button"
                     class="manager-sort-heading"
-                    :class="{ 'is-active': 会话排序字段 === 'device_name' }"
-                    @click="切换会话排序('device_name')"
+                    :class="{ 'is-active': 排序?.key === column.key }"
+                    @click="切换排序(column.key)"
                   >
-                    <span>设备</span>
-                    <ElIcon><SortDirectionIcon :direction="会话排序图标('device_name')" /></ElIcon>
-                  </button>
-                  <button
-                    type="button"
-                    class="manager-sort-heading"
-                    :class="{ 'is-active': 会话排序字段 === 'scope' }"
-                    @click="切换会话排序('scope')"
-                  >
-                    <span>权限范围</span>
-                    <ElIcon><SortDirectionIcon :direction="会话排序图标('scope')" /></ElIcon>
-                  </button>
-                  <button
-                    type="button"
-                    class="manager-sort-heading"
-                    :class="{ 'is-active': 会话排序字段 === 'platform' }"
-                    @click="切换会话排序('platform')"
-                  >
-                    <span>平台信息</span>
-                    <ElIcon><SortDirectionIcon :direction="会话排序图标('platform')" /></ElIcon>
-                  </button>
-                  <button
-                    type="button"
-                    class="manager-sort-heading"
-                    :class="{ 'is-active': 会话排序字段 === 'last_used_at' }"
-                    @click="切换会话排序('last_used_at')"
-                  >
-                    <span>最近活跃</span>
-                    <ElIcon><SortDirectionIcon :direction="会话排序图标('last_used_at')" /></ElIcon>
-                  </button>
-                  <button
-                    type="button"
-                    class="manager-sort-heading"
-                    :class="{ 'is-active': 会话排序字段 === 'expires_at' }"
-                    @click="切换会话排序('expires_at')"
-                  >
-                    <span>过期时间</span>
-                    <ElIcon><SortDirectionIcon :direction="会话排序图标('expires_at')" /></ElIcon>
+                    <span>{{ column.label }}</span>
+                    <ElIcon
+                      ><SortDirectionIcon
+                        :direction="排序?.key === column.key ? 排序.direction : ''"
+                    /></ElIcon>
                   </button>
                   <div class="manager-fixed-actions"><span>操作</span></div>
                 </div>
-
-                <div
-                  v-for="session in 排序后会话列表.filter((item) => 显示历史会话 || isActive(item))"
-                  :key="session.id"
-                  class="manager-row"
-                  :style="{ '--manager-grid-columns': sessionGridColumns }"
-                >
+                <div v-for="row in 排序后列表" :key="row.key" class="manager-row">
                   <div class="device-cell">
                     <div class="device-name-row">
-                      <strong class="manager-truncate">{{ session.device_name }}</strong>
-                      <span v-if="session.is_current" class="soft-tag is-success">当前</span>
-                      <span v-if="isRevoked(session)" class="soft-tag is-muted">已吊销</span>
-                      <span v-else-if="isExpired(session)" class="soft-tag is-warning">已过期</span>
+                      <strong class="manager-truncate" :title="row.name">{{ row.name }}</strong>
+                      <span v-if="row.current" class="soft-tag is-success">当前</span>
+                      <span
+                        v-if="访问状态(row) !== '有效'"
+                        class="soft-tag"
+                        :class="row.revoked ? 'is-muted' : 'is-warning'"
+                        >{{ 访问状态(row) }}</span
+                      >
                     </div>
-                    <span class="device-meta">{{
-                      formatDeviceTypeLabel(session.device_type)
+                    <span class="device-meta" :title="row.type">{{ row.type }}</span>
+                  </div>
+                  <div class="access-detail">
+                    <span class="manager-truncate" :title="row.scope">{{ row.scope }}</span>
+                  </div>
+                  <div
+                    class="access-detail client-detail"
+                    :class="{ 'is-empty': !row.client && !row.source.last_ip }"
+                  >
+                    <span class="manager-truncate" :title="row.client || undefined">{{
+                      row.client || '—'
+                    }}</span>
+                    <span v-if="row.source.last_ip" class="manager-muted manager-truncate">{{
+                      row.source.last_ip
                     }}</span>
                   </div>
-
-                  <span
-                    class="soft-tag"
-                    :class="session.kind === 'browser' ? 'is-muted' : 'is-primary'"
-                  >
-                    {{ formatScopeLabel(session) }}
-                  </span>
-
-                  <div class="platform-line">
-                    <span class="manager-truncate">{{ session.platform || '未记录平台' }}</span>
-                    <span class="manager-muted">· {{ formatPlatformDetail(session) }}</span>
-                  </div>
-
-                  <span class="manager-date">{{ formatDateTime(session.last_used_at) }}</span>
-                  <span class="manager-date">{{ formatDateTime(session.expires_at) }}</span>
-
+                  <span class="manager-date" data-label="最近使用">{{
+                    row.source.last_used_at ? 格式化时间(row.source.last_used_at) : '暂无记录'
+                  }}</span>
+                  <span class="manager-date" data-label="过期时间">{{
+                    row.source.expires_at ? 格式化时间(row.source.expires_at) : '长期有效'
+                  }}</span>
                   <div class="manager-fixed-actions">
-                    <div class="manager-ops">
-                      <ElPopconfirm
-                        v-if="canRevoke(session)"
-                        :title="session.is_current ? '确认退出当前登录？' : '确认退出该登录会话？'"
-                        width="240"
-                        @confirm="handleRevoke(session)"
-                      >
-                        <template #reference>
-                          <button
-                            type="button"
-                            class="manager-delete"
-                            :title="session.is_current ? '退出当前登录' : '吊销该会话'"
-                            :disabled="revokingSessionId === session.id"
-                          >
-                            <ElIcon><Delete /></ElIcon>
-                          </button>
-                        </template>
-                      </ElPopconfirm>
-                      <span v-else class="manager-muted">已失效</span>
-                    </div>
+                    <ElPopconfirm
+                      v-if="访问状态(row) === '有效'"
+                      :title="确认提示(row)"
+                      width="280"
+                      @confirm="撤销记录(row)"
+                    >
+                      <template #reference>
+                        <button type="button" class="access-action" :disabled="!!操作中">
+                          {{ row.category === 'credential' ? '吊销' : '退出' }}
+                        </button>
+                      </template>
+                    </ElPopconfirm>
+                    <span v-else class="manager-muted">已失效</span>
                   </div>
                 </div>
               </div>
@@ -519,20 +375,17 @@ onMounted(async () => {
 
 .sessions-panel {
   padding: 14px 16px 8px;
+  container-type: inline-size;
 }
 
 .sessions-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--manager-line);
+  margin-top: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 
-.sessions-header > span:first-child {
-  color: var(--manager-ink);
-  font-size: 12.5px;
-  font-weight: 500;
+.sessions-header .manager-tabs {
+  flex: 1 0 230px;
 }
 
 .sessions-actions {
@@ -550,41 +403,6 @@ onMounted(async () => {
   font-size: 11.5px;
 }
 
-.state-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border: 1px solid var(--manager-line);
-  border-radius: 999px;
-  color: var(--manager-ink-2);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.state-chip i {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--manager-muted);
-}
-
-.state-chip.is-success {
-  color: var(--manager-success);
-}
-
-.state-chip.is-success i {
-  background: var(--manager-success);
-}
-
-.sessions-tip {
-  margin: 9px 0 0;
-  color: var(--manager-placeholder);
-  font-size: 10.5px;
-  line-height: 1.6;
-}
-
 .sessions-scroll {
   max-height: 440px;
   overflow: auto;
@@ -593,7 +411,9 @@ onMounted(async () => {
 }
 
 .sessions-table {
-  min-width: 900px;
+  --manager-grid-columns: minmax(155px, 1.1fr) minmax(165px, 1.25fr) minmax(127px, 1fr) 142px 142px
+    50px;
+  min-width: 890px;
 }
 
 .device-cell {
@@ -653,23 +473,82 @@ onMounted(async () => {
   color: var(--manager-muted);
 }
 
-.soft-tag.is-primary {
-  border-color: color-mix(in srgb, var(--el-color-primary) 26%, transparent);
-  color: var(--el-color-primary);
-}
-
-.platform-line {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.access-detail {
+  display: grid;
+  gap: 3px;
   min-width: 0;
-  color: var(--manager-ink-2);
   font-size: 11.5px;
-  white-space: nowrap;
+  color: var(--manager-ink-2);
 }
 
-.platform-line > span:last-child {
-  flex: none;
+.access-detail .manager-muted {
+  font-size: 10.5px;
+}
+
+.access-action {
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: var(--manager-danger, var(--el-color-danger));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.access-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@container (max-width: 640px) {
+  .sessions-table {
+    min-width: 0;
+  }
+
+  .sessions-table .manager-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    padding: 12px 0;
+  }
+
+  .sessions-table .manager-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+
+  .sessions-table .manager-row-head .manager-fixed-actions,
+  .client-detail.is-empty {
+    display: none;
+  }
+
+  .sessions-table .manager-fixed-actions {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    box-shadow: none;
+  }
+
+  .access-detail,
+  .sessions-table .manager-date {
+    grid-column: 1 / -1;
+  }
+
+  .access-detail .manager-truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .client-detail,
+  .sessions-table .manager-date {
+    font-size: 11px;
+    color: var(--manager-muted);
+  }
+
+  .sessions-table .manager-date::before {
+    content: attr(data-label);
+    margin-right: 8px;
+  }
 }
 
 @media (max-width: 760px) {
@@ -697,8 +576,12 @@ onMounted(async () => {
   }
 
   .sessions-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
+    padding-bottom: 6px;
+  }
+
+  .sessions-header .manager-tabs {
+    flex-basis: 100%;
+    gap: 15px;
   }
 
   .sessions-actions {

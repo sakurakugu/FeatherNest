@@ -115,7 +115,7 @@ async function handleLogout() {
     <section class="manager-panel security-panel">
       <header>
         <span>修改密码</span>
-        <span class="manager-muted">更新后需要重新登录</span>
+        <span class="manager-muted">修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效</span>
       </header>
 
       <ElForm class="manager-form" label-position="top" @submit.prevent="handleChangePassword">
@@ -172,6 +172,7 @@ async function handleLogout() {
 }
 
 .manager-panel > header > span:first-child {
+  flex: none;
   color: var(--manager-ink);
   font-size: 12.5px;
   font-weight: 500;

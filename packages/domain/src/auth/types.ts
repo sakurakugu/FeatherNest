@@ -1,3 +1,8 @@
+import type { paths } from '@feathernest/api/generated/system'
+
+export type AccessCredentialInfo =
+  paths['/auth/credentials']['get']['responses'][200]['content']['application/json'][number]
+
 export interface AuthUser {
   id: string
   username: string
@@ -94,6 +99,7 @@ export interface DeviceLoginPayload extends LoginPayload {
 }
 
 export interface DeviceSessionListItem extends DeviceSessionInfo {
+  device_type: Exclude<DeviceSessionType, 'webdav' | 'mcp'>
   kind: 'device'
   is_current: boolean
 }

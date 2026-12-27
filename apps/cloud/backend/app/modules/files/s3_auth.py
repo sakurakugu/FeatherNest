@@ -17,6 +17,7 @@ from botocore.credentials import Credentials
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 
+from app.modules.files.credential_activity import 记录凭证访问
 from app.modules.files.models import FileCredential, FileFolder, FileSpace
 from app.shared.kernel.config import settings
 
@@ -171,6 +172,7 @@ async def 认证S3请求(request, db) -> S3Principal:
         raise S3Error("InvalidAccessKeyId", "访问密钥不存在、已吊销或入口目录不可用", 403)
     credential, space, root = row
     now = datetime.now(timezone.utc)
+    parent = None
     if credential.expires_at is not None:
         token = query.get("X-Amz-Security-Token", request.headers.get("x-amz-security-token", ""))
         if credential.expires_at <= now or not secrets.compare_digest(hashlib.sha256(token.encode()).hexdigest(), credential.session_token_hash or ""):
@@ -211,10 +213,10 @@ async def 认证S3请求(request, db) -> S3Principal:
     for component in scope[1:]:
         signing_key = hmac.new(signing_key, component.encode(), hashlib.sha256).digest()
     request.state.s3_signing_key = signing_key
-    if (
-        credential.last_used_at is None
-        or (datetime.now(timezone.utc) - credential.last_used_at).total_seconds() > 300
-    ):
-        credential.last_used_at = datetime.now(timezone.utc)
+    # 临时令牌的使用也计入签发它的长期密钥。
+    changed = 记录凭证访问(credential, request)
+    if parent is not None:
+        changed = 记录凭证访问(parent, request) or changed
+    if changed:
         await db.commit()
     return S3Principal(credential, space, root)

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -19,7 +19,9 @@ from app.modules.users.models import 用户
 from app.shared.auth.basic import Basic用户名, 解析Basic认证
 from app.shared.auth.deps import 获取当前用户
 from app.shared.db.session import get_db
+from app.shared.db.timestamps import utcnow
 from app.shared.kernel.logger import get_logger
+from .credential_activity import 记录凭证访问
 from .folders import get_folder_or_404, 列出用户文件夹, 构建文件夹完整路径
 from .git_models import GitChange, GitCredential, GitRepository, 主分支, 登记目录变更
 from .git_store import git, 准备仓库, 包上限, 合并待提交
@@ -54,6 +56,15 @@ class GitRestore(GitRevision):
     head: str = Field(pattern="^[0-9a-f]{40}$")
 
 
+def 吊销仓库令牌(repo_id: UUID):
+    """统一保留单个吊销和停用仓库时的凭证历史。"""
+    return (
+        update(GitCredential)
+        .where(GitCredential.repo_id == repo_id, GitCredential.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+
+
 async def 锁定仓库(db, repo_id):
     repo = await db.scalar(select(GitRepository).filter_by(id=repo_id).with_for_update())
     if not repo:
@@ -64,7 +75,9 @@ async def 锁定仓库(db, repo_id):
 @router.get("")
 async def 仓库列表(db: AsyncSession = Depends(get_db), user: 用户 = Depends(获取当前用户)):
     folders = {f.id: f for f in await 列出用户文件夹(db, user)}
-    tokens = list(await db.scalars(select(GitCredential).order_by(GitCredential.created_at)))
+    tokens = list(await db.scalars(
+        select(GitCredential).where(GitCredential.revoked_at.is_(None)).order_by(GitCredential.created_at)
+    ))
     pending = dict(
         (
             await db.execute(select(GitChange.repo_id, func.count()).group_by(GitChange.repo_id))
@@ -125,7 +138,7 @@ async def 设置仓库状态(repo_id: UUID, enabled: bool, db: AsyncSession = De
     if enabled:
         await db.run_sync(登记目录变更, repo)
     else:
-        await db.execute(delete(GitCredential).filter_by(repo_id=repo_id))
+        await db.execute(吊销仓库令牌(repo_id))
     await db.commit()
     logger.info("已更新 Git 映射：repo=%s enabled=%s", repo.name, enabled)
 
@@ -136,7 +149,9 @@ async def 生成令牌(repo_id: UUID, body: GitTokenCreate, db: AsyncSession = D
     if not repo.enabled:
         raise HTTPException(409, "请先启用仓库")
     # 在仓库锁内判重，使用与登录相同的 Unicode 大小写规则。
-    labels = await db.scalars(select(GitCredential.label).where(GitCredential.repo_id == repo.id))
+    labels = await db.scalars(
+        select(GitCredential.label).where(GitCredential.repo_id == repo.id, GitCredential.revoked_at.is_(None))
+    )
     if any(label.strip().casefold() == body.label.casefold() for label in labels):
         raise HTTPException(409, "该仓库已使用此 Git 用户名（不区分大小写）")
     value = "fng_" + secrets.token_urlsafe(32)
@@ -157,7 +172,7 @@ async def 生成令牌(repo_id: UUID, body: GitTokenCreate, db: AsyncSession = D
 @router.delete("/{repo_id}/tokens/{token_id}", status_code=204)
 async def 吊销令牌(repo_id: UUID, token_id: UUID, db: AsyncSession = Depends(get_db)):
     await 锁定仓库(db, repo_id)
-    await db.execute(delete(GitCredential).filter_by(repo_id=repo_id, id=token_id))
+    await db.execute(吊销仓库令牌(repo_id).where(GitCredential.id == token_id))
     await db.commit()
     logger.info("已吊销 Git 仓库令牌：repo=%s id=%s", repo_id, token_id)
 
@@ -307,10 +322,11 @@ async def 认证仓库(db, name, auth, write, *, lock=False):
     if auth and all(auth):
         username, password = auth
         stmt = (
-            select(GitRepository, GitCredential.label, GitCredential.read_only)
+            select(GitRepository, GitCredential)
             .join(GitCredential, GitCredential.repo_id == GitRepository.id)
             .where(
                 GitRepository.enabled,
+                GitCredential.revoked_at.is_(None),
                 func.lower(GitRepository.name) == name.lower(),
                 GitCredential.digest == hashlib.sha256(password.encode()).hexdigest(),
             )
@@ -318,10 +334,10 @@ async def 认证仓库(db, name, auth, write, *, lock=False):
         if lock:
             stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = (await db.execute(stmt)).first()
-        if result and username.casefold() == result.label.strip().casefold():
-            if write and result.read_only:
+        if result and username.casefold() == result[1].label.strip().casefold():
+            if write and result[1].read_only:
                 raise HTTPException(403, "该令牌只允许读取")
-            return result[0]
+            return result
         logger.warning("Git 仓库认证失败，请核对用户名和令牌：repo=%s", name)
     raise HTTPException(
         401, "请使用令牌名称作为用户名、仓库令牌作为密码", headers={"WWW-Authenticate": Git认证域}
@@ -369,7 +385,8 @@ async def 智能协议(
     body = b"" if advertise else await 读取请求(request)
     if write and not advertise:
         await 锁定文件事务(db)
-    repo = await 认证仓库(db, name, auth, write, lock=True)
+    repo, credential = await 认证仓库(db, name, auth, write, lock=True)
+    记录凭证访问(credential, request)
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
         await 准备仓库(db, repo, path)

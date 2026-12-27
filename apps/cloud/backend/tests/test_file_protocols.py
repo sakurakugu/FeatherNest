@@ -30,6 +30,13 @@ from starlette.responses import JSONResponse
 from app.shared.db import model_registry  # noqa: F401
 from app.shared.db.session import Base, get_db
 from app.shared.auth.deps import 获取当前用户
+from app.modules.auth.credentials_api import router as credentials_router
+from app.modules.auth.device_api import router as device_router
+from app.modules.auth.device_models import 设备会话类型, 设备会话范围
+from app.modules.auth.device_service import 创建设备会话
+from app.modules.auth.mcp_api import router as mcp_router
+from app.modules.auth.webdav_api import router as webdav_router
+from app.shared.auth.device_deps import 获取当前设备会话可选
 from app.modules.files.api import router as files_router
 from app.modules.files.errors import FileError
 from app.modules.files.git_api import router as git_router, http_router
@@ -604,6 +611,67 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         token = await self.client.post(self.repo + "/tokens", json={"label": "Obsidian"})
         self.assertEqual(token.status_code, 201)
         self.auth = ("Obsidian", token.text)
+
+    @patch("app.modules.auth.device_service.新手机默认接收", return_value=True)
+    async def test_凭证汇总与登录隔离(self, _默认接收):
+        for router in (credentials_router, device_router, mcp_router, webdav_router):
+            self.app.include_router(router, prefix="/api/v1")
+        async with self.sessions() as db:
+            sessions = {}
+            for kind in ("desktop", "phone", "webdav", "mcp"):
+                result = await 创建设备会话(
+                    db,
+                    device_name=kind,
+                    device_type=设备会话类型(kind),
+                    scope=设备会话范围.mcp_readonly if kind == "mcp" else 设备会话范围.full_client,
+                    webdav_root_folder_id=self.folder.id if kind == "webdav" else None,
+                    mcp_modules=["files"] if kind == "mcp" else None,
+                )
+                sessions[kind] = result.session
+            await db.commit()
+        self.app.dependency_overrides[获取当前设备会话可选] = lambda: sessions["phone"]
+        await self.开启仓库()
+        login = "/api/v1/auth/device/sessions"
+        credentials = "/api/v1/auth/credentials"
+        info = "/git/notes.git/info/refs?service=git-upload-pack"
+        self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 200)
+        self.assertEqual((await self.s3("PUT", "demo.txt", content=b"demo")).status_code, 200)
+        response = await self.client.get(credentials)
+        self.assertEqual(response.status_code, 200, response.text)
+        items = {item["protocol"]: item for item in response.json()}
+        self.assertEqual(set(items), {"s3", "git", "webdav", "mcp"})
+        for key in ("digest", "encrypted_secret", "token_hash", "access_key_id", self.auth[1]):
+            self.assertNotIn(key, response.text)
+        for kind in ("s3", "git", "webdav"):
+            self.assertIn(self.folder.name, items[kind]["target"])
+        for kind in ("s3", "git"):
+            self.assertTrue(items[kind]["last_used_at"])
+            self.assertTrue(items[kind]["last_ip"])
+            self.assertTrue(items[kind]["last_user_agent"])
+            self.assertIsNone(items[kind]["expires_at"])
+        self.assertEqual(items["mcp"]["target"], "文件")
+        self.assertTrue(items["mcp"]["read_only"])
+        self.assertIsNone(items["mcp"]["last_used_at"])
+        self.assertEqual((await self.client.delete(login + "/" + items["mcp"]["id"])).status_code, 404)
+        self.assertEqual((await self.client.delete(login)).status_code, 204)
+        logins = {row["device_type"]: row for row in (await self.client.get(login)).json()}
+        self.assertEqual(set(logins), {"desktop", "phone"})
+        self.assertTrue(logins["phone"]["is_current"])
+        self.assertIsNone(logins["phone"]["revoked_at"])
+        self.assertTrue(logins["desktop"]["revoked_at"])
+        self.assertFalse(any(row["revoked_at"] for row in (await self.client.get(credentials)).json()))
+        for kind, base in (
+            ("git", self.repo + "/tokens/"),
+            ("s3", "/api/v1/files/protocols/credentials/"),
+            ("mcp", "/api/v1/auth/mcp/token/"),
+            ("webdav", "/api/v1/auth/webdav/credentials/"),
+        ):
+            self.assertEqual((await self.client.delete(base + items[kind]["id"])).status_code, 204)
+        history = (await self.client.get(credentials)).json()
+        self.assertEqual(len(history), 4)
+        self.assertTrue(all(row["revoked_at"] for row in history))
+        self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 401)
+        self.assertEqual((await self.s3("GET", "demo.txt")).status_code, 403)
 
     async def test_Git令牌名称即用户名(self):
         await self.开启仓库()

@@ -1,5 +1,6 @@
 import api from '@feathernest/api'
 import type {
+  AccessCredentialInfo,
   AuthCapabilities,
   BrowserSessionInfo,
   DeviceSessionListItem,
@@ -71,6 +72,28 @@ export async function 撤销设备会话(sessionId: string): Promise<void> {
 
 export async function 撤销所有设备会话(): Promise<void> {
   await api.delete('/auth/device/sessions')
+}
+
+export async function 获取访问凭证(): Promise<AccessCredentialInfo[]> {
+  const { data } = await api.get<AccessCredentialInfo[]>('/auth/credentials')
+  return data
+}
+
+export async function 吊销访问凭证(item: AccessCredentialInfo): Promise<void> {
+  switch (item.protocol) {
+    case 'webdav':
+      return 吊销WebDAV凭证(item.id)
+    case 'mcp':
+      await api.delete(`/auth/mcp/token/${item.id}`)
+      break
+    case 's3':
+      await api.delete(`/files/protocols/credentials/${item.id}`)
+      break
+    case 'git':
+      if (!item.repo_id) throw new Error('缺少 Git 仓库信息')
+      await api.delete(`/files/protocols/git/${item.repo_id}/tokens/${item.id}`)
+      break
+  }
 }
 
 export async function 获取WebDAV凭证(): Promise<WebDAVCredentialInfo[]> {

@@ -18,6 +18,7 @@ from app.modules.articles.taxonomy_api import router as cat_tag_router
 from app.modules.bills.api import router as bills_router
 from app.modules.comments.api import router as comments_router
 from app.modules.materials.api import router as materials_router
+from app.modules.auth.credentials_api import router as auth_credentials_router
 from app.modules.auth.device_api import router as auth_device_router
 from app.modules.auth.mcp_api import router as auth_mcp_router
 from app.modules.auth.oidc_api import router as auth_oidc_router
@@ -52,6 +53,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         health_router,
         auth_router,
         auth_browser_router,
+        auth_credentials_router,
         auth_device_router,
         auth_mcp_router,
         auth_oidc_router,

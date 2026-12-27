@@ -40,8 +40,9 @@ services:
     restart: unless-stopped
     command: server /data --address ":9002" --console-address ":9001" --certs-dir /certs
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      # 留空时 MinIO 会回退到默认密码；缺失时直接给出配置提示，避免带默认凭据启动。
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?缺少 MINIO_ROOT_USER，请在 apps/cloud/.env 中填写（升级时沿用原 MINIO_ACCESS_KEY）}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?缺少 MINIO_ROOT_PASSWORD，请在 apps/cloud/.env 中填写（升级时沿用原 MINIO_SECRET_KEY）}
       # 仅 TLS 端口使用证书；明文 9000 继续服务内部 backend
       MINIO_SKIP_TLS_PLAINTEXT: "on"
       MINIO_PUBLIC_IPS: "127.0.0.1"
