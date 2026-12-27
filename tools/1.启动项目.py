@@ -4,6 +4,7 @@
   python tools/commands/启动云端.py    — 云端模式（后端 + Web 前端 + Docker）
   python tools/commands/启动桌面端.py  — 桌面端模式（Electron 开发 / 构建）
   python tools/commands/启动手机端.py  — 手机端模式（Android 热更新 / APK 构建）
+  python tools/1.启动项目.py --mobile  — React Native 安卓开发版（加 --metro 仅启动打包服务）
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ def main() -> int:
         return _run_relay()
 
     # 判断目标脚本
+    if "--mobile" in args:
+        return _转发("启动原生手机端.py", skip_flags={"--mobile"})
     if "--desktop" in args or "--pc" in args:
         return _转发("启动桌面端.py", skip_flags={"--desktop", "--pc"})
     if "--phone" in args or "--apk" in args:
