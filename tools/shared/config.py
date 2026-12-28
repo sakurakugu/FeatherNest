@@ -10,7 +10,7 @@ CLOUD_DIR = ROOT_DIR / "apps" / "cloud"
 BACKEND_DIR = CLOUD_DIR / "backend"
 FRONTEND_DIR = ROOT_DIR / "apps" / "blog"
 CONSOLE_DIR = ROOT_DIR / "apps" / "console"
-PHONE_DIR = ROOT_DIR / "apps" / "phone"
+PHONE_DIR = ROOT_DIR / "apps" / "mobile"
 PHONE_ENV_FILE = PHONE_DIR / ".env"
 PHONE_ENV_EXAMPLE_FILE = PHONE_DIR / ".env.example"
 DESKTOP_DIR = ROOT_DIR / "apps" / "desktop"
@@ -29,11 +29,6 @@ PHONE_DEV_PORT = 5174
 DESKTOP_DEV_PORT = 5175
 ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
-# 当前 Android Gradle Plugin 9.4 / Gradle 9.8：AGP 要求 JDK 17+，而本工程
-# compileOptions 使用 Java 21，因此实际最低 21；Gradle 9.8 可运行在 Java 21-25。
-# （Java 25 从 Gradle 9.1 起支持，用 JDK 25 做过全量构建验证。）
-ANDROID_MIN_JAVA_MAJOR = 21
-ANDROID_MAX_JAVA_MAJOR = 25
 ANDROID_SIGNING_REQUIRED_KEYS = (
     "ANDROID_SIGNING_STORE_FILE",
     "ANDROID_SIGNING_STORE_PASSWORD",

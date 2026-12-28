@@ -21,6 +21,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: 50,
+        paddingHorizontal: 16,
         justifyContent: 'center',
         alignItems: 'center',
         backgroundColor: plain ? 'transparent' : c.primary,
@@ -53,9 +54,11 @@ export function Field(props: TextInputProps) {
           backgroundColor: c.card,
           color: c.text,
           borderRadius: 16,
-          padding: 16,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
           minHeight: 54,
           fontSize: 16,
+          lineHeight: 24,
         },
         props.style,
       ]}

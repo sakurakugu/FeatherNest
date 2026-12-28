@@ -64,7 +64,7 @@ def 确保环境变量文件() -> bool:
 def 确保手机端环境变量文件() -> bool:
     if PHONE_ENV_FILE.exists() or not PHONE_ENV_EXAMPLE_FILE.exists():
         return False
-    echo("未找到 apps/phone/.env，正在从 apps/phone/.env.example 复制")
+    echo("未找到 apps/mobile/.env，正在从 apps/mobile/.env.example 复制")
     import shutil
     shutil.copyfile(PHONE_ENV_EXAMPLE_FILE, PHONE_ENV_FILE)
     return True

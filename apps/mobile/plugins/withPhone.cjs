@@ -60,13 +60,13 @@ module.exports = (config) => {
     'android',
     async (c) => {
       const base = path.join(c.modRequest.platformProjectRoot, 'app/src/main')
-      const legacy = path.join(c.modRequest.projectRoot, '../phone/android/app/src/main')
+      const native = path.join(__dirname, 'android')
       const out = path.join(base, 'java', ...pkg.split('.'))
       fs.mkdirSync(path.join(out, 'push'), { recursive: true })
       fs.copyFileSync(path.join(__dirname, 'PhonePackage.kt'), path.join(out, 'PhonePackage.kt'))
       for (const file of ['PhoneNotifications.java', 'PhonePushService.java']) {
         const src = fs.readFileSync(
-          path.join(legacy, 'java/com/sakurakugu/feathernest/push', file),
+          path.join(native, 'push', file),
           'utf8',
         )
         fs.writeFileSync(
@@ -75,10 +75,10 @@ module.exports = (config) => {
         )
       }
       for (const icon of fs
-        .readdirSync(path.join(legacy, 'res/drawable'))
+        .readdirSync(path.join(native, 'drawable'))
         .filter((x) => x.startsWith('ic_push_')))
         fs.copyFileSync(
-          path.join(legacy, 'res/drawable', icon),
+          path.join(native, 'drawable', icon),
           path.join(base, 'res/drawable', icon),
         )
       return c

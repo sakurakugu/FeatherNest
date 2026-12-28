@@ -1,10 +1,12 @@
-package com.sakurakugu.feathernest.mobile
+package com.sakurakugu.feathernest
 
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -12,7 +14,9 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.sakurakugu.feathernest.mobile.push.PhonePushService
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.sakurakugu.feathernest.push.PhonePushService
 
 class PhonePackage : ReactPackage {
     override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> = listOf(PhoneModule(context))
@@ -138,10 +142,52 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     fun scan(promise: Promise) {
         val activity = ctx.currentActivity ?: return promise.reject("SCAN","请在前台扫码")
         activity.runOnUiThread {
-            GmsBarcodeScanning.getClient(activity).startScan()
-                .addOnSuccessListener { promise.resolve(it.rawValue) }
-                .addOnCanceledListener { promise.resolve(null) }
-                .addOnFailureListener { promise.reject("SCAN","扫码服务不可用，可粘贴二维码内容",it) }
+            // 小米国内版等设备没有可用的 Google Play 服务，GMS 扫码会一直不回调，
+            // 导致界面一直处于不可点击的等待状态。先做可用性检查并用超时兜底。
+            val available = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(activity)
+            if (available != ConnectionResult.SUCCESS) {
+                promise.reject("SCAN", "当前设备没有可用的 Google Play 服务，请改用“从图片识别”或粘贴二维码内容")
+                return@runOnUiThread
+            }
+            var settled = false
+            val main = Handler(Looper.getMainLooper())
+            val timeout = Runnable {
+                if (!settled) {
+                    settled = true
+                    promise.reject("SCAN", "扫码服务没有响应，请改用“从图片识别”或粘贴二维码内容")
+                }
+            }
+            main.postDelayed(timeout, 8000)
+            try {
+                GmsBarcodeScanning.getClient(activity).startScan()
+                    .addOnSuccessListener {
+                        if (!settled) {
+                            settled = true
+                            main.removeCallbacks(timeout)
+                            promise.resolve(it.rawValue)
+                        }
+                    }
+                    .addOnCanceledListener {
+                        if (!settled) {
+                            settled = true
+                            main.removeCallbacks(timeout)
+                            promise.resolve(null)
+                        }
+                    }
+                    .addOnFailureListener {
+                        if (!settled) {
+                            settled = true
+                            main.removeCallbacks(timeout)
+                            promise.reject("SCAN", "扫码服务不可用，可粘贴二维码内容", it)
+                        }
+                    }
+            } catch (e: Exception) {
+                if (!settled) {
+                    settled = true
+                    main.removeCallbacks(timeout)
+                    promise.reject("SCAN", "扫码服务不可用，可粘贴二维码内容", e)
+                }
+            }
         }
     }
 

@@ -7,7 +7,7 @@
 - 后端：FastAPI、SQLAlchemy async、Alembic、PostgreSQL、Redis、MinIO
 - 前端：Vue 3、TypeScript、Vite、Pinia、Vue Router、UnoCSS、Element Plus（逐步剔除）
 - 桌面端：Electron
-- 手机端：Capacitor Android
+- 手机端：React Native + Expo（Android）
 - 部署：Docker Compose、Caddy
 - 质量检查：Node 使用 `npm run lint && npm run typecheck`，Python 使用 `ruff` 和 `mypy`
 
@@ -39,7 +39,7 @@ python ./tools/1.启动项目.py --cloud --start
 | 停止云端开发环境          | `python ./tools/1.启动项目.py --cloud --stop`    |
 | 启动桌面端开发环境        | `python ./tools/1.启动项目.py --desktop --start` |
 | 构建桌面端 Windows 产物   | `python ./tools/1.启动项目.py --desktop --build` |
-| 启动 Android 手机端热更新 | `python ./tools/1.启动项目.py --phone`           |
+| 启动 Android 手机端开发   | `python ./tools/1.启动项目.py --phone`           |
 | 构建 Android APK          | `python ./tools/1.启动项目.py --apk`             |
 | 创建数据备份              | `python ./tools/2.备份数据.py create`            |
 
@@ -67,7 +67,7 @@ python ./tools/1.启动项目.py --cloud --start
 | `apps/blog/` | Vue 3 + Vite + Python Playwright SSG | 公开博客、站点公共外壳与静态页面 |
 | `apps/console/` | Vue 3 + Vite + Element Plus | 后台模块清单、登录和工具，入口 `/admin/` |
 | `apps/cloud/backend/`  | Python 3.14 + FastAPI + SQLAlchemy + Alembic                           | 云端后端，提供 API、认证、存储和后台能力               |
-| `apps/phone/`          | Vue 3 + TypeScript + Vite + UnoCSS + Capacitor + Element Plus          | 手机端应用，基于 Web 技术封装 Android                  |
+| `apps/mobile/`         | React Native + Expo + TypeScript                                       | Android 手机端应用                                     |
 | `apps/desktop/`        | Vue 3 + TypeScript + Vite + UnoCSS + Electron + Element Plus           | 桌面端应用，提供桌面壳与本地能力接入                   |
 | `packages/app-core/`   | TypeScript + Vue Router                                                | 前端公共装配层，负责 bootstrap、模块路由收集、通用守卫 |
 | `packages/api/`        | TypeScript                                                             | 统一接口访问层                                         |
@@ -377,43 +377,47 @@ cd apps/cloud
 <details>
 <summary>点击展开</summary>
 
-Android 手机端热更新：
+手机端使用 React Native + Expo（Android），工程在 `apps/mobile`。
 
 ```bash
 # 先启动云端开发环境
 python ./tools/1.启动项目.py --cloud --start
 
-# 再启动手机端
+# 启动 Android 手机端（Expo 生成 Android 工程并安装调试版）
 python ./tools/1.启动项目.py --phone
 
-# 指定 Android 目标
-python ./tools/1.启动项目.py --phone --target emulator-5554
-
-# 真机场景下手动指定电脑局域网 IP
-python ./tools/1.启动项目.py --phone --host 192.168.1.23
-
-# 指定手机端前端端口
-python ./tools/1.启动项目.py --phone --port 5177
+# 只启动 Metro 打包服务
+python ./tools/1.启动项目.py --phone --metro
 ```
 
-`--phone` 安装的 Debug 应用包名为 `com.sakurakugu.feathernest.dev`，可与包名为
-`com.sakurakugu.feathernest` 的 Release 应用同时安装；两者的数据相互独立。
-真机通过局域网热更新时需指定电脑的局域网 IP，并保持手机和电脑在同一网络。
+说明：
 
-Android APK 构建：
+- `--phone` 会准备兼容的 JDK、按需安装 CMake、给已连接设备设置 `adb reverse tcp:8000`，然后运行 `expo run:android`；旧别名 `--mobile` 仍可使用。
+- 调试版包名为 `com.sakurakugu.feathernest.dev`，Release 版包名为 `com.sakurakugu.feathernest`，可同时安装。
+- 首次运行会自动安装 `apps/mobile` 的依赖。Android 工程由 Expo 根据 `app.json` 和 `plugins/` 生成，不提交到仓库。
+- 登录页默认地址为 `http://127.0.0.1:8000/api/v1`（真机经 adb reverse），模拟器可用 `http://10.0.2.2:8000/api/v1`。
+- 原生代码、通知图标和人机验证/扫码/文件选择等桥接放在 `apps/mobile/plugins/`；修改后运行 `npx expo prebuild --platform android --no-install` 重新生成。
+- `--phone` 不会启动云端前后端，请先启动云端开发环境。
+
+### 构建 Android APK
 
 ```bash
-# 默认构建 release 包
+# 默认构建 release 包（4 个架构合并，文件名带 -all）
 python ./tools/1.启动项目.py --apk
 
 # 构建 debug 包
 python ./tools/1.启动项目.py --apk --debug
 
-# 仅构建 arm64-v8a release 包
+# 只构建 arm64-v8a 的 release 包
 python ./tools/1.启动项目.py --apk --release --arm-v8a
+
+# 按旧版习惯构建全部 7 个架构档位（--all、--x86-all 等）
+python ./tools/1.启动项目.py --apk --all
 ```
 
-Release 签名配置放在 `apps/phone/.env`：
+架构参数沿用旧版：`--all`、`--x86-all`、`--arm64-all`、`--x86`、`--x86_64`、`--arm-v8a`、`--arm-v7a`；不传时默认 `--all`（单个包含 4 个架构的包）。构建产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。
+
+Release 签名配置放在 `apps/mobile/.env`：
 
 ```dotenv
 ANDROID_SIGNING_STORE_FILE=secrets/android/release.jks
@@ -423,14 +427,10 @@ ANDROID_SIGNING_KEY_PASSWORD=你的密钥密码
 ANDROID_SIGNING_STORE_TYPE=JKS
 ```
 
-说明：
-
-- Android 原生工程目录为 `apps/phone/android`
-- Capacitor 配置文件为 `apps/phone/capacitor.config.ts`
-- 首次运行前需要安装 Android Studio 和 Android SDK
-- `--phone` 不会启动云端前后端，请先启动云端开发环境
-- `--apk` 默认构建 release 包，只有显式传 `--debug` 才构建 debug 包
-
+- 没有填写任何 `ANDROID_SIGNING_*` 时会输出未签名的 Release 安装包；字段不完整或签名文件不存在会直接报错。
+- `ANDROID_SIGNING_STORE_FILE` 支持绝对路径和相对项目根目录的路径。
+- 修改 `app.json`、图标或原生插件后，`--apk` 会自动运行 Expo prebuild。
+- 应用图标为 `apps/mobile/assets/icon.png`，Android 自适应前景为 `apps/mobile/assets/adaptive-icon.png`。
 </details>
 
 ## 桌面端开发

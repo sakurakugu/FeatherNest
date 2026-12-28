@@ -2,16 +2,13 @@ import React, { useState, useEffect } from 'react'
 import { Alert, AppState, Linking, NativeModules, PermissionsAndroid, Platform } from 'react-native'
 import Storage from '@react-native-async-storage/async-storage'
 import { Button, Field } from './ui'
-import { Page, Card, Label, useData, useService, confirm } from './parts'
-import { usageDays, qrToken, type ScreenEvent } from './features'
+import { Page, Card, Label, useService, confirm } from './parts'
+import { qrToken } from './features'
 import type { Session } from './cloud'
 import type {
-  LoginSessionInfo,
   QrLoginTicketInfo,
   AuthCapabilities,
 } from '../../../packages/domain/src/auth/types'
-import type { DashboardStats, BlogStats } from '../../../packages/domain/src/system/types'
-import { money } from './Bills'
 const phone = NativeModules.NestPhone
 const key = (s: Session) => 'push:' + s.base + ':' + s.user.id
 export async function push(s: Session, enabled: boolean) {
@@ -74,97 +71,6 @@ export function Notifications() {
     </Page>
   )
 }
-export function Usage() {
-  const source = useData(async () => {
-    if (!phone || Number(Platform.Version) < 28) throw Error('需要 Android 9 或更新的原生版本')
-    const now = Date.now()
-    const events: ScreenEvent[] | null = await phone.usage(now - 8 * 86400000)
-    return events ? usageDays(events, now) : null
-  })
-  const reload = source.reload
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (v) => {
-      if (v === 'active') reload()
-    })
-    return () => sub.remove()
-  }, [])
-  return (
-    <Page source={source}>
-      <Label>近七天 · 仅在本机统计，记录范围取决于系统保留的事件。</Label>
-      {source.data === null && (
-        <Button label="授权使用情况访问" onPress={() => void source.act(() => phone.settings())} />
-      )}
-      {source.data?.map((day) => (
-        <Card key={day.start}>
-          <Label bold>{day.label}</Label>
-          <Label>
-            亮屏 {Math.floor(day.duration / 3600000)} 小时 {Math.floor(day.duration / 60000) % 60}{' '}
-            分钟　解锁 {day.unlocks} 次
-          </Label>
-        </Card>
-      ))}
-    </Page>
-  )
-}
-export function Accounts() {
-  const source = useData(async (api) =>
-    (
-      await Promise.all(
-        ['device', 'browser'].map((v) => api<LoginSessionInfo[]>('/auth/' + v + '/sessions')),
-      )
-    ).flat(),
-  )
-  const [old, previous] = useState(''),
-    [next, change] = useState('')
-  const { api, busy, act, reload } = source
-  return (
-    <Page source={source}>
-      <Label bold>修改密码</Label>
-      <Field secureTextEntry value={old} onChangeText={previous} placeholder="当前密码" />
-      <Field secureTextEntry value={next} onChangeText={change} placeholder="新密码" />
-      <Button
-        label="确认修改"
-        disabled={busy || !old || !next}
-        onPress={() =>
-          void act(async () => {
-            await api('/users/me/password', 'PATCH', { current_password: old, new_password: next })
-            previous('')
-            change('')
-            Alert.alert('密码已更新')
-          })
-        }
-      />
-      <Label bold>登录会话</Label>
-      {source.data?.map((x) => (
-        <Card key={x.id}>
-          <Label bold>{x.device_name}</Label>
-          <Label>
-            {x.last_ip} · {new Date(x.last_used_at).toLocaleString()}
-          </Label>
-          {x.is_current ? (
-            <Label>当前设备</Label>
-          ) : (
-            <Button
-              plain
-              label="撤销登录"
-              onPress={() =>
-                confirm(
-                  '撤销该设备登录？',
-                  x.device_name,
-                  () =>
-                    void act(async () => {
-                      await api('/auth/' + x.kind + '/sessions/' + x.id, 'DELETE')
-                      reload()
-                    }),
-                )
-              }
-            />
-          )}
-        </Card>
-      ))}
-    </Page>
-  )
-}
 export function Scan() {
   const { busy, api, act, session } = useService()
   const [text, set] = useState('')
@@ -217,40 +123,6 @@ export function Scan() {
         onChangeText={set}
       />
       <Button label="查看登录请求" disabled={busy || !text} onPress={() => inspect('paste')} />
-    </Page>
-  )
-}
-export function Stats() {
-  const source = useData(async (api) =>
-    Promise.all([api<DashboardStats>('/stats/dashboard'), api<BlogStats>('/stats/blog')]),
-  )
-  const [d, b] = source.data ?? []
-  return (
-    <Page source={source}>
-      {d && b && (
-        <>
-          <Card>
-            <Label>本月结余 · {d.current_month_bill_record_count} 笔</Label>
-            <Label bold>{money(d.current_month_bill_net_cent)}</Label>
-            <Label>
-              收入 {money(d.current_month_bill_income_cent)}　支出{' '}
-              {money(d.current_month_bill_expense_cent)}
-            </Label>
-          </Card>
-          <Card>
-            <Label bold>{d.total_todos} 项待办</Label>
-            <Label>
-              文章 {d.total_articles} 篇　浏览 {d.total_views} 次
-            </Label>
-          </Card>
-          <Card>
-            <Label bold>博客 · {b.total_words} 字</Label>
-            <Label>
-              {b.total_articles} 篇文章　{b.total_categories} 个分类　{b.total_tags} 个标签
-            </Label>
-          </Card>
-        </>
-      )}
     </Page>
   )
 }

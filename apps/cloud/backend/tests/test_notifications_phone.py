@@ -95,6 +95,30 @@ class 手机通知流测试(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(StopAsyncIteration):
                 await anext(stream)
 
+    async def test_其他设备的通知不推迟本机心跳(self) -> None:
+        self.redis.xread.side_effect = [[(phone.消息流, [("1-0", {})])], []]
+        other = {"target": str(uuid4())}
+        with (
+            patch.object(phone.aioredis, "from_url") as connect,
+            patch.object(phone, "time") as clock,
+            patch.object(phone, "_读取投递", side_effect=[[], [(1, other)]]),
+            patch.object(phone, "_读取接收状态", return_value=(True, None)),
+        ):
+            clock.time.return_value = self.session.created_at.timestamp()
+            clock.monotonic.side_effect = [0, 0, 119]
+            connect.return_value.__aenter__.return_value = self.redis
+            stream = phone.手机通知流(self.session, "0-0", True)
+            try:
+                await anext(stream)
+                self.assertIn("keepalive", await anext(stream))
+                waits = [call.kwargs["block"] for call in self.redis.xread.await_args_list]
+                self.assertEqual(waits, [120_000, 1_000])
+                pipe = self.redis.pipeline.return_value.__aenter__.return_value
+                self.assertEqual(pipe.expire.call_args.args[1], 270)
+                self.assertEqual(next(iter(pipe.zadd.call_args.args[1].values())), clock.time() + 270)
+            finally:
+                await stream.aclose()
+
     async def test_在线停收及恢复后均跳过停收期间的消息(self) -> None:
         millis = int(self.session.created_at.timestamp() * 1000) + 1
         ids = [f"{millis}-{n}" for n in (8, 9, 10, 11)]

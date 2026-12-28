@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- 自适应图标背景色，取自头像主色调（粉） -->
-    <color name="ic_launcher_background">#FDECF2</color>
-</resources>

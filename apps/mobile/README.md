@@ -1,22 +1,36 @@
 # 栖羽移动端
 
-React Native + Expo，优先验证 Android 的状态栏、键盘、返回手势和触摸交互。与旧版使用不同的 Android 包名，设备会话和本地数据独立。
+React Native + Expo，优先验证 Android 的状态栏、键盘、返回手势和触摸交互。Release 包名为 `com.sakurakugu.feathernest`，Debug 包名为 `com.sakurakugu.feathernest.dev`。
 
 ## 开发
 
-在仓库根目录执行 `python tools/1.启动项目.py --mobile`。首次启动会独立安装依赖，通过 Expo 生成 Android 工程并运行。需要 Node.js 24、Android SDK、JDK 17~25（默认使用当前 `JAVA_HOME`，例如 JDK 25）和已连接的设备或模拟器。启动脚本会在 Android SDK 缺少 CMake 3.31.6 及以上版本时自动安装官方包（AGP 默认的 CMake 3.22.1 内置 Ninja 不支持 Windows 长路径）。生成的工程不入库，平台配置在 app.json 维护，CMake 版本由 `plugins/withCmakeVersion.cjs` 选择：优先用 Android SDK 中已安装的最高兼容版本（≥ 3.31.6 且主版本 ≤ 4），可用 `EXPO_ANDROID_CMAKE_VERSION` 覆盖。仅启动 Metro 可加 `--metro`。新版和旧版都用 5174，不能同时占用。
+在仓库根目录执行 `python tools/1.启动项目.py --phone`（旧别名 `--mobile` 仍可用）。首次启动会独立安装依赖，通过 Expo 生成 Android 工程并运行。需要 Node.js 24、Android SDK、JDK 17~25（默认使用当前 `JAVA_HOME`，例如 JDK 25）和已连接的设备或模拟器。启动脚本会在 Android SDK 缺少 CMake 3.31.6 及以上版本时自动安装官方包（AGP 默认的 CMake 3.22.1 内置 Ninja 不支持 Windows 长路径）。生成的工程不入库，平台配置在 app.json 维护，CMake 版本由 `plugins/withCmakeVersion.cjs` 选择：优先用 Android SDK 中已安装的最高兼容版本（≥ 3.31.6 且主版本 ≤ 4），可用 `EXPO_ANDROID_CMAKE_VERSION` 覆盖。仅启动 Metro 可加 `--metro`。手机端使用端口 5174。
 
 - 模拟器访问本机开发后端可用 `http://10.0.2.2:8000`，真机调试启动脚本会自动执行 `adb reverse tcp:8000 tcp:8000`，登录页默认地址为 `http://127.0.0.1:8000/api/v1`。
 - 线上填 HTTPS 地址，自动补齐 /api/v1。开发者快捷登录仅用于本机开发后端。Android 登录按云端配置加载人机验证。扫码支持 Google 扫码服务、相册本地识别与粘贴二维码内容。
 
 ## 移动端模块
 
-首页可进入账单、动态、文章与资料库。「我的」还包含博客管理、数据统计、账号与安全、扫码登录、手机使用、消息推送和快捷标签设置。新增模块按需读取云端，离线快照目前仅覆盖待办。上传附件会立即写入云端，取消编辑不会删除已上传文件。
+包含以下页面与主要功能：
 
-Android 原生桥接由 plugins/withPhone.cjs 注册，复用 apps/phone 中的推送 Java 服务与通知图标。删除旧端前需先迁出这些源文件。修改原生插件后在 apps/mobile 执行 `npx expo prebuild --platform android --no-install` 再构建。仅使用 Expo Go 无法运行这些能力。
+- 底部导航：默认显示首页、待办、文章、我的；「我的 → 设置 → 底部导航」可选 3~5 个标签并调整顺序。
+- 首页：公开博客（文章/动态信息流、分类、搜索、排序、归档、公告、文章与动态详情、评论）。
+- 「我的」其余入口：动态、文章、资料库、账单、数据统计、博客管理、账号与安全、扫码登录、手机使用、消息推送。
+- 设置：主题设置（跟随系统/浅色/深色与 0~359 主题色相）、底部导航、接口环境（本地配置，切换后会退出登录并按新地址重新登录）。
+
+新增模块按需读取云端，离线快照目前仅覆盖待办。上传附件会立即写入云端，取消编辑不会删除已上传文件。
+Android 原生桥接由 plugins/withPhone.cjs 注册，推送 Java 源码和通知图标位于 plugins/android 下。修改原生插件后在 apps/mobile 执行 `npx expo prebuild --platform android --no-install` 再构建。仅使用 Expo Go 无法运行这些能力。
+
+## 打包与签名
+
+`python tools/1.启动项目.py --apk` 默认构建 4 个架构合并的 Release 包，支持 `--debug`、`--release` 和 `--all` / `--x86-all` / `--arm64-all` / `--x86` / `--x86_64` / `--arm-v8a` / `--arm-v7a` 架构档位，产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。
+
+Release 签名从 `apps/mobile/.env` 的 `ANDROID_SIGNING_STORE_FILE`、`ANDROID_SIGNING_STORE_PASSWORD`、`ANDROID_SIGNING_KEY_ALIAS`、`ANDROID_SIGNING_KEY_PASSWORD`（可选 `ANDROID_SIGNING_STORE_TYPE`）读取，由 `plugins/withAndroidBuild.cjs` 注入 `android/app/build.gradle`。未配置签名时输出未签名 Release 包。Debug 包使用 `.dev` 后缀并使用 debug.keystore，运行时仍连接 Metro 开发服务（`--phone --metro`）。
+
+应用图标在 `assets/icon.png`，Android 自适应图标前景在 `assets/adaptive-icon.png`（背景 `#FDECF2`）。
 
 ## 边界与检查
 
-仅通过类型导入复用待办和认证契约。手机端自行管理导航、表单、请求与本地存储。SecureStore 持有设备会话，AsyncStorage 存放非加密待办快照和偏好。缓存按服务、用户和会话隔离。启动、回到前台和下拉时刷新。写入等待云端确认，超时后先刷新核对，避免重复创建。没有离线写入队列。
+通过类型导入复用待办、认证等契约。手机端自行管理导航、表单、请求与本地存储。SecureStore 持有设备会话，AsyncStorage 存放非加密待办快照和偏好。缓存按服务、用户和会话隔离。启动、回到前台和下拉时刷新。写入等待云端确认，超时后先刷新核对，避免重复创建。没有离线写入队列。
 
 在本目录运行 `npm test` 检查请求契约和缓存逻辑，安装依赖后运行 `npm run typecheck`。真机需检查浅色与深色状态栏、手势与三键导航、键盘弹出时的保存操作、系统返回、重启后离线读取及账号切换。

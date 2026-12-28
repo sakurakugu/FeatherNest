@@ -2,7 +2,7 @@
 
 个人使用的多端系统。
 
-- `apps/phone/`：手机端应用及 Capacitor、Android 平台能力
+- `apps/mobile/`：手机端应用（React Native + Expo）及 Android 平台能力
 - `apps/desktop/`：桌面端应用及 Electron、本地系统能力
 - `apps/cloud/`：云端部署、本地依赖与生产编排
 - `apps/blog/`：公开博客、独立样式及静态生成脚本

@@ -4,19 +4,47 @@
     "slug": "feathernest-mobile",
     "version": "0.1.0",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "android": {
-      "package": "com.sakurakugu.feathernest.mobile",
+      "package": "com.sakurakugu.feathernest",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FDECF2"
+      },
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false
     },
     "ios": {
-      "bundleIdentifier": "com.sakurakugu.feathernest.mobile"
+      "bundleIdentifier": "com.sakurakugu.feathernest"
     },
     "plugins": [
       "expo-secure-store",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "ionicons",
+                "fontDefinitions": [
+                  {
+                    "path": "./node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf",
+                    "weight": 400
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "./node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf"
+            ]
+          }
+        }
+      ],
       "./plugins/withCmakeVersion.cjs",
-      "./plugins/withPhone.cjs"
+      "./plugins/withPhone.cjs",
+      "./plugins/withAndroidBuild.cjs"
     ]
   }
 }

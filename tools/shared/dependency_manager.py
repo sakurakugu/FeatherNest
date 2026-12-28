@@ -102,16 +102,6 @@ def 确保手机端依赖() -> None:
     确保Node应用依赖(PHONE_DIR, hash_key="phone_package", label="手机端")
 
 
-def 确保手机端Web资源() -> None:
-    index_html = PHONE_DIR / "dist" / "index.html"
-    if index_html.exists():
-        return
-
-    echo("未检测到手机端 Web 资源，正在构建 apps/phone/dist")
-    npm_cmd = 解析Npm命令()
-    subprocess.run([*npm_cmd, "run", "build"], check=True, cwd=PHONE_DIR, env=获取代理环境变量())
-
-
 def 确保桌面端依赖() -> None:
     node_modules = DESKTOP_DIR / "node_modules"
     package_json = DESKTOP_DIR / "package.json"
@@ -141,17 +131,3 @@ def 解析Npm命令() -> list[str]:
     查找命令("npm")
     return ["npm"]
 
-
-def 解析Cap命令(app_dir: Path) -> list[str]:
-    npm_cmd = 解析Npm命令()
-    try:
-        subprocess.run(
-            [*npm_cmd, "exec", "--", "cap", "--version"],
-            check=True,
-            cwd=app_dir,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError("未找到命令: cap（请先执行前端依赖安装）") from exc
-    return [*npm_cmd, "exec", "--", "cap"]

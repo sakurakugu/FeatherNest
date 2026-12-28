@@ -1,5 +1,6 @@
 .expo/
-android/
+/android/
 ios/
 .env*
+!.env.example
 dist/

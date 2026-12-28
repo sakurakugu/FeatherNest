@@ -55,6 +55,7 @@ from app.shared.kernel.pagination import PaginatedResponse
 from app.shared.auth.deps import 获取当前用户, 获取当前用户可选
 from app.shared.db.session import get_db
 from fastapi import File, UploadFile
+from app.modules.moments.presentation import 构建动态草稿读取响应
 
 router = APIRouter(prefix="/moments", tags=["moments"])
 
@@ -206,7 +207,10 @@ async def 获取草稿(
     Returns:
         动态草稿信息 | None: 草稿或 None
     """
-    return await 获取草稿_service(db, user)
+    draft = await 获取草稿_service(db, user)
+    # 草稿图片需要转换成带 url / preview_url 的响应；直接返回 ORM 对象会在
+    # 草稿含有图片时触发 ResponseValidationError（500）。
+    return 构建动态草稿读取响应(draft) if draft is not None else None
 
 
 @router.put("/draft", response_model=动态草稿信息)

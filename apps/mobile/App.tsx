@@ -1,24 +1,34 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Modal,
   ScrollView,
   StatusBar,
   Text,
   View,
-  useColorScheme,
 } from 'react-native'
-import { NavigationContainer, DefaultTheme, DarkTheme, useTheme } from '@react-navigation/native'
+import { NavigationContainer, useTheme } from '@react-navigation/native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import * as Secure from 'expo-secure-store'
+import { isLoaded } from 'expo-font'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { randomUUID } from 'expo-crypto'
 import Storage from '@react-native-async-storage/async-storage'
 import { cacheKey, login, logout, server, type Session } from './src/cloud'
 import { Button, Field, styles as s } from './src/ui'
 import { verify } from './src/verify'
 import { Workspace } from './src/Workspace'
+import {
+  loadAppearance,
+  makeNavigationTheme,
+  useAppearance,
+} from './src/appearance'
+import { loadTabConfig } from './src/tabConfig'
+import { getActiveBaseUrl, loadApiEnvironments } from './src/settings/apiEnvironments'
+import { ApiEnvironmentSettings } from './src/settings/ApiEnvironmentSettings'
 
 const sessionKey = 'feathernest.session'
 // 真机通过 adb reverse 映射本机后端，模拟器也可用 10.0.2.2
@@ -31,6 +41,7 @@ function Login({ done, initial }: { done: (session: Session) => void; initial: s
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [envOpen, setEnvOpen] = useState(false)
   async function submit(dev = false) {
     if (busy) return
     setBusy(true)
@@ -104,45 +115,76 @@ function Login({ done, initial }: { done: (session: Session) => void; initial: s
               onPress={() => void submit(true)}
             />
           )}
+          <Button
+            plain
+            label="接口环境设置"
+            disabled={busy}
+            onPress={() => setEnvOpen(true)}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
+      {envOpen && (
+        <Modal
+          visible
+          animationType="slide"
+          onRequestClose={() => {
+            setEnvOpen(false)
+            setAddress(getActiveBaseUrl())
+          }}
+        >
+          <ApiEnvironmentSettings
+            onBack={() => {
+              setEnvOpen(false)
+              setAddress(getActiveBaseUrl())
+            }}
+            onEnvironmentChange={() => setAddress(getActiveBaseUrl())}
+          />
+        </Modal>
+      )}
     </SafeAreaView>
   )
 }
+
+// 图标字体只需在启动时加载一次；加载成功前不渲染图标，避免每个图标各自请求字体并产生未处理的错误。
+function useIconFont() {
+  const [ready, setReady] = useState(() => isLoaded('ionicons'))
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (ready) return
+    let active = true
+    void Ionicons.loadFont()
+      .then(() => {
+        if (active) setReady(true)
+      })
+      .catch((error: unknown) => {
+        console.warn('[栖羽] 图标字体加载失败', error)
+        if (active) setFailed(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [ready, attempt])
+  const retry = useCallback(() => {
+    setFailed(false)
+    setAttempt((value) => value + 1)
+  }, [])
+  return { ready, failed, retry }
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
   const [address, setAddress] = useState(__DEV__ ? local : '')
-  const [mode, setMode] = useState('跟随系统')
-  const system = useColorScheme()
-  const dark = mode === '跟随系统' ? system === 'dark' : mode === '深色'
-  const theme = dark ? DarkTheme : DefaultTheme
-  const colors = {
-    ...theme.colors,
-    ...(dark
-      ? {
-          background: '#111917',
-          card: '#1d2926',
-          text: '#eef5ef',
-          primary: '#8cdec0',
-          border: '#30403b',
-          notification: '#ffa39b',
-        }
-      : {
-          background: '#f3f6f2',
-          card: '#ffffff',
-          text: '#182e28',
-          primary: '#12664f',
-          border: '#dfe8e3',
-          notification: '#b23731',
-        }),
-  }
+  const { hue, dark } = useAppearance()
+  const theme = useMemo(() => makeNavigationTheme(dark, hue), [dark, hue])
+  const iconFont = useIconFont()
   useEffect(() => {
     async function restore() {
       try {
-        const saved = await Storage.multiGet(['server', 'mode'])
-        if (saved[0]?.[1]) setAddress(saved[0][1])
-        if (saved[1]?.[1]) setMode(saved[1][1])
+        await Promise.all([loadAppearance(), loadTabConfig(), loadApiEnvironments()])
+        const saved = await Storage.getItem('server')
+        setAddress(saved || getActiveBaseUrl())
         const raw = await Secure.getItemAsync(sessionKey)
         if (raw) {
           const user: Session = JSON.parse(raw)
@@ -176,7 +218,7 @@ export default function App() {
         Alert.alert('清除本机登录信息失败，请重试')
         return
       }
-      setAddress(session.base)
+      setAddress(getActiveBaseUrl())
       setSession(null)
       await Storage.removeItem(cacheKey(session)).catch(() => console.warn('[栖羽] 清理缓存失败'))
       if (expired) Alert.alert('登录已过期，请重新登录')
@@ -190,24 +232,47 @@ export default function App() {
   const expired = useCallback(() => {
     void leave(true)
   }, [leave])
+  const fontLoading = !iconFont.ready && !iconFont.failed
   return (
     <SafeAreaProvider>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-      <NavigationContainer theme={{ ...theme, colors }}>
-        {!ready ? (
-          <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
-            <ActivityIndicator color={colors.primary} />
+      <NavigationContainer theme={theme}>
+        {!ready || fontLoading ? (
+          <View style={{ flex: 1, justifyContent: 'center', backgroundColor: theme.colors.background }}>
+            <ActivityIndicator color={theme.colors.primary} />
+          </View>
+        ) : iconFont.failed ? (
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: 24,
+              backgroundColor: theme.colors.background,
+            }}
+          >
+            <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: '600' }}>
+              图标字体加载失败
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.text,
+                opacity: 0.72,
+                textAlign: 'center',
+                lineHeight: 21,
+                marginTop: 8,
+                marginBottom: 20,
+              }}
+            >
+              请检查网络后重试，或重新打开应用。
+            </Text>
+            <Button label="重新加载" onPress={iconFont.retry} />
           </View>
         ) : session ? (
           <Workspace
             session={session}
             expired={expired}
             signOut={() => void leave(false)}
-            mode={mode}
-            setMode={(v) => {
-              setMode(v)
-              void Storage.setItem('mode', v).catch(() => console.warn('[栖羽] 主题未保存'))
-            }}
           />
         ) : (
           <Login initial={address} done={setSession} />

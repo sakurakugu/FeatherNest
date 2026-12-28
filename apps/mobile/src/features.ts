@@ -1,16 +1,19 @@
 import type { Session } from './cloud'
 import { request } from './cloud.ts'
 export const modules = [
-  '账单',
+  '博客',
+  '待办',
   '动态',
   '文章',
   '资料库',
+  '账单',
   '博客管理',
   '数据统计',
   '账号与安全',
   '扫码登录',
   '手机使用',
   '消息推送',
+  '设置',
 ] as const
 export type Feature = (typeof modules)[number]
 export function client(session: Session) {
