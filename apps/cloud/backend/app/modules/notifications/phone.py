@@ -30,8 +30,9 @@ logger = get_logger("feathernest.notifications.phone")
 消息流 = "notifications:phone:wake"
 保留秒数 = 24 * 3600
 确认秒数 = 5
-心跳秒数 = 120
-在线有效秒数 = 2 * 心跳秒数 + 30
+初始心跳秒数 = 120
+最长心跳秒数 = 300
+心跳步长秒数 = 60
 消息批次 = list[tuple[str, list[tuple[str, dict[str, str]]]]]
 
 
@@ -211,10 +212,13 @@ async def _读取投递(position: int) -> list[tuple[int, dict[str, str]]]:
     return events
 
 
-async def 手机通知流(session: 用户设备会话, last_id: str | None, can_claim: bool = False) -> AsyncIterator[str]:
+async def 手机通知流(
+    session: 用户设备会话, last_id: str | None, can_claim: bool = False,
+    *, heartbeat_limit: int = 初始心跳秒数,
+) -> AsyncIterator[str]:
     # 阻塞读取使用独立连接，超时必须长于心跳周期，避免影响普通缓存请求。
     async with aioredis.from_url(
-        settings.REDIS_URL, decode_responses=True, socket_timeout=心跳秒数 + 30, protocol=2,
+        settings.REDIS_URL, decode_responses=True, socket_timeout=heartbeat_limit + 30, protocol=2,
     ) as redis:
         # 先取得唤醒位置，再读数据库，覆盖查询与阻塞等待之间到达的消息。
         latest = await redis.xrevrange(消息流, count=1)
@@ -230,15 +234,18 @@ async def 手机通知流(session: 用户设备会话, last_id: str | None, can_
         online_key = _在线键(session.id)
         connection = uuid4().hex
         try:
-            logger.info("手机推送已连接 session_id=%s heartbeat_seconds=%d", session.id, 心跳秒数)
+            logger.info("手机推送已连接 session_id=%s heartbeat_limit=%d", session.id, heartbeat_limit)
             first = True
-            next_heartbeat = time.monotonic() + 心跳秒数
+            interval = 初始心跳秒数
+            heartbeats = 0
+            next_heartbeat = time.monotonic() + interval
             while True:
                 now = time.time()
                 async with redis.pipeline(transaction=False) as pipe:
                     pipe.zremrangebyscore(online_key, "-inf", now)
-                    pipe.zadd(online_key, {connection: now + 在线有效秒数})
-                    pipe.expire(online_key, 在线有效秒数)
+                    pipe.zadd(online_key, {connection: now + 2 * interval + 30})
+                    # 同一会话的不同连接共用键，短心跳连接不能提前清掉长心跳连接的记录。
+                    pipe.expire(online_key, 2 * 最长心跳秒数 + 30)
                     await pipe.execute()
                 if first:
                     yield f"id: {_游标(position)}\ndata: {{}}\n\n"
@@ -257,7 +264,7 @@ async def 手机通知流(session: 用户设备会话, last_id: str | None, can_
                         if await redis.get(_确认键(UUID(message["ticket"]))) != str(session.id):
                             continue
                     yield f"id: {_游标(position)}\ndata: {json.dumps(message, ensure_ascii=False)}\n\n"
-                    next_heartbeat = time.monotonic() + 心跳秒数
+                    next_heartbeat = time.monotonic() + interval
                 # 其他设备的定向投递也会唤醒 Redis，只有实际下发给本机的数据才重置心跳。
                 remaining_ms = math.ceil((next_heartbeat - time.monotonic()) * 1000)
                 if remaining_ms > 0:
@@ -267,8 +274,15 @@ async def 手机通知流(session: 用户设备会话, last_id: str | None, can_
                     if batches:
                         wake_cursor = batches[-1][1][-1][0]
                         continue
-                yield ": keepalive\n\n"
-                next_heartbeat = time.monotonic() + 心跳秒数
+                # 每两次完整空闲等待后延长一档，随心跳告知手机下一档，便于断线时回退。
+                if interval < heartbeat_limit:
+                    heartbeats += 1
+                    if heartbeats == 2:
+                        interval = min(interval + 心跳步长秒数, heartbeat_limit)
+                        heartbeats = 0
+                        logger.info("手机推送延长心跳 session_id=%s heartbeat_seconds=%d", session.id, interval)
+                yield f": keepalive {interval}\n\n"
+                next_heartbeat = time.monotonic() + interval
         finally:
             with CancelScope(shield=True):
                 await redis.zrem(online_key, connection)

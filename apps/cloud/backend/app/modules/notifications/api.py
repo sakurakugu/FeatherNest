@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from app.modules.friend_links.notifications import 读取友链渠道, 写入友链渠道
 from app.modules.notifications.models import 推送渠道
 from app.modules.notifications.history import 列出记录, 读取记录, 重发记录
-from app.modules.notifications.phone import 手机通知流, 校验手机会话, 确认接收
+from app.modules.notifications.phone import (
+    初始心跳秒数, 心跳步长秒数, 手机通知流, 最长心跳秒数, 校验手机会话, 确认接收,
+)
 from app.shared.auth.device_deps import 获取当前设备会话
 
 from app.modules.notifications.schemas import (
@@ -81,13 +83,18 @@ async def 重发推送(record_id: UUID, _: 用户 = Depends(要求当前用户),
 @router.get("/phone/stream", response_class=StreamingResponse)
 async def 订阅手机通知(
     request: Request,
+    heartbeat_limit: Annotated[int, Header(
+        alias="X-Phone-Heartbeat-Max", ge=初始心跳秒数, le=最长心跳秒数, multiple_of=心跳步长秒数,
+        description="当前网络允许的最大空闲心跳间隔（秒）",
+    )],
     last_event_id: Annotated[str | None, Header(pattern=r"^[0-9]{1,19}-[0-9]{1,19}$")] = None,
 ) -> StreamingResponse:
     async with async_session_factory.begin() as db:
         session = await 获取当前设备会话(request, db)
         校验手机会话(session)
     return StreamingResponse(
-        手机通知流(session, last_event_id, request.headers.get("X-Phone-Claim") == "1"), media_type="text/event-stream",
+        手机通知流(session, last_event_id, request.headers.get("X-Phone-Claim") == "1", heartbeat_limit=heartbeat_limit),
+        media_type="text/event-stream",
         headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
     )
 

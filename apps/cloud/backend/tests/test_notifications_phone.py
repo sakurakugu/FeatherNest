@@ -114,10 +114,58 @@ class 手机通知流测试(unittest.IsolatedAsyncioTestCase):
                 waits = [call.kwargs["block"] for call in self.redis.xread.await_args_list]
                 self.assertEqual(waits, [120_000, 1_000])
                 pipe = self.redis.pipeline.return_value.__aenter__.return_value
-                self.assertEqual(pipe.expire.call_args.args[1], 270)
+                self.assertEqual(pipe.expire.call_args.args[1], 630)
                 self.assertEqual(next(iter(pipe.zadd.call_args.args[1].values())), clock.time() + 270)
             finally:
                 await stream.aclose()
+
+    async def test_按网络上限逐档延长心跳并刷新在线时间(self) -> None:
+        self.redis.xread.return_value = []
+        pipe = self.redis.pipeline.return_value.__aenter__.return_value
+        with (
+            patch.object(phone.aioredis, "from_url") as connect,
+            patch.object(phone, "time") as clock,
+            patch.object(phone, "_读取投递", return_value=[]),
+            patch.object(phone, "_读取接收状态", return_value=(True, None)),
+        ):
+            clock.time.return_value = self.session.created_at.timestamp()
+            clock.monotonic.return_value = 0
+            connect.return_value.__aenter__.return_value = self.redis
+            for limit, intervals in (
+                (120, [120, 120, 120, 120]),
+                (180, [120, 120, 180, 180, 180]),
+                (300, [120, 120, 180, 180, 240, 240, 300, 300]),
+            ):
+                stream = phone.手机通知流(self.session, "0-0", heartbeat_limit=limit)
+                try:
+                    await anext(stream)
+                    self.assertEqual(connect.call_args.kwargs["socket_timeout"], limit + 30)
+                    for current, following in zip(intervals, intervals[1:]):
+                        self.assertEqual(await anext(stream), f": keepalive {following}\n\n")
+                        self.assertEqual(self.redis.xread.await_args.kwargs["block"], current * 1000)
+                        expires = next(iter(pipe.zadd.call_args.args[1].values()))
+                        self.assertEqual(expires, clock.time() + 2 * current + 30)
+                finally:
+                    await stream.aclose()
+
+    async def test_订阅校验并传递心跳上限(self) -> None:
+        app = FastAPI()
+        app.include_router(api.router)
+        with (
+            patch.object(api, "async_session_factory"),
+            patch.object(api, "获取当前设备会话", return_value=self.session),
+            patch.object(api, "手机通知流", return_value=iter([])) as stream,
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                for limit in ("0", "121", "360", "abc"):
+                    response = await client.get("/notifications/phone/stream", headers={"X-Phone-Heartbeat-Max": limit})
+                    self.assertEqual(response.status_code, 422)
+                stream.assert_not_called()
+                response = await client.get("/notifications/phone/stream", headers={
+                    "X-Phone-Heartbeat-Max": "240", "X-Phone-Claim": "1", "Last-Event-ID": "123-4",
+                })
+                self.assertEqual(response.status_code, 200)
+                stream.assert_called_once_with(self.session, "123-4", True, heartbeat_limit=240)
 
     async def test_在线停收及恢复后均跳过停收期间的消息(self) -> None:
         millis = int(self.session.created_at.timestamp() * 1000) + 1
