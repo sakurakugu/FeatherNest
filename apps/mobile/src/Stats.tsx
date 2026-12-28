@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button } from './ui'
@@ -9,6 +9,8 @@ import type {
   DashboardStats,
   RecentViewItem,
 } from '../../../packages/domain/src/system/types'
+import { SystemStatusPanel } from './stats/SystemStatusPanel'
+import { TodoHeatmap } from './stats/TodoHeatmap'
 
 type StatsData = {
   dashboard: DashboardStats
@@ -180,6 +182,12 @@ export function Stats() {
     } satisfies StatsData
   }, 'stats-dashboard')
   const { data, reload } = source
+  const [refreshSignal, setRefreshSignal] = useState(0)
+  // 刷新统计时同时通知系统状态面板静默刷新，与云端统计页的刷新行为一致。
+  const refreshAll = () => {
+    reload()
+    setRefreshSignal((value) => value + 1)
+  }
   const d = data?.dashboard
   const blog = data?.blog ?? null
   const todos = data?.todos ?? null
@@ -211,11 +219,12 @@ export function Stats() {
   const monthLabel = now.getFullYear() + ' 年 ' + (now.getMonth() + 1) + ' 月'
 
   return (
-    <Page source={source}>
+    <Page source={{ loading: source.loading, error: source.error, reload: refreshAll }}>
+      {source.loading && !data && <Label>正在加载统计数据…</Label>}
       {data && d && (
         <>
           <Label>数据更新于 {formatTime(data.updatedAt)}</Label>
-          <Button plain label="刷新数据" onPress={reload} />
+          <Button plain label="刷新数据" onPress={refreshAll} />
 
           <Card>
             <Label bold>内容</Label>
@@ -293,9 +302,13 @@ export function Stats() {
 
           <TrendChart views={recent} />
 
-          <Label>下拉页面或点按“刷新数据”可重新获取统计。</Label>
+          <TodoHeatmap todos={activeTodos} refreshToken={data.updatedAt} />
+
+          <Label>下拉页面或点按“刷新数据”可重新获取统计与系统状态。</Label>
         </>
       )}
+
+      <SystemStatusPanel key="stats-system-status" refreshSignal={refreshSignal} />
     </Page>
   )
 }

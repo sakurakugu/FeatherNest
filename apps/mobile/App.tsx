@@ -4,7 +4,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Modal,
   ScrollView,
   StatusBar,
   Text,
@@ -27,28 +26,25 @@ import {
   useAppearance,
 } from './src/appearance'
 import { loadTabConfig } from './src/tabConfig'
-import { getActiveBaseUrl, loadApiEnvironments } from './src/settings/apiEnvironments'
-import { ApiEnvironmentSettings } from './src/settings/ApiEnvironmentSettings'
 
 const sessionKey = 'feathernest.session'
-// 真机通过 adb reverse 映射本机后端，模拟器也可用 10.0.2.2
+// 真机通过 adb reverse 映射本机后端。
 const local = 'http://127.0.0.1:8000/api/v1'
-const emulator = 'http://10.0.2.2:8000/api/v1'
-function Login({ done, initial }: { done: (session: Session) => void; initial: string }) {
+// 构建版与 Debug 版已使用不同包名，接口地址按构建类型固定，不再提供应用内环境切换。
+const apiBase = server(__DEV__ ? local : 'https://api.sakurakugu.com/api/v1', __DEV__)
+function Login({ done }: { done: (session: Session) => void }) {
   const { colors: c } = useTheme()
-  const [address, setAddress] = useState(initial)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [envOpen, setEnvOpen] = useState(false)
   async function submit(dev = false) {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      const base = server(address, __DEV__)
-      if (dev && base !== local && base !== emulator) throw Error('快捷登录仅用于本机开发')
+      if (dev && !__DEV__) throw Error('快捷登录仅用于开发版')
+      const base = apiBase
       const device = (await Secure.getItemAsync('feathernest.device')) || randomUUID()
       await Secure.setItemAsync('feathernest.device', device)
       const session = await login(
@@ -58,7 +54,6 @@ function Login({ done, initial }: { done: (session: Session) => void; initial: s
         dev ? undefined : { username: username.trim(), password, ...(await verify(base)) },
       )
       await Secure.setItemAsync(sessionKey, JSON.stringify(session))
-      await Storage.setItem('server', base).catch(() => console.warn('[栖羽] 接口地址未保存'))
       done(session)
     } catch (e) {
       setError(e instanceof Error ? e.message : '登录失败')
@@ -78,15 +73,9 @@ function Login({ done, initial }: { done: (session: Session) => void; initial: s
         >
           <Text style={[s.heading, { color: c.text }]}>栖羽</Text>
           <Text style={[s.small, { color: c.text }]}>登录你的个人工作台</Text>
-          <Field
-            placeholder="服务器地址（HTTPS）"
-            accessibilityLabel="服务器地址"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            value={address}
-            onChangeText={setAddress}
-          />
+          <Text selectable style={[s.small, { color: c.text }]}>
+            接口：{apiBase}
+          </Text>
           <Field
             placeholder="用户名"
             autoCapitalize="none"
@@ -115,32 +104,8 @@ function Login({ done, initial }: { done: (session: Session) => void; initial: s
               onPress={() => void submit(true)}
             />
           )}
-          <Button
-            plain
-            label="接口环境设置"
-            disabled={busy}
-            onPress={() => setEnvOpen(true)}
-          />
         </ScrollView>
       </KeyboardAvoidingView>
-      {envOpen && (
-        <Modal
-          visible
-          animationType="slide"
-          onRequestClose={() => {
-            setEnvOpen(false)
-            setAddress(getActiveBaseUrl())
-          }}
-        >
-          <ApiEnvironmentSettings
-            onBack={() => {
-              setEnvOpen(false)
-              setAddress(getActiveBaseUrl())
-            }}
-            onEnvironmentChange={() => setAddress(getActiveBaseUrl())}
-          />
-        </Modal>
-      )}
     </SafeAreaView>
   )
 }
@@ -175,16 +140,13 @@ function useIconFont() {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
-  const [address, setAddress] = useState(__DEV__ ? local : '')
   const { hue, dark } = useAppearance()
   const theme = useMemo(() => makeNavigationTheme(dark, hue), [dark, hue])
   const iconFont = useIconFont()
   useEffect(() => {
     async function restore() {
       try {
-        await Promise.all([loadAppearance(), loadTabConfig(), loadApiEnvironments()])
-        const saved = await Storage.getItem('server')
-        setAddress(saved || getActiveBaseUrl())
+        await Promise.all([loadAppearance(), loadTabConfig()])
         const raw = await Secure.getItemAsync(sessionKey)
         if (raw) {
           const user: Session = JSON.parse(raw)
@@ -193,7 +155,7 @@ export default function App() {
             user.id &&
             user.user?.id &&
             Date.parse(user.expires) > Date.now() &&
-            server(user.base, __DEV__) === user.base
+            user.base === apiBase
           )
             setSession(user)
           else {
@@ -218,7 +180,6 @@ export default function App() {
         Alert.alert('清除本机登录信息失败，请重试')
         return
       }
-      setAddress(getActiveBaseUrl())
       setSession(null)
       await Storage.removeItem(cacheKey(session)).catch(() => console.warn('[栖羽] 清理缓存失败'))
       if (expired) Alert.alert('登录已过期，请重新登录')
@@ -275,7 +236,7 @@ export default function App() {
             signOut={() => void leave(false)}
           />
         ) : (
-          <Login initial={address} done={setSession} />
+          <Login done={setSession} />
         )}
       </NavigationContainer>
     </SafeAreaProvider>

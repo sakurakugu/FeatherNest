@@ -10,6 +10,8 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 from starlette.websockets import WebSocketState
 
+from app.modules.auth.device_models import 设备会话范围
+from app.modules.auth.device_service import 获取设备会话用户, 按令牌获取设备会话
 from app.modules.auth.sessions import get_session
 from app.modules.users.models import 用户
 from app.shared.db.session import async_session_factory
@@ -195,14 +197,24 @@ async def _校验WebSocket登录态(websocket: WebSocket) -> 用户 | None:
     """校验 WebSocket 握手里的登录会话。"""
     session_id = websocket.cookies.get(settings.AUTH_SESSION_COOKIE_NAME)
     session = await get_session(session_id)
-    if session is None:
-        return None
 
     async with async_session_factory() as db:
         from app.modules.users.common import 获取唯一用户
 
         try:
-            return await 获取唯一用户(db)
+            if session is not None:
+                return await 获取唯一用户(db)
+            # 手机端无法读取浏览器 Cookie，允许使用 full_client 设备令牌的 Bearer 头。
+            authorization = websocket.headers.get("authorization", "")
+            if not authorization.lower().startswith("bearer "):
+                return None
+            token = authorization[len("bearer ") :].strip()
+            if not token:
+                return None
+            device_session = await 按令牌获取设备会话(db, token)
+            if device_session.scope != 设备会话范围.full_client:
+                return None
+            return await 获取设备会话用户(db, device_session)
         except HTTPException:
             return None
 

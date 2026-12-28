@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cents, qrToken, usageDays, client } from '../src/features.ts'
+import { cents, qrToken, usageDays, client, modules, featureGroups } from '../src/features.ts'
 test('账单按十进制换算为分，拒绝负数和多余小数', () => {
   assert.equal(cents('0.29'), 29)
   assert.equal(cents('10.1'), 1010)
@@ -37,4 +37,9 @@ test('业务请求使用会话所属环境和设备认证', async (t) => {
   assert.equal(options.headers.Authorization, 'Bearer device')
   assert.equal(options.method, 'PATCH')
   assert.deepEqual(JSON.parse(options.body), { content: '正文' })
+})
+test('功能分组完整覆盖全部模块且没有重复', () => {
+  const grouped = featureGroups.flatMap((group) => group.items)
+  assert.equal(new Set(grouped).size, grouped.length)
+  assert.deepEqual(grouped.slice().sort(), modules.filter((name) => name !== '设置').slice().sort())
 })

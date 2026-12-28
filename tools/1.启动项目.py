@@ -4,7 +4,7 @@
   python tools/commands/启动云端.py    — 云端模式（后端 + Web 前端 + Docker）
   python tools/commands/启动桌面端.py  — 桌面端模式（Electron 开发 / 构建）
   python tools/commands/启动手机端.py  — 手机端模式（React Native 安卓开发）
-  python tools/1.启动项目.py --phone   — 手机端安卓开发版（加 --metro 仅启动打包服务）
+  python tools/1.启动项目.py --phone   — 手机端安卓开发版（别名 --mobile，加 --metro 仅启动打包服务）
   python tools/1.启动项目.py --apk     — 构建 Android 安装包（默认 release，可指定架构）
 """
 

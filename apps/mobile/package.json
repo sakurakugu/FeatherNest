@@ -8,7 +8,7 @@
     "start": "expo start --port 5174",
     "android": "expo run:android --port 5174",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs src/*/*.test.mjs",
     "ios": "expo run:ios"
   },
   "dependencies": {
@@ -17,18 +17,23 @@
     "@react-navigation/bottom-tabs": "^7.24.0",
     "@react-navigation/native": "^7.5.5",
     "@react-navigation/native-stack": "^7.22.0",
+    "buffer": "6.0.3",
     "expo": "^58.1.5",
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-secure-store": "~58.0.4",
     "expo-system-ui": "~58.0.7",
+    "jpeg-js": "0.4.4",
+    "pako": "2.1.0",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
-    "react-native-url-polyfill": "^4.0.0"
+    "react-native-url-polyfill": "^4.0.0",
+    "react-native-webrtc": "155.0.2"
   },
   "devDependencies": {
+    "@types/pako": "2.0.4",
     "@types/react": "~19.3.4",
     "typescript": "~6.0.3"
   }

@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.android_build import 合并Android签名配置, 解析Gradlew命令
 from shared.config import APK_ARCH_CONFIG, APK_FULL_BUILD_ORDER, PHONE_DEV_PORT, PHONE_DIR
+from shared.process_manager import 停止进程
 
 # Expo SDK 58 使用 Gradle 9.4 / AGP 9.2，支持的 JDK 主版本范围为 17~25。
 _JDK_主版本下限 = 17
@@ -377,6 +379,48 @@ def 构建安卓安装包(*, build_variant: str, profile_keys: list[str]) -> lis
     return outputs
 
 
+def _运行手机端开发服务(npm: str, task: str, project: Path, env: dict[str, str]) -> int:
+    """启动手机端开发服务；首次 Ctrl+C 只提示，第二次才停止进程树并退出。"""
+    # 独立进程组避免第一次 Ctrl+C 直接杀掉 Metro；第二次确认后才停止进程树。
+    if os.name == "nt":
+        process = subprocess.Popen(
+            [npm, "run", task],
+            cwd=project,
+            env=env,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+        )
+    else:
+        process = subprocess.Popen(
+            [npm, "run", task],
+            cwd=project,
+            env=env,
+            start_new_session=True,
+        )
+    while True:
+        try:
+            return process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            continue
+        except KeyboardInterrupt:
+            print("", flush=True)
+            print("收到中断信号，再按一次 Ctrl+C 才会停止手机端开发环境", flush=True)
+            while True:
+                try:
+                    time.sleep(1)
+                except KeyboardInterrupt:
+                    break
+            print("检测到 Ctrl+C，正在停止手机端开发环境", flush=True)
+            try:
+                停止进程(process.pid)
+            except KeyboardInterrupt:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                停止进程(process.pid)
+            return 130
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phone", action="store_true", help="启动手机端开发模式")
@@ -425,7 +469,8 @@ def main() -> int:
             _确保cmake可用()
             _设置adb反向转发()
         print("启动栖羽手机端，端口 5174", flush=True)
-        return subprocess.call([npm, "run", task], cwd=project, env=_准备环境变量())
+        print("按两次 Ctrl+C 可停止手机端开发环境并退出。", flush=True)
+        return _运行手机端开发服务(npm, task, project, _准备环境变量())
     except subprocess.CalledProcessError as exc:
         print(f"命令执行失败，返回代码为: {exc.returncode}: {exc.cmd}", file=sys.stderr)
         return exc.returncode

@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Session } from './cloud'
 import { Access, useService } from './parts'
 import { Button, styles as s } from './ui'
-import { modules, type Feature } from './features'
+import { featureGroups, type Feature } from './features'
 import { APP_TAB_DEFINITION_MAP, useTabConfig, type AppTabId } from './tabConfig'
 import { Blog } from './blog'
 import { Todos } from './Todos'
@@ -22,6 +22,21 @@ import { Usage } from './Usage'
 import { BlogManage } from './BlogManage'
 import { Settings } from './settings/Settings'
 import { Notifications, Scan, usePush } from './Devices'
+import { Files } from './Files'
+import { FilesProtocols } from './FilesProtocols'
+import { MediaManage } from './MediaManage'
+import { MusicSettings } from './MusicSettings'
+import { AnnouncementsManage } from './AnnouncementsManage'
+import { FriendLinksManage } from './FriendLinksManage'
+import { SponsorsManage } from './SponsorsManage'
+import { CommentsManage } from './CommentsManage'
+import { VisitorRecords } from './VisitorRecords'
+import { SystemSettings } from './SystemSettings'
+import { ScheduledTasks } from './ScheduledTasks'
+import { AIManage } from './AIManage'
+import { PushManage } from './PushManage'
+import { GlobalSearch } from './GlobalSearch'
+import { Tools } from './Tools'
 
 type Props = { session: Session; expired: () => void; signOut: () => void }
 type Routes = { 主界面: undefined; 模块: { name: Feature } }
@@ -34,8 +49,7 @@ const SignOutContext = createContext<() => void>(() => {})
 const useOpen = () => useContext(OpenContext)
 
 // 旧版所有功能页的入口。首页（公开博客）和各底部标签页也有对应页面。
-function Module({ name }: { name: Feature }) {
-  const signOut = useContext(SignOutContext)
+function Module({ name, open }: { name: Feature; open: (name: Feature) => void }) {
   switch (name) {
     case '博客':
       return <Blog />
@@ -51,6 +65,30 @@ function Module({ name }: { name: Feature }) {
       return <Bills />
     case '博客管理':
       return <BlogManage />
+    case '公告管理':
+      return <AnnouncementsManage />
+    case '友链管理':
+      return <FriendLinksManage />
+    case '赞赏管理':
+      return <SponsorsManage />
+    case '评论管理':
+      return <CommentsManage />
+    case '文娱':
+      return <MediaManage />
+    case '音乐播放器':
+      return <MusicSettings />
+    case '全站搜索':
+      return <GlobalSearch />
+    case '文件管理':
+      return <Files onOpenProtocols={() => open('文件协议')} />
+    case '文件协议':
+      return <FilesProtocols />
+    case '定时任务':
+      return <ScheduledTasks />
+    case '访问记录':
+      return <VisitorRecords />
+    case 'AI 管理':
+      return <AIManage />
     case '数据统计':
       return <Stats />
     case '账号与安全':
@@ -61,8 +99,14 @@ function Module({ name }: { name: Feature }) {
       return <Usage />
     case '消息推送':
       return <Notifications />
+    case '推送管理':
+      return <PushManage />
+    case '系统设置':
+      return <SystemSettings />
+    case '工具':
+      return <Tools />
     case '设置':
-      return <Settings onEnvironmentChange={signOut} />
+      return <Settings />
   }
 }
 
@@ -133,28 +177,30 @@ function Profile() {
           </Text>
         </View>
         <Button label="设置" onPress={() => open('设置')} />
-        <Text style={[s.section, { color: c.text }]}>功能页面</Text>
-        <View style={[s.card, { backgroundColor: c.card, gap: 0 }]}>
-          {modules
-            .filter((name) => name !== '设置')
-            .map((name) => (
-              <Pressable
-                key={name}
-                onPress={() => open(name)}
-                style={({ pressed }) => [
-                  s.row,
-                  {
-                    minHeight: 52,
-                    opacity: pressed ? 0.6 : 1,
-                    justifyContent: 'space-between',
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 16, color: c.text }}>{name}</Text>
-                <Ionicons color={c.primary} name="chevron-forward" size={18} />
-              </Pressable>
-            ))}
-        </View>
+        {featureGroups.map((group) => (
+          <View key={group.title}>
+            <Text style={[s.section, { color: c.text }]}>{group.title}</Text>
+            <View style={[s.card, { backgroundColor: c.card, gap: 0 }]}>
+              {group.items.map((name) => (
+                <Pressable
+                  key={name}
+                  onPress={() => open(name)}
+                  style={({ pressed }) => [
+                    s.row,
+                    {
+                      minHeight: 52,
+                      opacity: pressed ? 0.6 : 1,
+                      justifyContent: 'space-between',
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 16, color: c.text }}>{name}</Text>
+                  <Ionicons color={c.primary} name="chevron-forward" size={18} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
         <Button
           plain
           label="退出登录"
@@ -193,7 +239,13 @@ export function Workspace(props: Props) {
               headerBackTitle: '返回',
             })}
           >
-            {({ route }) => <Module key={route.params.name} name={route.params.name} />}
+            {({ route, navigation }) => (
+              <Module
+                key={route.params.name}
+                name={route.params.name}
+                open={(next) => navigation.push('模块', { name: next })}
+              />
+            )}
           </Stack.Screen>
         </Stack.Navigator>
       </SignOutContext.Provider>

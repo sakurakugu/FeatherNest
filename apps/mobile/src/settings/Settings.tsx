@@ -7,17 +7,10 @@ import { useAppearance } from '../appearance'
 import { useTabConfig } from '../tabConfig'
 import { Card, Label, Page } from '../parts'
 import { styles as s } from '../ui'
-import { useApiEnvironments } from './apiEnvironments'
 import { ThemeSettings } from './ThemeSettings'
 import { TabBarSettings } from './TabBarSettings'
-import { ApiEnvironmentSettings } from './ApiEnvironmentSettings'
 
-type SettingsScreen = 'main' | 'theme' | 'tabs' | 'api'
-
-type SettingsProps = {
-  /** 接口环境切换或当前环境地址变化后通知主程序，用于退出登录。 */
-  onEnvironmentChange?: () => void
-}
+type SettingsScreen = 'main' | 'theme' | 'tabs'
 
 function Entry({
   title,
@@ -42,13 +35,12 @@ function Entry({
   )
 }
 
-/** 设置主页与主题、底部导航、接口环境三个子页。 */
-export function Settings({ onEnvironmentChange }: SettingsProps = {}) {
+/** 设置主页与主题、底部导航两个子页。 */
+export function Settings() {
   const { colors: c } = useTheme()
   const [screen, setScreen] = useState<SettingsScreen>('main')
   const { mode, hue, dark } = useAppearance()
   const { visible } = useTabConfig()
-  const { activeEnvironment, ready } = useApiEnvironments()
   const navigation = useNavigation()
 
   // 子页打开时，系统返回键先回到设置主页。
@@ -79,16 +71,6 @@ export function Settings({ onEnvironmentChange }: SettingsProps = {}) {
         <TabBarSettings onBack={() => setScreen('main')} />
       </SafeAreaView>
     )
-  if (screen === 'api')
-    return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.background }}>
-        <ApiEnvironmentSettings
-          onBack={() => setScreen('main')}
-          onEnvironmentChange={onEnvironmentChange}
-        />
-      </SafeAreaView>
-    )
-
   return (
     <Page>
       <Entry
@@ -102,11 +84,6 @@ export function Settings({ onEnvironmentChange }: SettingsProps = {}) {
         title="底部导航"
         detail={'当前显示 ' + visible.length + ' 个标签，可调整显示与顺序'}
         onPress={() => setScreen('tabs')}
-      />
-      <Entry
-        title="接口环境"
-        detail={ready ? '当前：' + activeEnvironment.name : '正在读取…'}
-        onPress={() => setScreen('api')}
       />
       <Text style={[s.small, { color: c.text }]}>
         账号与安全、手机推送等设置可在“我的”中进入。
