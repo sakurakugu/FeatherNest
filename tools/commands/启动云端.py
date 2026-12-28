@@ -567,7 +567,7 @@ def 启动生产版(入口模式: str = "auto") -> None:
     echo("配置生产入口")
     配置生产入口(入口模式)
     echo("构建前端与静态生成服务镜像")
-    # frontend 与 ssg 共用同一个构建阶段的 Playwright 层，一次构建避免重复拉取浏览器
+    # 前端与静态生成服务共用工作区依赖，只有静态生成服务需要浏览器。
     subprocess.run(组合Compose命令("build", "frontend", "ssg"), check=True, cwd=ROOT_DIR)
     echo("启动生产容器")
     subprocess.run(组合Compose命令("up", "-d", "--no-build"), check=True, cwd=ROOT_DIR)
