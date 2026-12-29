@@ -99,3 +99,43 @@ export interface SSGRebuildResponse {
   status: string
   mode: string
 }
+
+/** 后台备份的保存目标。 */
+export type BackupTarget = 'local' | 'r2'
+
+/** 一条后台备份任务记录。 */
+export interface BackupRecord {
+  id: string
+  target: BackupTarget
+  started_at: string
+  finished_at: string | null
+  status: 'running' | 'success' | 'failed'
+  message: string
+  object_count: number
+  size: number
+  sha256: string
+  location: string
+}
+
+/** R2 配置的脱敏摘要，密钥只返回是否已保存。 */
+export interface R2Summary {
+  account_id: string
+  jurisdiction: R2Jurisdiction
+  bucket: string
+  prefix: string
+  access_key_id: string
+  has_secret: boolean
+}
+
+/** Cloudflare R2 数据所在辖区。 */
+export type R2Jurisdiction = 'default' | 'eu' | 'fedramp'
+
+/** 保存 R2 配置的请求体；秘密密钥留空表示沿用已保存值。 */
+export interface R2Config {
+  account_id: string
+  jurisdiction: R2Jurisdiction
+  bucket: string
+  prefix: string
+  access_key_id: string
+  secret_access_key: string
+}

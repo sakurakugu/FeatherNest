@@ -1,6 +1,8 @@
 package com.sakurakugu.feathernest
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,12 +11,16 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -43,13 +49,20 @@ class ScanActivity : AppCompatActivity() {
     private lateinit var topBar: FrameLayout
     private lateinit var bottomBar: LinearLayout
     private lateinit var torchControl: ScanControl
+    private lateinit var resultOverlay: FrameLayout
+    private lateinit var resultText: TextView
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private var torchOn = false
+    private var darkTheme = false
     @Volatile
     private var finished = false
+    @Volatile
+    private var picking = false
+    @Volatile
+    private var showingResult = false
 
     private lateinit var analysisExecutor: ExecutorService
     private val scanner by lazy {
@@ -70,6 +83,11 @@ class ScanActivity : AppCompatActivity() {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
 
+        darkTheme = intent?.getBooleanExtra(
+            "dark",
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES,
+        ) ?: false
         analysisExecutor = Executors.newSingleThreadExecutor()
         setContentView(buildContentView())
 
@@ -126,7 +144,7 @@ class ScanActivity : AppCompatActivity() {
             },
         )
         val title = TextView(this).apply {
-            text = "扫描登录二维码"
+            text = "扫描二维码"
             setTextColor(Color.WHITE)
             textSize = 17f
             gravity = Gravity.CENTER
@@ -165,13 +183,77 @@ class ScanActivity : AppCompatActivity() {
         }
         torchControl = createControl(R.drawable.ic_scan_flashlight, "手电筒") { toggleTorch() }
         val flipControl = createControl(R.drawable.ic_scan_flip, "翻转") { flipCamera() }
+        val albumControl = createControl(R.drawable.ic_scan_album, "相册") { pickImage(REQUEST_ALBUM) }
+        val fileControl = createControl(R.drawable.ic_scan_file, "文件") { pickImage(REQUEST_FILE) }
         controls.addView(torchControl.root)
         controls.addView(flipControl.root)
+        controls.addView(albumControl.root)
+        controls.addView(fileControl.root)
         bottomBar.addView(controls)
         root.addView(
             bottomBar,
-            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
+            FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM),
         )
+
+        resultOverlay = FrameLayout(this).apply {
+            setBackgroundColor(0xCC000000.toInt())
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(if (darkTheme) Color.parseColor("#F21C1C1C") else Color.parseColor("#F2FFFFFF"))
+                setStroke(dp(1), if (darkTheme) 0x33FFFFFF else 0x1A000000)
+            }
+        }
+        val resultTitle = TextView(this).apply {
+            text = "扫描结果"
+            setTextColor(if (darkTheme) Color.WHITE else Color.parseColor("#151515"))
+            textSize = 17f
+            gravity = Gravity.CENTER
+        }
+        card.addView(resultTitle)
+        resultText = TextView(this).apply {
+            setTextColor(if (darkTheme) Color.WHITE else Color.parseColor("#151515"))
+            textSize = 15f
+            setLineSpacing(0f, 1.15f)
+            setTextIsSelectable(true)
+            setPadding(0, dp(12), 0, dp(18))
+        }
+        val resultScroll = ScrollView(this).apply {
+            addView(resultText)
+        }
+        card.addView(
+            resultScroll,
+            LinearLayout.LayoutParams(MATCH, WRAP),
+        )
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val backButton = createDialogButton("返回", false) { hideResult() }
+        val copyButton = createDialogButton("复制", true) { copyResult() }
+        buttons.addView(
+            backButton,
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) },
+        )
+        buttons.addView(
+            copyButton,
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) },
+        )
+        card.addView(buttons, LinearLayout.LayoutParams(MATCH, WRAP))
+        resultOverlay.addView(
+            card,
+            FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER).apply {
+                setMargins(dp(24), 0, dp(24), 0)
+            },
+        )
+        root.addView(resultOverlay, FrameLayout.LayoutParams(MATCH, MATCH))
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -214,12 +296,57 @@ class ScanActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setPadding(dp(9), dp(6), dp(9), dp(6))
             addView(circle, LinearLayout.LayoutParams(dp(62), dp(62)))
             addView(text)
             setOnClickListener { onClick() }
         }
         return ScanControl(root, icon, circleBackground)
+    }
+
+    private fun createDialogButton(label: String, filled: Boolean, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            isClickable = true
+            isFocusable = true
+            val filledText = if (darkTheme) Color.parseColor("#111111") else Color.WHITE
+            val filledBg = if (darkTheme) Color.WHITE else Color.parseColor("#151515")
+            val outlinedText = if (darkTheme) Color.WHITE else Color.parseColor("#151515")
+            val outlinedStroke = if (darkTheme) 0x66FFFFFF else 0x33000000
+            setTextColor(if (filled) filledText else outlinedText)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (filled) filledBg else Color.TRANSPARENT)
+                if (!filled) setStroke(dp(1), outlinedStroke)
+            }
+            setOnClickListener { onClick() }
+        }
+
+    private fun showResult(value: String) {
+        showingResult = true
+        picking = false
+        resultText.text = value
+        resultOverlay.visibility = View.VISIBLE
+    }
+
+    private fun copyResult() {
+        val value = resultText.text?.toString().orEmpty()
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("扫描结果", value))
+            Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "无法访问剪贴板", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun hideResult() {
+        resultOverlay.visibility = View.GONE
+        resultText.text = ""
+        showingResult = false
     }
 
     private fun startCamera() {
@@ -266,7 +393,7 @@ class ScanActivity : AppCompatActivity() {
     }
 
     private fun analyze(image: ImageProxy) {
-        if (finished) {
+        if (finished || picking || showingResult) {
             image.close()
             return
         }
@@ -281,16 +408,93 @@ class ScanActivity : AppCompatActivity() {
                 if (finished) return@addOnSuccessListener
                 val value = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                 if (!value.isNullOrBlank()) {
-                    finished = true
-                    runOnUiThread { deliver(value) }
+                    if (value.startsWith(LOGIN_QR_PREFIX)) {
+                        if (!finished && !showingResult) {
+                            finished = true
+                            runOnUiThread { deliver(value, "camera") }
+                        }
+                    } else {
+                        runOnUiThread {
+                            if (!finished && !showingResult) showResult(value)
+                        }
+                    }
                 }
             }
             .addOnCompleteListener { image.close() }
     }
 
-    private fun deliver(value: String) {
-        setResult(RESULT_OK, Intent().putExtra("value", value))
+    private fun deliver(value: String, source: String) {
+        setResult(
+            RESULT_OK,
+            Intent()
+                .putExtra("value", value)
+                .putExtra("source", source),
+        )
         finish()
+    }
+
+    /** 从相册或文件选择图片识别，结果只返回内容，不参与登录确认。 */
+    private fun pickImage(requestCode: Int) {
+        if (finished) return
+        val intent = if (requestCode == REQUEST_ALBUM) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Intent(MediaStore.ACTION_PICK_IMAGES)
+            } else {
+                Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+        }
+        picking = true
+        try {
+            startActivityForResult(intent, requestCode)
+        } catch (e: Exception) {
+            picking = false
+            Toast.makeText(this, "无法打开图片选择器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Activity 结果回调")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_ALBUM && requestCode != REQUEST_FILE) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            picking = false
+            return
+        }
+        decodeImage(uri, if (requestCode == REQUEST_ALBUM) "album" else "file")
+    }
+
+    private fun decodeImage(uri: Uri, source: String) {
+        val image = try {
+            InputImage.fromFilePath(this, uri)
+        } catch (e: Exception) {
+            picking = false
+            Toast.makeText(this, "无法读取所选图片", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scanner.process(image)
+            .addOnSuccessListener { barcodes ->
+                val value = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                runOnUiThread {
+                    if (value.isNullOrBlank()) {
+                        picking = false
+                        Toast.makeText(this, "图片中未识别到二维码", Toast.LENGTH_SHORT).show()
+                    } else if (!finished) {
+                        showResult(value)
+                    }
+                }
+            }
+            .addOnFailureListener {
+                runOnUiThread {
+                    picking = false
+                    Toast.makeText(this, "图片识别失败，请重试", Toast.LENGTH_SHORT).show()
+                }
+            }
     }
 
     private fun toggleTorch() {
@@ -313,6 +517,15 @@ class ScanActivity : AppCompatActivity() {
             CameraSelector.LENS_FACING_BACK
         }
         bindCamera()
+    }
+
+    @Deprecated("返回键处理")
+    override fun onBackPressed() {
+        if (::resultOverlay.isInitialized && showingResult) {
+            hideResult()
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onDestroy() {
@@ -368,5 +581,8 @@ class ScanActivity : AppCompatActivity() {
     companion object {
         private const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
         private const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
+        private const val REQUEST_ALBUM = 9201
+        private const val REQUEST_FILE = 9202
+        private const val LOGIN_QR_PREFIX = "feathernest://qr-login?token="
     }
 }

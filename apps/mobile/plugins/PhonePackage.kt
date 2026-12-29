@@ -91,7 +91,10 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
                 val result = scanPromise ?: return
                 scanPromise = null
                 if (resultCode == android.app.Activity.RESULT_OK) {
-                    result.resolve(data?.getStringExtra("value"))
+                    result.resolve(Arguments.createMap().apply {
+                        putString("value", data?.getStringExtra("value"))
+                        putString("source", data?.getStringExtra("source") ?: "camera")
+                    })
                 } else {
                     result.resolve(null)
                 }
@@ -151,12 +154,15 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     }
 
     @ReactMethod
-    fun scan(promise: Promise) {
+    fun scan(dark: Boolean, promise: Promise) {
         val activity = ctx.currentActivity ?: return promise.reject("SCAN","请在前台扫码")
         if (scanPromise != null) return promise.reject("BUSY","正在扫码")
         scanPromise = promise
         try {
-            activity.startActivityForResult(Intent(activity, ScanActivity::class.java), 6242)
+            activity.startActivityForResult(
+                Intent(activity, ScanActivity::class.java).putExtra("dark", dark),
+                6242,
+            )
         } catch(e: Exception) {
             scanPromise = null
             promise.reject("SCAN","无法打开扫码界面",e)

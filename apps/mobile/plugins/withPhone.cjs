@@ -101,6 +101,13 @@ module.exports = (config) => {
           path.join(native, 'drawable', icon),
           path.join(base, 'res/drawable', icon),
         )
+      // Debug 包在应用名后追加 dev，便于与 Release 包区分
+      const debugValues = path.join(base, '..', 'debug', 'res', 'values')
+      fs.mkdirSync(debugValues, { recursive: true })
+      fs.writeFileSync(
+        path.join(debugValues, 'strings.xml'),
+        '<resources>\n  <string name="app_name">栖羽 dev</string>\n</resources>\n',
+      )
       return c
     },
   ])

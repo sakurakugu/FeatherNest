@@ -36,6 +36,7 @@ import type {
   SSGStatus,
   SSGUpdateMode,
 } from './system-admin/types'
+import { BackupSettings } from './system-admin/BackupSettings'
 import {
   ErrorList,
   SecretField,
@@ -44,7 +45,7 @@ import {
 } from './system-admin/widgets'
 import { Button, Field } from './ui'
 
-type Tab = 'general' | 'ssg' | 'auth'
+type Tab = 'general' | 'ssg' | 'auth' | 'backup'
 type SaveKey = '' | 'ssg'
 type AdminSwitchPatch = Partial<
   Pick<
@@ -62,6 +63,7 @@ const TABS: string[][] = [
   ['general', '全站与展示'],
   ['ssg', '静态生成'],
   ['auth', '认证与登录'],
+  ['backup', '数据备份'],
 ]
 
 function SectionPlaceholder({
@@ -264,6 +266,8 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
         <ErrorList items={authErrors} />
       </View>
     ) : null
+
+  if (tab === 'backup') return <BackupSettings />
 
   return (
     <SettingsPage source={{ loading, error, reload: reloadAll }}>

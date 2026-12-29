@@ -1,13 +1,14 @@
-import React, { useEffect } from 'react'
-import { Alert, AppState, Linking, NativeModules, PermissionsAndroid, Platform } from 'react-native'
 import Storage from '@react-native-async-storage/async-storage'
-import { Page, Card, Label, useService, confirm } from './parts'
-import { qrToken } from './features'
-import type { Session } from './cloud'
+import { useEffect } from 'react'
+import { Alert, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ToastAndroid } from 'react-native'
 import type {
-  QrLoginTicketInfo,
   AuthCapabilities,
+  QrLoginTicketInfo,
 } from '../../../packages/domain/src/auth/types'
+import type { Session } from './cloud'
+import { qrToken } from './features'
+import { useAppearance } from './appearance'
+import { confirm, useService } from './parts'
 const phone = NativeModules.NestPhone
 const key = (s: Session) => 'push:' + s.base + ':' + s.user.id
 export async function push(s: Session, enabled: boolean) {
@@ -72,15 +73,29 @@ export async function setPushEnabled(s: Session, enabled: boolean) {
   return true
 }
 
-/** 扫码登录：直接打开原生扫码界面，确认后完成登录，不再经过中间页面。 */
+/** 扫码登录：直接打开原生扫码界面，确认后完成登录 */
 export function useScanLogin() {
   const { busy, api, act, session } = useService()
+  const { dark } = useAppearance()
   function scan() {
     if (!phone) return
     void act(async () => {
-      const value = await phone.scan()
+      const result = (await phone.scan(dark)) as
+        | { value?: string | null; source?: string }
+        | string
+        | null
+      const value = typeof result === 'string' ? result : result?.value
+      const source = typeof result === 'string' ? 'camera' : result?.source ?? 'camera'
       if (!value) return
+      if (source !== 'camera') {
+        Alert.alert('扫描结果', value)
+        return
+      }
       const cap = await api<AuthCapabilities>('/auth/capabilities')
+      if (!value.startsWith(cap.qr_login.scheme_prefix)) {
+        Alert.alert('扫描结果', value)
+        return
+      }
       const token = qrToken(value, cap.qr_login.scheme_prefix)
       const info = await api<QrLoginTicketInfo>('/auth/qr/inspect', 'POST', { token })
       if (info.status !== 'pending') throw Error('此登录已确认')
@@ -98,7 +113,7 @@ export function useScanLogin() {
         () =>
           void act(async () => {
             await api('/auth/qr/approve', 'POST', { token })
-            Alert.alert('登录已确认')
+            ToastAndroid.show('登录已确认', ToastAndroid.SHORT)
           }),
       )
     })

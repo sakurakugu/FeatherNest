@@ -26,6 +26,7 @@ type SettingsScreen =
   | 'general'
   | 'ssg'
   | 'auth'
+  | 'backup'
 
 type RowProps = {
   title: string
@@ -176,6 +177,7 @@ export function Settings() {
     general: '全站与展示',
     ssg: '静态生成',
     auth: '认证与登录',
+    backup: '数据备份',
   }
 
   useEffect(() => {
@@ -211,6 +213,7 @@ export function Settings() {
     else if (screen === 'general') content = <SystemSettings section="general" />
     else if (screen === 'ssg') content = <SystemSettings section="ssg" />
     else if (screen === 'auth') content = <SystemSettings section="auth" />
+    else if (screen === 'backup') content = <SystemSettings section="backup" />
     return <View style={{ flex: 1, backgroundColor: c.background }}>{content}</View>
   }
 
@@ -282,6 +285,11 @@ export function Settings() {
                 title="静态生成"
                 icon="time-outline"
                 onPress={() => setScreen('ssg')}
+              />
+              <SettingsRow
+                title="数据备份"
+                icon="archive-outline"
+                onPress={() => setScreen('backup')}
               />
               <SettingsRow
                 title="认证与登录"

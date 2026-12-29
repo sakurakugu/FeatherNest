@@ -3,6 +3,7 @@ import { 使用设置存储 } from '@feathernest/domain/system'
 import { MusicSettingsPage } from '@feathernest/module-music/admin'
 import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
+import BackupSettingsPanel from '../components/数据备份面板.vue'
 import {
   ElAlert,
   ElButton,
@@ -540,6 +541,8 @@ onMounted(() => {
           </ElButton>
         </div>
       </section>
+
+      <BackupSettingsPanel />
 
       <MusicSettingsPage />
 

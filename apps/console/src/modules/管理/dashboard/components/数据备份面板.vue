@@ -132,18 +132,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="manager-page backups">
-    <header class="manager-head">
-      <div>
-        <h1>数据备份</h1>
-        <p>将 PostgreSQL、MinIO 内容桶和定时任务文件打包为 ZIP</p>
+  <section class="backups-panel">
+    <header class="backups-header">
+      <div class="backups-title">
+        <strong>数据备份</strong>
+        <span>将 PostgreSQL、MinIO 内容桶和定时任务文件打包为 ZIP</span>
       </div>
-      <div class="manager-head-actions">
-        <RefreshButton :loading="加载中 && !当前任务" @click="刷新()" />
-      </div>
+      <RefreshButton :loading="加载中 && !当前任务" @click="刷新()" />
     </header>
 
-    <div class="content">
+    <div class="backups-content">
       <p v-if="加载错误" class="failed">{{ 加载错误 }}</p>
       <section>
         <header>
@@ -209,33 +207,35 @@ onBeforeUnmount(() => {
       <template #header>
         <div class="manager-dialog-header"><i /><strong>Cloudflare R2 设置</strong></div>
       </template>
-      <ElForm label-position="top" @submit.prevent="保存配置()">
-        <ElFormItem label="账户 ID">
-          <ElInput v-model.trim="表单.account_id" placeholder="Cloudflare 账户的 32 位 ID" />
-        </ElFormItem>
-        <ElFormItem label="存储桶所在辖区">
-          <ElSelect v-model="表单.jurisdiction">
-            <ElOption label="默认" value="default" />
-            <ElOption label="欧盟" value="eu" />
-            <ElOption label="FedRAMP" value="fedramp" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="私有存储桶名称">
-          <ElInput v-model.trim="表单.bucket" placeholder="使用独立的备份桶" />
-        </ElFormItem>
-        <ElFormItem label="对象前缀">
-          <ElInput v-model.trim="表单.prefix" placeholder="留空保存到桶根目录" />
-        </ElFormItem>
-        <ElFormItem label="访问密钥 ID（Access Key ID）">
-          <ElInput v-model.trim="表单.access_key_id" autocomplete="off" />
-        </ElFormItem>
-        <ElFormItem label="秘密密钥（Secret Access Key）">
-          <ElInput
-            v-model.trim="表单.secret_access_key" type="password" show-password autocomplete="new-password"
-            :placeholder="配置?.has_secret ? '留空保留现有密钥' : '请填写 R2 秘密密钥'" />
-        </ElFormItem>
-        <small>请使用仅能读写该桶对象的 R2 密钥。密钥加密保存，备份时检查连接。</small>
-      </ElForm>
+      <div class="manager-dialog-form">
+        <ElForm class="backup-r2-form" label-position="top" @submit.prevent="保存配置()">
+          <ElFormItem label="账户 ID">
+            <ElInput v-model.trim="表单.account_id" placeholder="Cloudflare 账户的 32 位 ID" />
+          </ElFormItem>
+          <ElFormItem label="存储桶所在辖区">
+            <ElSelect v-model="表单.jurisdiction">
+              <ElOption label="默认" value="default" />
+              <ElOption label="欧盟" value="eu" />
+              <ElOption label="FedRAMP" value="fedramp" />
+            </ElSelect>
+          </ElFormItem>
+          <ElFormItem label="私有存储桶名称">
+            <ElInput v-model.trim="表单.bucket" placeholder="使用独立的备份桶" />
+          </ElFormItem>
+          <ElFormItem label="对象前缀">
+            <ElInput v-model.trim="表单.prefix" placeholder="留空保存到桶根目录" />
+          </ElFormItem>
+          <ElFormItem label="访问密钥 ID（Access Key ID）">
+            <ElInput v-model.trim="表单.access_key_id" autocomplete="off" />
+          </ElFormItem>
+          <ElFormItem label="秘密密钥（Secret Access Key）">
+            <ElInput
+              v-model.trim="表单.secret_access_key" type="password" show-password autocomplete="new-password"
+              :placeholder="配置?.has_secret ? '留空保留现有密钥' : '请填写 R2 秘密密钥'" />
+          </ElFormItem>
+          <small>请使用仅能读写该桶对象的 R2 密钥。密钥加密保存，备份时检查连接。</small>
+        </ElForm>
+      </div>
       <template #footer>
         <div class="manager-dialog-footer">
           <ElButton v-if="配置" type="danger" link :disabled="提交中" @click="保存配置(true)">清除配置</ElButton>
@@ -245,30 +245,46 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </BaseDialog>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.backups { overflow-y: auto; }
-.content { width: 100%; max-width: 980px; margin: 18px auto 24px; }
-section { padding: 15px 17px; border: 1px solid var(--manager-line); border-radius: 7px; }
-section + section { margin-top: 16px; }
-section header, footer, article, .summary, .actions, a {
+.backups-panel {
+  padding: 15px 17px 16px;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
+}
+.backups-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--manager-line);
+}
+.backups-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.backups-title strong { color: var(--manager-ink); font-size: 12.5px; font-weight: 500; }
+.backups-title span { color: var(--manager-placeholder); font-size: 11px; line-height: 1.5; }
+.backups-content { display: flex; flex-direction: column; }
+.backups-content > section { padding: 14px 0; }
+.backups-content > section + section { border-top: 1px solid var(--manager-line-soft); }
+.backups-content > section:last-child { padding-bottom: 0; }
+.backups-content header, .backups-content footer, .backups-content article, .summary, .actions, .backups-content a {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-section header, footer, article { justify-content: space-between; }
-h2 { margin: 0; font-size: 15px; font-weight: 600; }
-section header { padding-bottom: 12px; }
-small, footer span, section header span, details, .empty { font-size: 12px; color: var(--manager-muted); }
+.backups-content header, .backups-content footer, .backups-content article { justify-content: space-between; }
+.backups-content h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.backups-content header { padding-bottom: 10px; }
+small, .backups-content footer span, .backups-content header span, .backups-content details, .empty { font-size: 12px; color: var(--manager-muted); }
 small { display: block; margin-top: 4px; }
-.targets { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.backups .targets button {
+.backups-content .targets { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.backups-panel .targets button {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px;
+  padding: 14px;
   border-radius: 6px;
   border: 1px solid var(--manager-line);
   text-align: left;
@@ -278,23 +294,31 @@ small { display: block; margin-top: 4px; }
 .targets i:last-child { flex: none; width: 14px; height: 14px; border: 1px solid var(--manager-muted); border-radius: 50%; margin-left: auto; }
 .targets button[aria-pressed=true] { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .targets button[aria-pressed=true] i:last-child { border: 4px solid var(--el-color-primary); background: var(--manager-bg); }
-footer { margin-top: 16px; }
-article { border-top: 1px solid var(--manager-line); padding: 16px 0; }
-article:last-child { padding-bottom: 0; }
+.backups-content footer { margin-top: 12px; }
+.backups-content article { border-top: 1px solid var(--manager-line-soft); padding: 12px 0; }
+.backups-content article:last-child { padding-bottom: 0; }
 .info { min-width: 0; overflow-wrap: anywhere; }
 .summary { flex-wrap: wrap; gap: 4px 12px; }
 .actions { flex: none; }
-a { gap: 4px; text-decoration: none; }
+.backups-content a { gap: 4px; text-decoration: none; }
 details { margin-top: 6px; }
 summary { cursor: pointer; width: fit-content; }
 code { color: var(--manager-ink-2); user-select: all; }
 .success { color: var(--manager-success); }
-.running, a { color: var(--el-color-primary); }
+.running, .backups-content a { color: var(--el-color-primary); }
 .failed { color: var(--manager-danger); }
-.empty { text-align: center; padding: 44px 0; border-top: 1px solid var(--manager-line); }
+.empty { text-align: center; padding: 32px 0; border-top: 1px solid var(--manager-line-soft); }
+.backup-r2-form :deep(.el-input__wrapper),
+.backup-r2-form :deep(.el-select__wrapper) {
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+}
+.backup-r2-form :deep(.el-input__wrapper.is-focus),
+.backup-r2-form :deep(.el-select__wrapper.is-focused) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
 @media (max-width: 680px) {
-  .targets { grid-template-columns: 1fr; }
-  article { flex-direction: column; align-items: stretch; }
+  .backups-content .targets { grid-template-columns: 1fr; }
+  .backups-content article { flex-direction: column; align-items: stretch; }
   .actions { justify-content: flex-end; }
 }
 </style>
