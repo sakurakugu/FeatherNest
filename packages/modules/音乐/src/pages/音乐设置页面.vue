@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Check, Connection, Plus, Refresh, Top, Bottom, Delete } from '@element-plus/icons-vue'
+import { Bottom, Check, Connection, Delete, Plus, Refresh, Top } from '@element-plus/icons-vue'
 import { 获取API错误消息 } from '@feathernest/api'
-import { 格式化完整时间 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
 import {
   ElAlert,
@@ -19,10 +18,10 @@ import {
   ElTag,
 } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { 获取音乐设置, 更新音乐设置, 预览音乐歌单 } from '../adminApi'
+import { 更新音乐设置, 获取音乐设置, 预览音乐歌单 } from '../adminApi'
 import type {
-  MusicMode,
   MusicMetingType,
+  MusicMode,
   MusicPlatform,
   MusicPlayMode,
   音乐歌单预览响应,
@@ -65,7 +64,6 @@ const loading = ref(true)
 const loadError = ref(false)
 const saving = ref(false)
 const 预览中 = ref(false)
-const 最近保存 = ref<string | null>(null)
 const 已保存快照 = ref('')
 const 已配置令牌 = ref(false)
 const 预览结果 = ref<音乐歌单预览响应 | null>(null)
@@ -130,7 +128,6 @@ function 应用设置(data: Awaited<ReturnType<typeof 获取音乐设置>>): voi
   form.cacheTtlSeconds = data.meting.cache_ttl_seconds
   已配置令牌.value = data.meting.auth_configured
   localPlaylist.value = data.local_playlist.map((song) => ({ ...song }))
-  最近保存.value = data.updated_at
   已保存快照.value = 当前快照()
   预览结果.value = null
 }
@@ -273,23 +270,21 @@ onMounted(加载设置)
 </script>
 
 <template>
-  <div class="manager-page music-page">
-    <header class="manager-head">
-      <div>
-        <h1>
-          音乐播放器
-          <ElTag v-if="有未保存修改" type="warning" size="small">未保存</ElTag>
-        </h1>
-        <p>配置前台音乐播放器使用的在线歌单或本地歌曲；保存后前台刷新即生效。</p>
+  <section class="music-settings-panel">
+    <header class="music-settings-header">
+      <div class="music-settings-title">
+        <strong>音乐播放器</strong>
+        <span>配置前台音乐播放器使用的在线歌单或本地歌曲；保存后前台刷新即生效。</span>
       </div>
-      <div class="manager-head-actions">
-        <ElButton class="manager-create" :loading="loading" @click="加载设置">
+      <div class="music-settings-actions">
+        <ElTag v-if="有未保存修改" type="warning" size="small">未保存</ElTag>
+        <ElButton size="small" :loading="loading" @click="加载设置">
           <ElIcon><Refresh /></ElIcon>
           <span>刷新</span>
         </ElButton>
-        <ElButton type="primary" class="manager-create" :loading="saving" @click="保存设置">
+        <ElButton type="primary" size="small" :loading="saving" @click="保存设置">
           <ElIcon><Check /></ElIcon>
-          <span>保存配置</span>
+          <span>保存</span>
         </ElButton>
       </div>
     </header>
@@ -297,7 +292,7 @@ onMounted(加载设置)
     <ElAlert
       v-if="loadError"
       class="music-alert"
-      title="音乐播放器配置加载失败，请点右上角「刷新」重试"
+      title="音乐播放器配置加载失败，请点「刷新」重试"
       type="error"
       :closable="false"
       show-icon
@@ -305,10 +300,9 @@ onMounted(加载设置)
 
     <div v-else v-loading="loading" class="music-grid">
       <div class="music-main">
-        <section class="music-panel">
+        <section class="music-block">
           <header>
             <strong>播放来源</strong>
-            <span class="music-panel-meta">前台播放器与侧边栏音乐卡片共用这份歌单</span>
           </header>
 
           <ElRadioGroup
@@ -520,7 +514,7 @@ onMounted(加载设置)
       </div>
 
       <aside class="music-side">
-        <section class="music-panel">
+        <section class="music-block">
           <header>
             <strong>默认播放设置</strong>
           </header>
@@ -555,61 +549,71 @@ onMounted(加载设置)
           <div class="music-switch-row">
             <div>
               <strong>显示歌词</strong>
-              <small class="music-hint">关闭后前台播放器隐藏歌词入口。</small>
+              <small class="music-hint">关闭后博客将隐藏歌词入口。</small>
             </div>
             <ElSwitch v-model="form.show_lyrics" />
           </div>
         </section>
 
-        <section class="music-panel">
-          <header>
-            <strong>生效情况</strong>
-            <ElTag :type="form.mode === 'meting' ? 'success' : 'info'" size="small">
-              {{ form.mode === 'meting' ? '在线歌单' : '本地歌单' }}
-            </ElTag>
-          </header>
-          <dl class="music-kv">
-            <div>
-              <dt>配置来源</dt>
-              <dd>数据库</dd>
-            </div>
-            <div>
-              <dt>生效方式</dt>
-              <dd>保存后前台刷新</dd>
-            </div>
-            <div>
-              <dt>最近保存</dt>
-              <dd>{{ 最近保存 ? 格式化完整时间(最近保存) : '尚未保存' }}</dd>
-            </div>
-          </dl>
-        </section>
       </aside>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.music-page {
-  overflow-y: auto;
+.music-settings-panel {
+  min-width: 0;
+  padding: 15px 17px 16px;
+  border: 1px solid var(--manager-line);
+  border-radius: 7px;
 }
 
-.music-page h1 {
+.music-settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--manager-line);
+}
+
+.music-settings-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.music-settings-title strong {
+  color: var(--manager-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.music-settings-title span {
+  color: var(--manager-placeholder);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.music-settings-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .music-alert {
-  margin-bottom: 16px;
+  margin-top: 12px;
 }
 
 .music-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
   gap: 16px;
-  margin-top: 18px;
-  padding-bottom: 20px;
+  margin-top: 14px;
 }
 
 .music-main,
@@ -620,23 +624,20 @@ onMounted(加载设置)
   min-width: 0;
 }
 
-.music-panel {
+.music-block {
   min-width: 0;
-  padding: 15px 17px 16px;
-  border: 1px solid var(--manager-line);
-  border-radius: 7px;
 }
 
-.music-panel > header {
+.music-block > header {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--manager-line);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--manager-line-soft);
 }
 
-.music-panel > header > strong {
+.music-block > header > strong {
   color: var(--manager-ink);
   font-size: 12.5px;
   font-weight: 500;
@@ -854,31 +855,6 @@ onMounted(加载设置)
   color: var(--manager-ink-2);
   font-size: 11.5px;
   font-weight: 500;
-}
-
-.music-kv {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-}
-
-.music-kv > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.music-kv dt {
-  color: var(--manager-muted);
-}
-
-.music-kv dd {
-  margin: 0;
-  color: var(--manager-ink);
-  text-align: right;
 }
 
 @media (max-width: 900px) {

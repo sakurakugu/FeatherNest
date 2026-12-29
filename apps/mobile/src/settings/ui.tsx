@@ -1,13 +1,19 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
+  Modal,
+  PanResponder,
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
+  type AccessibilityActionEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { ToggleSwitch } from '../ToggleSwitch'
 
 type LoadSource = { loading: boolean; error: string; reload: () => void }
 
@@ -15,13 +21,16 @@ type LoadSource = { loading: boolean; error: string; reload: () => void }
 export function SettingsPage({
   children,
   source,
+  scrollEnabled = true,
 }: {
   children: React.ReactNode
   source?: LoadSource
+  scrollEnabled?: boolean
 }) {
   const { colors: c } = useTheme()
   return (
     <ScrollView
+      scrollEnabled={scrollEnabled}
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{
@@ -92,14 +101,589 @@ export function SettingsCard({
 export function SettingsSection({
   title,
   children,
+  padded = true,
+  right,
 }: {
   title?: string
   children: React.ReactNode
+  padded?: boolean
+  right?: React.ReactNode
 }) {
+  const { colors: c } = useTheme()
   return (
     <View style={{ gap: 10 }}>
-      {!!title && <SettingsTitle>{title}</SettingsTitle>}
-      <SettingsCard>{children}</SettingsCard>
+      {!!title &&
+        (right ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              marginBottom: 10,
+            }}
+          >
+            <Text style={{ flex: 1, color: c.text, fontSize: 19, fontWeight: '600' }}>{title}</Text>
+            {right}
+          </View>
+        ) : (
+          <SettingsTitle>{title}</SettingsTitle>
+        ))}
+      <SettingsCard padded={padded}>{children}</SettingsCard>
+    </View>
+  )
+}
+
+/** 设置页统一的单行样式：左侧标题与说明，右侧控件或箭头。 */
+export function SettingsRow({
+  title,
+  description,
+  icon,
+  right,
+  onPress,
+  disabled = false,
+  last = false,
+  rightOnTitle = false,
+}: {
+  title: string
+  description?: string
+  icon?: string
+  right?: React.ReactNode
+  onPress?: () => void
+  disabled?: boolean
+  last?: boolean
+  rightOnTitle?: boolean
+}) {
+  const { colors: c, dark } = useTheme()
+  // 标题行带右侧控件且带说明时自适应：先量出说明单行宽度，
+  // 若能放进右侧控件旁则左右居中排版，否则标题与控件同行、说明独占一整行。
+  const needsAdaptive = rightOnTitle && !!right && !!description
+  const [rowWidth, setRowWidth] = useState(0)
+  const [rightWidth, setRightWidth] = useState(0)
+  const [descriptionWidth, setDescriptionWidth] = useState<number | null>(null)
+
+  // 说明文字变化后重新测量单行宽度。
+  useEffect(() => {
+    setDescriptionWidth(null)
+  }, [description])
+
+  const contentWidth = rowWidth - 32
+  const inlineAvailableWidth = contentWidth - (icon ? 29 : 0) - (rightWidth ? rightWidth + 10 : 0)
+  // 能单行放进控件旁，或本身属于短说明（不超过内容区宽度的 60%）时保持左右居中；
+  // 更长的说明改为标题同行、说明独占一整行。
+  const fitsInline =
+    descriptionWidth !== null &&
+    inlineAvailableWidth > 0 &&
+    (descriptionWidth <= inlineAvailableWidth || descriptionWidth <= contentWidth * 0.6)
+  const inline = rightOnTitle && (!needsAdaptive || fitsInline)
+  const onTitleRow = rightOnTitle && !inline
+
+  const titleText = (
+    <Text
+      style={{
+        flex: onTitleRow ? 1 : undefined,
+        minWidth: 0,
+        color: c.text,
+        fontSize: 16,
+        fontWeight: '600',
+      }}
+    >
+      {title}
+    </Text>
+  )
+  const descriptionText = description ? (
+    <Text style={{ color: c.text, fontSize: 13, lineHeight: 19, opacity: 0.6 }}>
+      {description}
+    </Text>
+  ) : null
+  const rightNode = right ? (
+    <View onLayout={(event) => setRightWidth(event.nativeEvent.layout.width)}>{right}</View>
+  ) : null
+  // 不可见的单行测量文本：不参与布局，只用来获取说明自然宽度。
+  const measureText = needsAdaptive ? (
+    <Text
+      accessible={false}
+      pointerEvents="none"
+      style={{ position: 'absolute', left: 0, top: 0, width: 9999, opacity: 0, fontSize: 13 }}
+      onTextLayout={(event) => {
+        const width = event.nativeEvent.lines[0]?.width
+        if (typeof width === 'number') setDescriptionWidth(width)
+      }}
+    >
+      {description}
+    </Text>
+  ) : null
+  const content = onTitleRow ? (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {icon ? <Ionicons name={icon as never} color={c.primary} size={19} /> : null}
+        {titleText}
+        {rightNode}
+        {!right && onPress ? (
+          <Ionicons name="chevron-forward" color={c.text} size={18} style={{ opacity: 0.4 }} />
+        ) : null}
+      </View>
+      {descriptionText}
+    </>
+  ) : (
+    <>
+      {icon ? <Ionicons name={icon as never} color={c.primary} size={19} /> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        {titleText}
+        {descriptionText}
+      </View>
+      {rightNode}
+      {!right && onPress ? (
+        <Ionicons name="chevron-forward" color={c.text} size={18} style={{ opacity: 0.4 }} />
+      ) : null}
+    </>
+  )
+  const rowStyle = {
+    flexDirection: onTitleRow ? ('column' as const) : ('row' as const),
+    alignItems: onTitleRow ? ('stretch' as const) : ('center' as const),
+    gap: onTitleRow ? 3 : 10,
+    paddingHorizontal: 16,
+    // 标题行内含下拉框等控件时略收紧上下留白，避免行高明显高于开关行。
+    paddingVertical: onTitleRow ? 10 : 13,
+    borderBottomWidth: last ? 0 : 1,
+    borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+  }
+  const handleLayout = (event: { nativeEvent: { layout: { width: number } } }) =>
+    setRowWidth(event.nativeEvent.layout.width)
+  if (!onPress)
+    return (
+      <View style={rowStyle} onLayout={handleLayout}>
+        {content}
+        {measureText}
+      </View>
+    )
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      disabled={disabled}
+      onPress={onPress}
+      onLayout={handleLayout}
+      style={({ pressed }) => ({
+        ...rowStyle,
+        opacity: disabled ? 0.45 : 1,
+        backgroundColor: pressed
+          ? dark
+            ? 'rgba(255,255,255,0.05)'
+            : 'rgba(0,0,0,0.03)'
+          : 'transparent',
+      })}
+    >
+      {content}
+      {measureText}
+    </Pressable>
+  )
+}
+
+/** 设置页统一的开关行。 */
+export function SettingsSwitchRow({
+  title,
+  description,
+  value,
+  onValueChange,
+  disabled = false,
+  last = false,
+  rightOnTitle = false,
+}: {
+  title: string
+  description?: string
+  value: boolean
+  onValueChange: (value: boolean) => void
+  disabled?: boolean
+  last?: boolean
+  rightOnTitle?: boolean
+}) {
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      last={last}
+      rightOnTitle={rightOnTitle}
+      right={
+        <ToggleSwitch
+          label={title}
+          value={value}
+          disabled={disabled}
+          onValueChange={onValueChange}
+        />
+      }
+    />
+  )
+}
+
+/** 设置页统一的输入项：上方标题与说明，下方输入控件。 */
+export function SettingsFieldRow({
+  title,
+  description,
+  children,
+  last = false,
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+  last?: boolean
+}) {
+  const { colors: c, dark } = useTheme()
+  return (
+    <View
+      style={{
+        paddingHorizontal: 16,
+        paddingVertical: 13,
+        gap: 8,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+      }}
+    >
+      <View style={{ gap: 2 }}>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+        {description ? (
+          <Text style={{ color: c.text, fontSize: 13, lineHeight: 19, opacity: 0.6 }}>
+            {description}
+          </Text>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  )
+}
+
+/** 设置页统一下拉选择框：点按弹出悬浮选项列表，不撑高所在卡片。 */
+export function SettingsSelect({
+  value,
+  items,
+  onChange,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  value: string
+  items: string[][]
+  onChange: (value: string) => void
+  disabled?: boolean
+  accessibilityLabel?: string
+}) {
+  const { colors: c, dark } = useTheme()
+  const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const triggerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null)
+  const current = items.find(([id]) => id === value)
+
+  function toggle() {
+    if (disabled) return
+    if (open) {
+      setOpen(false)
+      return
+    }
+    const node = triggerRef.current
+    if (!node) {
+      setOpen(true)
+      return
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height })
+      setOpen(true)
+    })
+  }
+
+  return (
+    <>
+      <Pressable
+        ref={triggerRef}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ expanded: open, disabled }}
+        disabled={disabled}
+        onPress={toggle}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: open ? c.primary : c.border,
+          backgroundColor: c.card,
+          opacity: disabled ? 0.45 : 1,
+        }}
+      >
+        <Text style={{ flex: 1, color: c.text, fontSize: 14 }}>
+          {current ? current[1] : value || '请选择'}
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.text} />
+      </Pressable>
+      <Modal
+        transparent
+        visible={open}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setOpen(false)}
+      >
+        <View style={{ flex: 1 }}>
+          <Pressable
+            accessibilityLabel="关闭选项列表"
+            onPress={() => setOpen(false)}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'transparent',
+            }}
+          />
+          {anchor && (
+            <View
+              style={{
+                position: 'absolute',
+                left: anchor.x,
+                top: anchor.y + anchor.height + 4,
+                width: Math.max(anchor.width, 140),
+                maxWidth: '90%',
+                borderWidth: 1,
+                borderColor: c.border,
+                borderRadius: 10,
+                overflow: 'hidden',
+                backgroundColor: c.card,
+                elevation: 10,
+                shadowColor: '#000',
+                shadowOpacity: 0.22,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 3 },
+              }}
+            >
+              {items.map(([id, label], index) => {
+                const active = id === value
+                return (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    onPress={() => {
+                      onChange(id)
+                      setOpen(false)
+                    }}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderTopWidth: index === 0 ? 0 : 1,
+                      borderTopColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+                      backgroundColor: pressed
+                        ? dark
+                          ? 'rgba(255,255,255,0.05)'
+                          : 'rgba(0,0,0,0.03)'
+                        : 'transparent',
+                    })}
+                  >
+                    <Text
+                      style={{
+                        flex: 1,
+                        color: active ? c.primary : c.text,
+                        fontSize: 15,
+                        fontWeight: active ? '600' : '400',
+                      }}
+                    >
+                      {label}
+                    </Text>
+                    {active ? <Ionicons name="checkmark" size={18} color={c.primary} /> : null}
+                  </Pressable>
+                )
+              })}
+            </View>
+          )}
+        </View>
+      </Modal>
+    </>
+  )
+}
+
+/** 设置页统一下拉框旁的分段选择器：样式与静态生成的「更新方式」保持一致。 */
+export function SettingsSegmented({
+  value,
+  items,
+  onChange,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  value: string
+  items: string[][]
+  onChange: (value: string) => void
+  disabled?: boolean
+  accessibilityLabel?: string
+}) {
+  const { colors: c } = useTheme()
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
+      style={{
+        flexDirection: 'row',
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: 8,
+        overflow: 'hidden',
+        opacity: disabled ? 0.45 : 1,
+      }}
+    >
+      {items.map(([id, label], index) => {
+        const active = id === value
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="radio"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: active, disabled }}
+            disabled={disabled}
+            onPress={() => onChange(id)}
+            style={{
+              paddingHorizontal: 8,
+              paddingVertical: 6,
+              backgroundColor: active ? c.primary : 'transparent',
+              borderLeftWidth: index === 0 ? 0 : 1,
+              borderLeftColor: c.border,
+            }}
+          >
+            <Text
+              style={{
+                color: active ? c.background : c.text,
+                fontSize: 13,
+                fontWeight: active ? '600' : '400',
+              }}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+/** 设置页统一滑动条：拖动或点击轨道即可调整数值。 */
+export function SettingsSlider({
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  value: number
+  min: number
+  max: number
+  step: number
+  onChange: (value: number) => void
+  disabled?: boolean
+  accessibilityLabel?: string
+}) {
+  const { colors: c } = useTheme()
+  const [trackWidth, setTrackWidth] = useState(0)
+  const widthRef = useRef(0)
+  const startX = useRef(0)
+  const latest = useRef({ value, min, max, step, onChange, disabled })
+  latest.current = { value, min, max, step, onChange, disabled }
+  const safeMax = Math.max(min + step, max)
+  const ratio = Math.max(0, Math.min(1, (value - min) / (safeMax - min)))
+
+  function valueFromX(x: number) {
+    const width = widthRef.current
+    if (width <= 0) return latest.current.value
+    const ratioAtX = Math.max(0, Math.min(1, x / width))
+    const { min: low, max: high, step: unit } = latest.current
+    const raw = low + ratioAtX * (safeMax - low)
+    const stepped = Math.max(low, Math.min(safeMax, Math.round((raw - low) / unit) * unit + low))
+    return Math.round(stepped * 100) / 100
+  }
+
+  function commit(next: number) {
+    const { value: current, onChange: change, disabled: off } = latest.current
+    if (off) return
+    if (Math.abs(next - current) > Math.max(latest.current.step / 1000, 1e-9)) change(next)
+  }
+
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => !latest.current.disabled,
+      onMoveShouldSetPanResponder: () => !latest.current.disabled,
+      onPanResponderGrant: (event) => {
+        startX.current = event.nativeEvent.locationX
+        commit(valueFromX(startX.current))
+      },
+      onPanResponderMove: (_event, gesture) => {
+        commit(valueFromX(startX.current + gesture.dx))
+      },
+    }),
+  ).current
+
+  function onAccessibilityAction(event: AccessibilityActionEvent) {
+    const { value: current, min: low, max: high, step: unit } = latest.current
+    if (event.nativeEvent.actionName === 'increment')
+      commit(Math.min(high, Math.round((current + unit) * 100) / 100))
+    else if (event.nativeEvent.actionName === 'decrement')
+      commit(Math.max(low, Math.round((current - unit) * 100) / 100))
+  }
+
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      accessibilityValue={{ min, max: safeMax, now: value }}
+      accessibilityActions={[
+        { name: 'increment', label: '增加' },
+        { name: 'decrement', label: '减少' },
+      ]}
+      onAccessibilityAction={onAccessibilityAction}
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.width
+        widthRef.current = next
+        setTrackWidth(next)
+      }}
+      {...responder.panHandlers}
+      style={{ height: 34, justifyContent: 'center', opacity: disabled ? 0.45 : 1 }}
+    >
+      <View
+        style={{
+          height: 9,
+          borderRadius: 5,
+          backgroundColor: c.border,
+          overflow: 'hidden',
+        }}
+      >
+        <View
+          style={{
+            width: (ratio * 100).toFixed(2) + '%',
+            height: 9,
+            backgroundColor: c.primary,
+          }}
+        />
+      </View>
+      {trackWidth > 0 && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: Math.max(0, Math.min(trackWidth - 20, ratio * trackWidth - 10)),
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: c.primary,
+            borderWidth: 2,
+            borderColor: c.card,
+          }}
+        />
+      )}
     </View>
   )
 }

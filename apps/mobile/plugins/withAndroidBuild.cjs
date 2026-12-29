@@ -1,4 +1,4 @@
-const { withAppBuildGradle } = require('expo/config-plugins')
+const { withAppBuildGradle, withGradleProperties } = require('expo/config-plugins')
 
 // 由 plugins/withAndroidBuild.cjs 注入到生成的 android/app/build.gradle。
 // 从 ANDROID_SIGNING_* 环境变量（由 tools/commands/启动手机端.py 从 apps/mobile/.env 读取）
@@ -26,7 +26,28 @@ const SIGNING_PRELUDE = [
   '',
 ].join('\n')
 
+// 持久化到 android/gradle.properties 的构建性能配置，避免 prebuild 覆盖后丢失。
+// - 提高 Gradle 守护进程堆上限，避免大工程 R8/资源合并阶段频繁 GC；
+// - 开启构建缓存，配合启动脚本的 --no-clean 让重复构建复用任务输出。
+const GRADLE_PROPERTIES = {
+  'org.gradle.jvmargs': '-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8',
+  'org.gradle.caching': 'true',
+}
+
+function 写入Gradle属性(cfg, key, value) {
+  cfg.modResults = cfg.modResults.filter(
+    (item) => !(item.type === 'property' && item.key === key),
+  )
+  cfg.modResults.push({ type: 'property', key, value })
+}
+
 module.exports = function withAndroidBuild(config) {
+  config = withGradleProperties(config, (cfg) => {
+    for (const [key, value] of Object.entries(GRADLE_PROPERTIES)) {
+      写入Gradle属性(cfg, key, value)
+    }
+    return cfg
+  })
   return withAppBuildGradle(config, (c) => {
     let contents = c.modResults.contents
     if (!contents.includes('feathernestHasReleaseSigning')) {

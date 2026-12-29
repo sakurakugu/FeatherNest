@@ -1,5 +1,5 @@
-import type { SSGStatus } from './types'
 import { formatDateTime } from './format.ts'
+import type { SSGStatus } from './types'
 
 export type SSGTone = 'info' | 'success' | 'warning' | 'danger'
 
@@ -20,7 +20,7 @@ export function ssgStatusDisplay(status: SSGStatus | null | undefined): {
 export function ssgSummary(status: SSGStatus | null | undefined): string {
   if (!status) return '正在获取运行状态…'
   if (!status.configured)
-    return '当前未配置 SSG_SERVICE_URL（本地开发可忽略，生产部署后自动连接）'
+    return '当前未配置 SSG_SERVICE_URL'
   if (!status.reachable) return '无法连接 SSG 服务：' + (status.last_error || '请检查容器状态')
   if (status.status === 'running')
     return '正在执行更新（' + (status.last_reason || '增量生成') + '）'

@@ -82,8 +82,39 @@ export function useAppearance() {
   return { ...state, dark, setMode: setThemeMode, setHue: setThemeHue }
 }
 
-function hsl(hue: number, saturation: number, lightness: number) {
-  return 'hsl(' + hue + ', ' + saturation + '%, ' + lightness + '%)'
+/** 把 OKLCH 颜色转成 sRGB 通道，色相角度与站点主题保持一致。 */
+function oklchChannels(lightness: number, chroma: number, rawHue: number) {
+  const hue = normalizeHue(rawHue)
+  const angle = (hue * Math.PI) / 180
+  const a = chroma * Math.cos(angle)
+  const b = chroma * Math.sin(angle)
+  const l_ = lightness + 0.3963377774 * a + 0.2158037573 * b
+  const m_ = lightness - 0.1055613458 * a - 0.0638541728 * b
+  const s_ = lightness - 0.0894841775 * a - 1.291485548 * b
+  const l = l_ * l_ * l_
+  const m = m_ * m_ * m_
+  const s = s_ * s_ * s_
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+  const channel = (value: number) => {
+    const v = Math.max(0, Math.min(1, value))
+    return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
+  }
+  const values = linear.map(channel)
+  return [values[0], values[1], values[2]] as const
+}
+
+export function oklchToRgb(lightness: number, chroma: number, hue: number) {
+  const [r, g, b] = oklchChannels(lightness, chroma, hue)
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+export function oklchToRgba(lightness: number, chroma: number, hue: number, alpha: number) {
+  const [r, g, b] = oklchChannels(lightness, chroma, hue)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
 /** 把主题色转成带透明度的 hsla，React Native 不支持在颜色字符串后直接拼接透明度。 */
@@ -101,11 +132,11 @@ export function makeNavigationTheme(dark: boolean, rawHue: number): Theme {
       dark: true,
       colors: {
         ...base.colors,
-        primary: hsl(hue, 45, 72),
-        background: hsl(hue, 20, 9),
-        card: hsl(hue, 18, 15),
-        text: hsl(hue, 15, 92),
-        border: hsl(hue, 16, 26),
+        primary: oklchToRgb(0.7, 0.14, hue),
+        background: oklchToRgb(0.16, 0.015, hue),
+        card: oklchToRgb(0.21, 0.02, hue),
+        text: oklchToRgb(0.93, 0.015, hue),
+        border: oklchToRgb(0.31, 0.03, hue),
         notification: '#ffa39b',
       },
     }
@@ -115,11 +146,11 @@ export function makeNavigationTheme(dark: boolean, rawHue: number): Theme {
     dark: false,
     colors: {
       ...base.colors,
-      primary: hsl(hue, 50, 32),
-      background: hsl(hue, 30, 97),
-      card: hsl(hue, 25, 100),
-      text: hsl(hue, 25, 12),
-      border: hsl(hue, 20, 84),
+      primary: oklchToRgb(0.7, 0.14, hue),
+      background: oklchToRgb(0.975, 0.015, hue),
+      card: oklchToRgb(1, 0, hue),
+      text: oklchToRgb(0.15, 0.02, hue),
+      border: oklchToRgb(0.85, 0.025, hue),
       notification: '#b23731',
     },
   }

@@ -1,15 +1,23 @@
-import React, { useContext, useEffect, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import { Access, Choices, Label, Page, confirm, useData } from './parts'
-import { SettingsCard, SettingsPage, SettingsTitle } from './settings/ui'
-import { Button, Field, styles as s } from './ui'
+import { useContext, useEffect, useState } from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
 import type {
+  AccessCredentialInfo,
   AuthUser,
   LoginSessionInfo,
-  AccessCredentialInfo,
 } from '../../../packages/domain/src/auth/types'
 import type { Session } from './cloud'
+import { Access, confirm, useData } from './parts'
+import {
+  SettingsCard,
+  SettingsFieldRow,
+  SettingsHint,
+  SettingsPage,
+  SettingsRow,
+  SettingsSection,
+  SettingsSelect,
+} from './settings/ui'
+import { Button, Field } from './ui'
 
 type SortField = 'default' | 'device_name' | 'scope' | 'platform' | 'last_used_at' | 'expires_at'
 type Direction = 'asc' | 'desc'
@@ -140,52 +148,75 @@ function SessionCard({
   busy: boolean
   onRevoke: (session: AccessItem) => void
 }) {
+  const { colors: c } = useTheme()
   const status = accessStatus(session)
   const current = 'kind' in session && session.is_current
+  const actionLabel = 'protocol' in session ? '吊销凭证' : '退出登录'
+  const sourceText = [platformLabel(session), session.last_ip].filter(Boolean).join(' · ')
+  const timeText =
+    '最近使用 ' +
+    formatDateTime(session.last_used_at) +
+    ' · 过期 ' +
+    (session.expires_at ? formatDateTime(session.expires_at) : '长期有效') +
+    ('revoked_at' in session && session.revoked_at
+      ? ' · 吊销 ' + formatDateTime(session.revoked_at)
+      : '')
+  const metaStyle = { color: c.text, fontSize: 12, lineHeight: 17, opacity: 0.62 }
   return (
-    <SettingsCard>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Label bold>{accessName(session)}</Label>
-        {current && <Tag text="当前" primary />}
-        {!!status && <Tag text={status} />}
+    <SettingsCard padded={false}>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, minWidth: 0, color: c.text, fontSize: 14, fontWeight: '600' }}
+          >
+            {accessName(session)}
+          </Text>
+          {current && <Tag text="当前" primary />}
+          {!!status && <Tag text={status} />}
+          {status !== '已吊销' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={actionLabel}
+              disabled={busy}
+              onPress={() => onRevoke(session)}
+              hitSlop={6}
+              style={({ pressed }) => ({
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 7,
+                borderWidth: 1,
+                borderColor: c.border,
+                opacity: busy ? 0.45 : pressed ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ color: c.primary, fontSize: 12, fontWeight: '600' }}>
+                {actionLabel}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: c.text, fontSize: 12, opacity: 0.5 }}>已失效</Text>
+          )}
+        </View>
+        <Text style={metaStyle} numberOfLines={2}>
+          {accessType(session) + ' · ' + scopeLabel(session)}
+        </Text>
+        {!!sourceText && (
+          <Text style={metaStyle} numberOfLines={1}>
+            {sourceText}
+          </Text>
+        )}
+        <Text style={metaStyle} numberOfLines={2}>
+          {timeText}
+        </Text>
       </View>
-      <Label>
-        {accessType(session)} · {scopeLabel(session)}
-      </Label>
-      {!!(platformLabel(session) || session.last_ip) && (
-        <Label>{[platformLabel(session), session.last_ip].filter(Boolean).join(' · ')}</Label>
-      )}
-      <Label>最近使用 · {formatDateTime(session.last_used_at)}</Label>
-      <Label>
-        过期时间 · {session.expires_at ? formatDateTime(session.expires_at) : '长期有效'}
-      </Label>
-      {'revoked_at' in session && session.revoked_at && (
-        <Label>吊销时间 · {formatDateTime(session.revoked_at)}</Label>
-      )}
-      {status !== '已吊销' ? (
-        <Button
-          plain
-          disabled={busy}
-          label={current ? '退出当前登录' : 'protocol' in session ? '吊销凭证' : '退出登录'}
-          onPress={() => onRevoke(session)}
-        />
-      ) : (
-        <Label>已失效</Label>
-      )}
     </SettingsCard>
   )
 }
 
-export function Accounts() {
+/** 账号与安全主页面：资料、密码与登录会话入口。 */
+export function Accounts({ onOpenSessions }: { onOpenSessions?: () => void }) {
   const profile = useData((api) => api<AuthUser>('/users/me'))
-  const sessionsSource = useData(async (api) => {
-    const [devices, browsers, credentials] = await Promise.all([
-      api<LoginSessionInfo[]>('/auth/device/sessions'),
-      api<LoginSessionInfo[]>('/auth/browser/sessions'),
-      api<AccessCredentialInfo[]>('/auth/credentials'),
-    ])
-    return [...devices, ...browsers, ...credentials]
-  }, 'accounts-sessions')
   const { api, act, busy } = profile
   const access = useContext(Access) as {
     session: Session
@@ -200,10 +231,7 @@ export function Accounts() {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [tab, setTab] = useState('all')
-  const [showHistory, setShowHistory] = useState(false)
-  const [sortField, setSortField] = useState<SortField>('default')
-  const [sortDirection, setSortDirection] = useState<Direction>('desc')
+  const [internalSessions, setInternalSessions] = useState(false)
 
   useEffect(() => {
     if (!profile.data) return
@@ -279,9 +307,163 @@ export function Accounts() {
     })
   }
 
+  if (!onOpenSessions && internalSessions) {
+    return <AccountSessions onBack={() => setInternalSessions(false)} />
+  }
+
+  return (
+    <SettingsPage source={profile}>
+      <SettingsSection title="基础信息" padded={false}>
+        <SettingsRow
+          title="用户名"
+          description="用于登录和全站展示"
+          rightOnTitle
+          right={
+            <View style={{ width: 150 }}>
+              <Field
+                placeholder="用户名"
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={50}
+              />
+            </View>
+          }
+        />
+        <SettingsFieldRow
+          title="关于我"
+          description="支持 Markdown，保存后会同步到博客的「关于我」页面"
+          last
+        >
+          <Field
+            multiline
+            textAlignVertical="top"
+            style={{ minHeight: 170 }}
+            maxLength={50000}
+            placeholder="支持 Markdown，会展示在博客的「关于我」页面"
+            value={about}
+            onChangeText={setAbout}
+          />
+          <SettingsHint>{about.length + ' / 50000 字'}</SettingsHint>
+        </SettingsFieldRow>
+      </SettingsSection>
+      <Button label="保存" disabled={busy} onPress={() => void saveProfile()} />
+
+      <SettingsSection title="修改密码" padded={false}>
+        <SettingsRow
+          title="当前密码"
+          rightOnTitle
+          right={
+            <View style={{ width: 150 }}>
+              <Field
+                secureTextEntry
+                placeholder="当前密码"
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          }
+        />
+        <SettingsRow
+          title="新密码"
+          rightOnTitle
+          right={
+            <View style={{ width: 150 }}>
+              <Field
+                secureTextEntry
+                placeholder="至少 6 位"
+                value={newPassword}
+                onChangeText={setNewPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          }
+        />
+        <SettingsRow
+          title="确认新密码"
+          description="修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效。"
+          rightOnTitle
+          last
+          right={
+            <View style={{ width: 150 }}>
+              <Field
+                secureTextEntry
+                placeholder="再次输入新密码"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          }
+        />
+      </SettingsSection>
+      <Button label="保存" disabled={busy} onPress={() => void changePassword()} />
+
+      <SettingsSection title="登录会话与凭证" padded={false}>
+        <SettingsRow
+          title="登录会话"
+          description="查看并管理登录会话与访问凭证"
+          onPress={onOpenSessions ?? (() => setInternalSessions(true))}
+          last
+        />
+      </SettingsSection>
+
+      <Button
+        danger
+        label="退出登录"
+        disabled={busy}
+        onPress={() =>
+          confirm('确认退出登录？', '仅退出当前设备的登录会话。', logoutCurrent)
+        }
+      />
+    </SettingsPage>
+  )
+}
+
+/** 登录会话与访问凭证子页面。 */
+export function AccountSessions({ onBack }: { onBack?: () => void } = {}) {
+  const sessionsSource = useData(async (api) => {
+    const [devices, browsers, credentials] = await Promise.all([
+      api<LoginSessionInfo[]>('/auth/device/sessions'),
+      api<LoginSessionInfo[]>('/auth/browser/sessions'),
+      api<AccessCredentialInfo[]>('/auth/credentials'),
+    ])
+    return [...devices, ...browsers, ...credentials]
+  }, 'accounts-sessions')
+  const { api, act, busy } = sessionsSource
+  const access = useContext(Access) as {
+    session: Session
+    expired: () => void
+    signOut?: () => void
+  } | null
+  const signOut = access?.signOut
+  const expired = access?.expired
+
+  const [tab, setTab] = useState('all')
+  const [showHistory, setShowHistory] = useState(false)
+  const [sortField, setSortField] = useState<SortField>('default')
+  const [sortDirection, setSortDirection] = useState<Direction>('desc')
+
+  /** 退出当前设备：优先使用 App 传入的 signOut，缺失时走设备登出接口。 */
+  function logoutCurrent() {
+    if (signOut) {
+      signOut()
+      return
+    }
+    void act(async () => {
+      await api('/auth/device/logout', 'POST')
+      expired?.()
+    })
+  }
+
   function revokeSession(session: AccessItem) {
     if ('kind' in session && session.is_current) {
-      confirm('确认退出当前登录？', session.device_name, logoutCurrent)
+      confirm('确认退出登录？', session.device_name, logoutCurrent)
       return
     }
     const credential = 'protocol' in session
@@ -317,134 +499,84 @@ export function Accounts() {
     tab === 'all' || (tab === 'login' ? 'kind' in item : 'protocol' in item)
   const historySessions = all.filter((item) => matches(item) && accessStatus(item))
   const sorted = sortSessions(visible.filter(matches), sortField, sortDirection)
-  const loading = profile.loading || sessionsSource.loading
-  const error = profile.error || sessionsSource.error
-  function reloadAll() {
-    profile.reload()
-    sessionsSource.reload()
-  }
 
   return (
-    <SettingsPage source={{ loading, error, reload: reloadAll }}>
-      <SettingsTitle>基础信息</SettingsTitle>
-      <SettingsCard>
-        <Label>用户名</Label>
-        <Field
-          placeholder="用户名"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={50}
+    <SettingsPage source={sessionsSource}>
+      <SettingsSection padded={false}>
+        {onBack ? <SettingsRow title="返回账号与安全" onPress={onBack} /> : null}
+        <SettingsRow
+          title="类型筛选"
+          right={
+            <View style={{ minWidth: 150 }}>
+              <SettingsSelect
+                accessibilityLabel="类型筛选"
+                items={[
+                  ['all', `全部 ${visible.length}`],
+                  ['login', `登录会话 ${logins.length}`],
+                  ['credential', `访问凭证 ${visible.length - logins.length}`],
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+            </View>
+          }
         />
-        <Label>用于登录和全站展示</Label>
-        <Label>关于我（支持 Markdown，保存后会同步到博客的「关于我」页面）</Label>
-        <Field
-          multiline
-          textAlignVertical="top"
-          style={{ minHeight: 170 }}
-          maxLength={50000}
-          placeholder="支持 Markdown，会展示在博客的「关于我」页面"
-          value={about}
-          onChangeText={setAbout}
+        <SettingsRow
+          title={showHistory ? '隐藏历史' : '查看历史'}
+          description={
+            showHistory ? '隐藏已失效的历史记录' : '历史记录 ' + historySessions.length + ' 条'
+          }
+          onPress={() => setShowHistory(!showHistory)}
         />
-        <Label>{about.length} / 50000 字</Label>
-        <Button
-          label={busy ? '保存中…' : '保存资料'}
-          disabled={busy}
-          onPress={() => void saveProfile()}
+        {tab !== 'credential' && logins.some((item) => !item.is_current && !accessStatus(item)) && (
+          <SettingsRow title="退出其他全部登录" onPress={logoutOtherSessions} disabled={busy} />
+        )}
+        <SettingsRow
+          title="排序"
+          last={sortField === 'default'}
+          right={
+            <View style={{ minWidth: 150 }}>
+              <SettingsSelect
+                accessibilityLabel="排序"
+                items={SORT_ITEMS}
+                value={sortField}
+                onChange={(value) => setSortField(value as SortField)}
+              />
+            </View>
+          }
         />
-      </SettingsCard>
-
-      <SettingsTitle>修改密码</SettingsTitle>
-      <SettingsCard>
-        <Label>修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效。</Label>
-        <Field
-          secureTextEntry
-          placeholder="当前密码"
-          value={currentPassword}
-          onChangeText={setCurrentPassword}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          secureTextEntry
-          placeholder="新密码（至少 6 位）"
-          value={newPassword}
-          onChangeText={setNewPassword}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          secureTextEntry
-          placeholder="确认新密码"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Button
-          label={busy ? '提交中…' : '更新密码'}
-          disabled={busy}
-          onPress={() => void changePassword()}
-        />
-      </SettingsCard>
-
-      <SettingsTitle>登录会话与凭证</SettingsTitle>
-      <SettingsCard>
-      <Choices
-        items={[
-          ['all', `全部 ${visible.length}`],
-          ['login', `登录会话 ${logins.length}`],
-          ['credential', `访问凭证 ${visible.length - logins.length}`],
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-      <Button
-        plain
-        label="刷新列表"
-        disabled={sessionsSource.loading}
-        onPress={sessionsSource.reload}
-      />
-      <Button
-        plain
-        label={showHistory ? '隐藏历史' : '查看历史 ' + historySessions.length}
-        onPress={() => setShowHistory(!showHistory)}
-      />
-      {tab !== 'credential' && logins.some((item) => !item.is_current && !accessStatus(item)) && (
-        <Button plain label="退出其他全部登录" disabled={busy} onPress={logoutOtherSessions} />
-      )}
-      <Label>排序</Label>
-      <Choices
-        items={SORT_ITEMS}
-        value={sortField}
-        onChange={(value) => setSortField(value as SortField)}
-      />
-      {sortField !== 'default' && (
-        <>
-          <Choices
-            items={[
-              ['desc', '降序'],
-              ['asc', '升序'],
-            ]}
-            value={sortDirection}
-            onChange={(value) => setSortDirection(value as Direction)}
-          />
-          <Button
-            plain
-            label="重置排序"
-            onPress={() => {
-              setSortField('default')
-              setSortDirection('desc')
-            }}
-          />
-        </>
-      )}
-      </SettingsCard>
+        {sortField !== 'default' && (
+          <>
+            <SettingsRow
+              title="排序方向"
+              right={
+                <View style={{ minWidth: 110 }}>
+                  <SettingsSelect
+                    accessibilityLabel="排序方向"
+                    items={[
+                      ['desc', '降序'],
+                      ['asc', '升序'],
+                    ]}
+                    value={sortDirection}
+                    onChange={(value) => setSortDirection(value as Direction)}
+                  />
+                </View>
+              }
+            />
+            <SettingsRow
+              title="重置排序"
+              onPress={() => {
+                setSortField('default')
+                setSortDirection('desc')
+              }}
+              last
+            />
+          </>
+        )}
+      </SettingsSection>
 
       {sorted.length === 0 ? (
-        <Label>暂无记录</Label>
+        <SettingsHint>{sessionsSource.loading ? '正在读取…' : '暂无记录'}</SettingsHint>
       ) : (
         sorted.map((session) => (
           <SessionCard
@@ -455,17 +587,6 @@ export function Accounts() {
           />
         ))
       )}
-
-      <SettingsTitle>退出当前登录</SettingsTitle>
-      <SettingsCard>
-        <Label>仅退出当前设备的登录会话。</Label>
-        <Button
-          plain
-          label="退出当前登录"
-          disabled={busy}
-          onPress={() => confirm('确认退出当前登录？', '仅退出当前设备的登录会话。', logoutCurrent)}
-        />
-      </SettingsCard>
     </SettingsPage>
   )
 }

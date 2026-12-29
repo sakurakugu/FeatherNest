@@ -1,23 +1,21 @@
-import React, { useEffect, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import { Button, Field, styles as s } from './ui'
-import { Choices, Label, confirm, useData } from './parts'
-import type {
-  AdminSettings,
-  AuthSettings,
-  CaptchaProvider,
-  SSGStatus,
-  SSGUpdateMode,
-  SSGRebuildResponse,
-} from './system-admin/types'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
+import { Unauthorized } from './cloud'
+import { Access, Choices, Label, confirm, useData } from './parts'
+import {
+  SettingsFieldRow,
+  SettingsPage,
+  SettingsRow,
+  SettingsSection,
+  SettingsSegmented,
+  SettingsSelect,
+  SettingsSwitchRow
+} from './settings/ui'
 import {
   SSG_INTERVAL_PRESETS,
   SSG_UPDATE_MODES,
-  adminDraftEquals,
   adminDraftFromSettings,
-  buildAdminPayload,
-  validateAdminDraft,
   type AdminDraft,
 } from './system-admin/admin'
 import {
@@ -30,19 +28,35 @@ import {
   type AuthForm,
 } from './system-admin/auth'
 import { ssgStatusDisplay, ssgSummary } from './system-admin/ssg'
-import { formatDateTime } from './system-admin/format'
-import { SettingsCard, SettingsPage, SettingsSection } from './settings/ui'
+import type {
+  AdminSettings,
+  AuthSettings,
+  CaptchaProvider,
+  SSGRebuildResponse,
+  SSGStatus,
+  SSGUpdateMode,
+} from './system-admin/types'
 import {
   ErrorList,
-  Lockable,
-  Notice,
   SecretField,
   StatusTag,
   SwitchRow,
 } from './system-admin/widgets'
+import { Button, Field } from './ui'
 
 type Tab = 'general' | 'ssg' | 'auth'
-type SaveKey = '' | 'admin' | 'auth' | 'ssg'
+type SaveKey = '' | 'ssg'
+type AdminSwitchPatch = Partial<
+  Pick<
+    AdminDraft,
+    | 'comments_enabled'
+    | 'comments_hidden'
+    | 'comments_require_approval'
+    | 'tools_enabled'
+    | 'feed_show_unpublished'
+    | 'ai_chat_enabled'
+  >
+>
 
 const TABS: string[][] = [
   ['general', '全站与展示'],
@@ -71,30 +85,31 @@ function SectionPlaceholder({
 }
 
 export function SystemSettings({ section }: { section?: Tab } = {}) {
-  const { colors: c } = useTheme()
+  const { colors: c, dark } = useTheme()
   const [tab, setTab] = useState<Tab>(section ?? 'general')
   const settingsSource = useData((api) => api<AdminSettings>('/system/settings'), 'system-settings')
   const authSource = useData((api) => api<AuthSettings>('/auth/settings'), 'auth-settings')
   const ssgSource = useData((api) => api<SSGStatus>('/system/ssg/status'), 'ssg-status')
-  const { api, act, busy } = settingsSource
+  const { api, act, busy, signedIn } = settingsSource
+  const access = useContext(Access)
 
   const [adminRow, setAdminRow] = useState<AdminSettings | null>(null)
   const [adminDraft, setAdminDraft] = useState<AdminDraft | null>(null)
   const [authRow, setAuthRow] = useState<AuthSettings | null>(null)
   const [authDraft, setAuthDraft] = useState<AuthForm | null>(null)
   const [savingKey, setSavingKey] = useState<SaveKey>('')
-  const [adminNotice, setAdminNotice] = useState('')
   const [adminErrors, setAdminErrors] = useState<string[]>([])
-  const [authNotice, setAuthNotice] = useState('')
   const [authErrors, setAuthErrors] = useState<string[]>([])
 
-  // 首次读取、下拉刷新或保存后的重新读取：用云端结果重建草稿。
+  const adminSavingRef = useRef(false)
+  const adminPendingRef = useRef<Record<string, unknown> | null>(null)
+
+  // 首次读取或下拉刷新：用云端结果重建本地编辑状态。
   useEffect(() => {
     if (!settingsSource.data) return
     setAdminRow(settingsSource.data)
     setAdminDraft(adminDraftFromSettings(settingsSource.data))
     setAdminErrors([])
-    setAdminNotice('')
   }, [settingsSource.data])
 
   useEffect(() => {
@@ -102,11 +117,8 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     setAuthRow(authSource.data)
     setAuthDraft(authFormFromSettings(authSource.data))
     setAuthErrors([])
-    setAuthNotice('')
   }, [authSource.data])
 
-  const adminDirty =
-    !!adminRow && !!adminDraft && !adminDraftEquals(adminDraft, adminDraftFromSettings(adminRow))
   const authDirty =
     !!authRow && !!authDraft && !authFormEquals(authDraft, authFormFromSettings(authRow))
   const adminLocked = busy || settingsSource.loading
@@ -122,7 +134,7 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
   const ssg = ssgSource.data
   const display = ssgStatusDisplay(ssg)
   const summary = ssgSummary(ssg)
-  const saveLabel = tab === 'ssg' ? '保存静态生成设置' : '保存全站设置'
+  const ssgAvailable = !!ssg && ssg.configured && ssg.reachable
 
   function reloadAll() {
     if (busy) return
@@ -131,57 +143,66 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     ssgSource.reload()
   }
 
+  function reportError(error: unknown) {
+    const message = error instanceof Error ? error.message : '请检查连接'
+    if (error instanceof Unauthorized) {
+      if (signedIn) access?.expired()
+      else Alert.alert('操作未完成', '请登录后重试')
+    } else {
+      Alert.alert('操作未完成', message)
+    }
+    return message
+  }
+
+  async function flushAdminQueue() {
+    if (adminSavingRef.current) return
+    const patch = adminPendingRef.current
+    if (!patch) return
+    adminPendingRef.current = null
+    adminSavingRef.current = true
+    try {
+      const updated = await api<AdminSettings>('/system/settings', 'PATCH', patch)
+      setAdminRow(updated)
+    } catch (error) {
+      reportError(error)
+      if (adminRow) setAdminDraft(adminDraftFromSettings(adminRow))
+    } finally {
+      adminSavingRef.current = false
+      if (adminPendingRef.current) void flushAdminQueue()
+    }
+  }
+
+  function queueAdminPatch(patch: Record<string, unknown>) {
+    adminPendingRef.current = { ...(adminPendingRef.current ?? {}), ...patch }
+    void flushAdminQueue()
+  }
+
   function changeAdmin(patch: Partial<AdminDraft>) {
-    setAdminDraft((prev) => (prev ? { ...prev, ...patch } : prev))
+    setAdminDraft((previous) => (previous ? { ...previous, ...patch } : previous))
     setAdminErrors([])
-    setAdminNotice('')
+  }
+
+  function updateAdminSwitch(patch: AdminSwitchPatch) {
+    if (!adminDraft || !adminRow) return
+    setAdminDraft({ ...adminDraft, ...patch })
+    setAdminErrors([])
+    queueAdminPatch(patch)
+  }
+
+  function saveIntervalValue(value: string) {
+    const minutes = Number(value)
+    if (!Number.isSafeInteger(minutes) || minutes < 5 || minutes > 1440) {
+      setAdminErrors(['定时检查间隔需为 5 到 1440 之间的整数分钟'])
+      return
+    }
+    setAdminErrors([])
+    changeAdmin({ ssg_schedule_interval_minutes: value })
+    queueAdminPatch({ ssg_schedule_interval_minutes: minutes })
   }
 
   function changeAuth(patch: Partial<AuthForm>) {
-    setAuthDraft((prev) => (prev ? { ...prev, ...patch } : prev))
+    setAuthDraft((previous) => (previous ? { ...previous, ...patch } : previous))
     setAuthErrors([])
-    setAuthNotice('')
-  }
-
-  function resetAdmin() {
-    if (!adminRow || adminLocked) return
-    setAdminDraft(adminDraftFromSettings(adminRow))
-    setAdminErrors([])
-    setAdminNotice('已撤销未保存的修改')
-  }
-
-  function resetAuth() {
-    if (!authRow || authLocked) return
-    setAuthDraft(authFormFromSettings(authRow))
-    setAuthErrors([])
-    setAuthNotice('已撤销未保存的修改')
-  }
-
-  async function saveAdmin() {
-    if (!adminDraft || !adminRow || adminLocked) return
-    const problems = validateAdminDraft(adminDraft)
-    if (problems.length) {
-      setAdminErrors(problems)
-      setAdminNotice('')
-      Alert.alert('无法保存全站设置', problems.join('\n'))
-      return
-    }
-    if (!adminDirty) return
-    const payload = buildAdminPayload(adminDraft)
-    setAdminErrors([])
-    setAdminNotice('')
-    setSavingKey('admin')
-    try {
-      await act(async () => {
-        const updated = await api<AdminSettings>('/system/settings', 'PATCH', payload)
-        setAdminRow(updated)
-        setAdminDraft(adminDraftFromSettings(updated))
-        Alert.alert('全站设置已保存')
-        settingsSource.reload()
-      })
-    } finally {
-      setSavingKey('')
-    }
   }
 
   async function saveAuth() {
@@ -191,7 +212,6 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     const problems = validateAuthPayload(payload, authSecretPresence(authRow))
     if (problems.length) {
       setAuthErrors(problems)
-      setAuthNotice('')
       Alert.alert(
         '无法保存认证配置',
         problems.length === 1
@@ -201,18 +221,17 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
       return
     }
     setAuthErrors([])
-    setAuthNotice('')
-    setSavingKey('auth')
+    let saved = false
     try {
       await act(async () => {
         const updated = await api<AuthSettings>('/auth/settings', 'PUT', payload)
+        saved = true
         setAuthRow(updated)
         setAuthDraft(authFormFromSettings(updated))
         Alert.alert('认证配置已保存')
-        authSource.reload()
       })
     } finally {
-      setSavingKey('')
+      if (!saved && authRow) setAuthDraft(authFormFromSettings(authRow))
     }
   }
 
@@ -234,50 +253,16 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     })
   }
 
-  const adminSaveCard =
-    adminDraft && adminRow ? (
-      <SettingsCard>
-        <Label bold>{saveLabel}</Label>
-        <Label>
-          修改先保存在本页草稿，点按保存后统一写入云端；切换页签不会丢失草稿。
-        </Label>
-        <Button
-          label={savingKey === 'admin' ? '保存中…' : saveLabel}
-          disabled={adminLocked || !adminDirty}
-          onPress={() => void saveAdmin()}
-        />
-        <Button
-          plain
-          label="撤销未保存修改"
-          disabled={adminLocked || !adminDirty}
-          onPress={resetAdmin}
-        />
-        {!!adminNotice && <Notice text={adminNotice} />}
-        <ErrorList items={adminErrors} />
-      </SettingsCard>
-    ) : null
-
   const authSaveCard =
     authDraft && authRow ? (
-      <SettingsCard>
-        <Label bold>保存认证配置</Label>
-        <Label>
-          密钥字段留空表示沿用已保存的密钥；勾选“清除已保存密钥”并保存会清空该密钥。
-        </Label>
+      <View style={{ gap: 10 }}>
         <Button
-          label={savingKey === 'auth' ? '保存中…' : '保存认证配置'}
+          label={busy ? '保存中…' : '保存'}
           disabled={authLocked || !authDirty}
           onPress={() => void saveAuth()}
         />
-        <Button
-          plain
-          label="撤销未保存修改"
-          disabled={authLocked || !authDirty}
-          onPress={resetAuth}
-        />
-        {!!authNotice && <Notice text={authNotice} />}
         <ErrorList items={authErrors} />
-      </SettingsCard>
+      </View>
     ) : null
 
   return (
@@ -285,72 +270,68 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
       {!section && (
         <>
           <Label>
-            管理全站前台开关、静态页面生成与认证登录配置。修改先保存在本页草稿，点按对应区域的保存按钮后才会写入云端。
+            管理全站前台开关、静态页面生成与认证登录配置。全站与展示、静态生成修改后立即保存；认证与登录需填写完成后点击保存。
           </Label>
-          <Label>下拉刷新会重新读取云端配置，并放弃尚未保存的修改。</Label>
+          <Label>下拉刷新会重新读取云端配置，并放弃认证配置中尚未保存的修改。</Label>
           <Choices items={TABS} value={tab} onChange={(value) => setTab(value as Tab)} />
         </>
-      )}
-      {(adminDirty || authDirty) && (
-        <Text accessibilityLiveRegion="polite" style={{ color: c.primary, fontSize: 14 }}>
-          有未保存的修改
-        </Text>
       )}
 
       {tab === 'general' &&
         (adminRow && adminDraft ? (
           <>
-            <SettingsSection title="评论区">
+            <SettingsSection title="评论区" padded={false}>
               <SwitchRow
                 title="启用评论区"
-                description="关闭后前台仍保留评论卡片，但会显示“评论区已关闭”。"
+                description="关闭后博客会显示“评论区已关闭”"
                 value={adminDraft.comments_enabled}
-                onValueChange={(value) => changeAdmin({ comments_enabled: value })}
+                onValueChange={(value) => void updateAdminSwitch({ comments_enabled: value })}
                 disabled={adminLocked}
               />
               <SwitchRow
                 title="隐藏评论区"
-                description="隐藏后前台不渲染评论区卡片，优先级高于“关闭评论区”。"
+                description="优先级高于“关闭评论区”"
                 value={adminDraft.comments_hidden}
-                onValueChange={(value) => changeAdmin({ comments_hidden: value })}
+                onValueChange={(value) => void updateAdminSwitch({ comments_hidden: value })}
                 disabled={adminLocked}
               />
               <SwitchRow
                 title="游客评论需审核"
-                description="开启后，游客新评论需在「评论管理」里审核通过才显示；站长评论始终直接显示。"
                 value={adminDraft.comments_require_approval}
-                onValueChange={(value) => changeAdmin({ comments_require_approval: value })}
+                onValueChange={(value) => void updateAdminSwitch({ comments_require_approval: value })}
                 disabled={adminLocked}
+                last
               />
             </SettingsSection>
-            <SettingsSection title="工具页面">
+            <SettingsSection title="工具页面" padded={false}>
               <SwitchRow
                 title="显示工具页面"
-                description="关闭后前台导航和工具路由均不可见，已打开的 /admin/tools 链接会跳回博客首页。"
+                description="关闭后博客页面不显示工具入口"
                 value={adminDraft.tools_enabled}
-                onValueChange={(value) => changeAdmin({ tools_enabled: value })}
+                onValueChange={(value) => void updateAdminSwitch({ tools_enabled: value })}
                 disabled={adminLocked}
+                last
               />
             </SettingsSection>
-            <SettingsSection title="文章流">
+            <SettingsSection title="文章流" padded={false}>
               <SwitchRow
                 title="登录时显示未发布文章"
-                description="开启后，已登录访问者在博客首页「全部」与「文章」流中也能看到未发布或已撤下的文章，并标记为「未发布」；游客始终看不到这些文章。"
                 value={adminDraft.feed_show_unpublished}
-                onValueChange={(value) => changeAdmin({ feed_show_unpublished: value })}
+                onValueChange={(value) => void updateAdminSwitch({ feed_show_unpublished: value })}
                 disabled={adminLocked}
+                last
               />
             </SettingsSection>
-            <SettingsSection title="AI 对话">
+            <SettingsSection title="AI 对话" padded={false}>
               <SwitchRow
                 title="显示 AI 对话挂件"
-                description="仅控制前台是否渲染挂件，不影响后台「AI 管理」中的启用状态与调用配置。"
+                description="仅影响博客首页是否显示"
                 value={adminDraft.ai_chat_enabled}
-                onValueChange={(value) => changeAdmin({ ai_chat_enabled: value })}
+                onValueChange={(value) => void updateAdminSwitch({ ai_chat_enabled: value })}
                 disabled={adminLocked}
+                last
               />
             </SettingsSection>
-            {adminSaveCard}
           </>
         ) : (
           <SectionPlaceholder
@@ -363,80 +344,98 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
 
       {tab === 'ssg' && (
         <>
-          <SettingsSection title="静态页面生成（SSG）">
-            <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
-              <StatusTag text={display.text} tone={display.tone} />
-            </View>
-            <Label>{summary}</Label>
+          <SettingsSection
+            title="静态页面生成（SSG）"
+            padded={false}
+            right={<StatusTag text={display.text} tone={display.tone} />}
+          >
+            <SettingsRow
+              title="运行状态"
+              description={summary}
+              right={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="立刻检查更新"
+                  disabled={!ssgAvailable || busy || ssgSource.loading || savingKey === 'ssg'}
+                  onPress={askRebuild}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: ssgAvailable ? c.primary : c.border,
+                    backgroundColor: ssgAvailable ? c.primary : 'transparent',
+                    opacity: !ssgAvailable || busy || ssgSource.loading || savingKey === 'ssg' ? 0.45 : 1,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: ssgAvailable ? c.background : c.text,
+                      fontSize: 13,
+                      fontWeight: '600',
+                    }}
+                  >
+                    {savingKey === 'ssg' ? '检查中…' : '立刻检查更新'}
+                  </Text>
+                </Pressable>
+              }
+              last={!ssgSource.error}
+            />
             {!!ssgSource.error && (
-              <Button
-                plain
-                label="重试读取 SSG 状态"
-                disabled={busy || ssgSource.loading}
+              <SettingsRow
+                title="重试读取 SSG 状态"
                 onPress={ssgSource.reload}
+                disabled={busy || ssgSource.loading}
+                last
               />
             )}
-            <Button
-              label={savingKey === 'ssg' ? '正在提交…' : '立即增量更新'}
-              disabled={
-                !ssg ||
-                !ssg.configured ||
-                !ssg.reachable ||
-                busy ||
-                ssgSource.loading ||
-                savingKey === 'ssg'
-              }
-              onPress={askRebuild}
-            />
-            <Label>
-              {ssg && ssg.configured && ssg.reachable
-                ? '向 SSG 服务提交一次增量生成任务。'
-                : '需要先在部署环境配置可连接的 SSG 服务后才能手动更新。'}
-            </Label>
           </SettingsSection>
           {adminRow && adminDraft ? (
-            <>
-              <SettingsSection title="增量更新方式">
-                <Lockable locked={adminLocked}>
-                  <Choices
+            <SettingsSection title="增量更新方式" padded={false}>
+              <View
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 13,
+                  gap: 6,
+                  borderBottomWidth: adminDraft.ssg_update_mode === 'scheduled' ? 1 : 0,
+                  borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
+                    更新方式
+                  </Text>
+                  <SettingsSegmented
+                    accessibilityLabel="更新方式"
                     items={SSG_UPDATE_MODES}
                     value={adminDraft.ssg_update_mode}
-                    onChange={(value) =>
-                      changeAdmin({ ssg_update_mode: value as SSGUpdateMode })
-                    }
+                    disabled={adminLocked}
+                    onChange={(id) => {
+                      changeAdmin({ ssg_update_mode: id as SSGUpdateMode })
+                      queueAdminPatch({ ssg_update_mode: id })
+                    }}
                   />
-                </Lockable>
-                <Label>
-                  二选一：文章发布/更新/撤下后立即防抖更新，或按固定周期自动比对差异并增量生成。
-                </Label>
-              </SettingsSection>
-              <SettingsSection title="定时检查间隔">
-                <Label>仅「定时更新」模式生效；按周期对比公开文章与动态指纹，无变更时不启动浏览器。</Label>
-                <Label>间隔（分钟，5 到 1440）</Label>
-                <Field
-                  accessibilityLabel="定时检查间隔（分钟）"
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  editable={!adminLocked}
-                  placeholder="60"
-                  value={adminDraft.ssg_schedule_interval_minutes}
-                  onChangeText={(value) =>
-                    changeAdmin({ ssg_schedule_interval_minutes: value })
+                </View>
+              </View>
+              {adminDraft.ssg_update_mode === 'scheduled' && (
+                <SettingsRow
+                  title="定时检查间隔"
+                  rightOnTitle
+                  right={
+                    <View style={{ minWidth: 150 }}>
+                      <SettingsSelect
+                        accessibilityLabel="定时检查间隔"
+                        items={SSG_INTERVAL_PRESETS}
+                        value={adminDraft.ssg_schedule_interval_minutes.trim()}
+                        onChange={saveIntervalValue}
+                        disabled={adminLocked}
+                      />
+                    </View>
                   }
+                  last
                 />
-                <Label>常用间隔</Label>
-                <Lockable locked={adminLocked}>
-                  <Choices
-                    items={SSG_INTERVAL_PRESETS}
-                    value={adminDraft.ssg_schedule_interval_minutes.trim()}
-                    onChange={(value) =>
-                      changeAdmin({ ssg_schedule_interval_minutes: value })
-                    }
-                  />
-                </Lockable>
-              </SettingsSection>
-              {adminSaveCard}
-            </>
+              )}
+            </SettingsSection>
           ) : (
             <SectionPlaceholder
               name="全站设置"
@@ -451,69 +450,43 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
       {tab === 'auth' &&
         (authRow && authDraft ? (
           <>
-            <SettingsSection title="配置状态">
-              <View style={[s.row, { flexWrap: 'wrap' }]}>
-                <Label>人机验证</Label>
-                <StatusTag
-                  text={
-                    authRow.captcha_provider === ''
-                      ? '已关闭'
-                      : authRow.captcha_ready
-                        ? '配置可用'
-                        : '配置不完整'
-                  }
-                  tone={
-                    authRow.captcha_provider === ''
-                      ? 'info'
-                      : authRow.captcha_ready
-                        ? 'success'
-                        : 'warning'
-                  }
-                />
-              </View>
-              <View style={[s.row, { flexWrap: 'wrap' }]}>
-                <Label>统一身份认证</Label>
-                <StatusTag
-                  text={
-                    !authRow.oidc_enabled
-                      ? '未启用'
-                      : authRow.oidc_ready
-                        ? '已启用'
-                        : '配置不完整'
-                  }
-                  tone={
-                    !authRow.oidc_enabled ? 'info' : authRow.oidc_ready ? 'success' : 'warning'
-                  }
-                />
-              </View>
-              <Label>{'最近保存：' + (formatDateTime(authRow.updated_at) || '未记录')}</Label>
-              <Label>以下配置修改后需要点按“保存认证配置”才会生效。</Label>
-            </SettingsSection>
-
-            <SettingsSection title="人机验证">
-              <Label>留空关闭；配置后仅在输入密码登录时要求完成验证，可随时切换方案。</Label>
-              <Lockable locked={authLocked}>
-                <Choices
-                  items={CAPTCHA_PROVIDER_ITEMS}
-                  value={authDraft.captcha_provider}
-                  onChange={(value) =>
-                    changeAuth({ captcha_provider: value as CaptchaProvider })
-                  }
-                />
-              </Lockable>
+            <SettingsSection title="人机验证" padded={false}>
+              <SettingsRow
+                title="验证方案"
+                description="仅在登录时要求完成验证"
+                right={
+                  <View style={{ minWidth: 150 }}>
+                    <SettingsSelect
+                      accessibilityLabel="人机验证方案"
+                      items={CAPTCHA_PROVIDER_ITEMS}
+                      value={authDraft.captcha_provider}
+                      onChange={(value) =>
+                        changeAuth({ captcha_provider: value as CaptchaProvider })
+                      }
+                      disabled={authLocked}
+                    />
+                  </View>
+                }
+                last={
+                  authDraft.captcha_provider !== 'turnstile' &&
+                  authDraft.captcha_provider !== 'tencent' &&
+                  authDraft.captcha_provider !== 'aliyun'
+                }
+              />
               {authDraft.captcha_provider === 'turnstile' && (
                 <>
-                  <Label>Turnstile 站点密钥（Site Key）</Label>
-                  <Field
-                    accessibilityLabel="Turnstile 站点密钥（Site Key）"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="Turnstile 站点密钥"
-                    value={authDraft.turnstile_site_key}
-                    onChangeText={(value) => changeAuth({ turnstile_site_key: value })}
-                  />
+                  <SettingsFieldRow title="Turnstile 站点密钥（Site Key）">
+                    <Field
+                      accessibilityLabel="Turnstile 站点密钥（Site Key）"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="Turnstile 站点密钥"
+                      value={authDraft.turnstile_site_key}
+                      onChangeText={(value) => changeAuth({ turnstile_site_key: value })}
+                    />
+                  </SettingsFieldRow>
                   <SecretField
                     label="Turnstile 服务端密钥（Secret Key）"
                     value={authDraft.turnstile_secret_key}
@@ -523,22 +496,24 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
                     onClearChange={(value) => changeAuth({ clear_turnstile_secret: value })}
                     placeholder="Turnstile 服务端密钥"
                     disabled={authLocked}
+                    last
                   />
                 </>
               )}
               {authDraft.captcha_provider === 'tencent' && (
                 <>
-                  <Label>应用 ID（CaptchaAppId）</Label>
-                  <Field
-                    accessibilityLabel="腾讯云验证码应用 ID（CaptchaAppId）"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={100}
-                    placeholder="腾讯云验证码应用 ID"
-                    value={authDraft.tencent_captcha_app_id}
-                    onChangeText={(value) => changeAuth({ tencent_captcha_app_id: value })}
-                  />
+                  <SettingsFieldRow title="应用 ID（CaptchaAppId）">
+                    <Field
+                      accessibilityLabel="腾讯云验证码应用 ID（CaptchaAppId）"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={100}
+                      placeholder="腾讯云验证码应用 ID"
+                      value={authDraft.tencent_captcha_app_id}
+                      onChangeText={(value) => changeAuth({ tencent_captcha_app_id: value })}
+                    />
+                  </SettingsFieldRow>
                   <SecretField
                     label="应用密钥（AppSecretKey）"
                     value={authDraft.tencent_captcha_app_secret_key}
@@ -553,34 +528,36 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
                     placeholder="腾讯云验证码应用密钥"
                     disabled={authLocked}
                   />
-                  <Label>接口地域</Label>
-                  <Field
-                    accessibilityLabel="腾讯云验证码接口地域"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={64}
-                    placeholder="ap-guangzhou"
-                    value={authDraft.tencent_captcha_region}
-                    onChangeText={(value) => changeAuth({ tencent_captcha_region: value })}
-                  />
+                  <SettingsFieldRow title="接口地域" last>
+                    <Field
+                      accessibilityLabel="腾讯云验证码接口地域"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={64}
+                      placeholder="ap-guangzhou"
+                      value={authDraft.tencent_captcha_region}
+                      onChangeText={(value) => changeAuth({ tencent_captcha_region: value })}
+                    />
+                  </SettingsFieldRow>
                 </>
               )}
               {authDraft.captcha_provider === 'aliyun' && (
                 <>
-                  <Label>AccessKey ID</Label>
-                  <Field
-                    accessibilityLabel="阿里云 AccessKey ID"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="阿里云 AccessKey ID"
-                    value={authDraft.aliyun_captcha_access_key_id}
-                    onChangeText={(value) =>
-                      changeAuth({ aliyun_captcha_access_key_id: value })
-                    }
-                  />
+                  <SettingsFieldRow title="AccessKey ID">
+                    <Field
+                      accessibilityLabel="阿里云 AccessKey ID"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="阿里云 AccessKey ID"
+                      value={authDraft.aliyun_captcha_access_key_id}
+                      onChangeText={(value) =>
+                        changeAuth({ aliyun_captcha_access_key_id: value })
+                      }
+                    />
+                  </SettingsFieldRow>
                   <SecretField
                     label="AccessKey Secret"
                     value={authDraft.aliyun_captcha_access_key_secret}
@@ -595,75 +572,84 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
                     placeholder="阿里云 AccessKey Secret"
                     disabled={authLocked}
                   />
-                  <Label>场景 ID（SceneId）</Label>
-                  <Field
-                    accessibilityLabel="阿里云验证码场景 ID（SceneId）"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={100}
-                    placeholder="验证码 2.0 场景 ID"
-                    value={authDraft.aliyun_captcha_scene_id}
-                    onChangeText={(value) => changeAuth({ aliyun_captcha_scene_id: value })}
-                  />
-                  <Label>前端前缀（Prefix）</Label>
-                  <Field
-                    accessibilityLabel="阿里云验证码前端前缀（Prefix）"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="验证码 2.0 前端 Prefix"
-                    value={authDraft.aliyun_captcha_prefix}
-                    onChangeText={(value) => changeAuth({ aliyun_captcha_prefix: value })}
-                  />
-                  <Label>接口端点</Label>
-                  <Field
-                    accessibilityLabel="阿里云验证码接口端点"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="captcha.cn-shanghai.aliyuncs.com"
-                    value={authDraft.aliyun_captcha_endpoint}
-                    onChangeText={(value) => changeAuth({ aliyun_captcha_endpoint: value })}
-                  />
+                  <SettingsFieldRow title="场景 ID（SceneId）">
+                    <Field
+                      accessibilityLabel="阿里云验证码场景 ID（SceneId）"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={100}
+                      placeholder="验证码 2.0 场景 ID"
+                      value={authDraft.aliyun_captcha_scene_id}
+                      onChangeText={(value) =>
+                        changeAuth({ aliyun_captcha_scene_id: value })
+                      }
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="前端前缀（Prefix）">
+                    <Field
+                      accessibilityLabel="阿里云验证码前端前缀（Prefix）"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="验证码 2.0 前端 Prefix"
+                      value={authDraft.aliyun_captcha_prefix}
+                      onChangeText={(value) => changeAuth({ aliyun_captcha_prefix: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="接口端点" last>
+                    <Field
+                      accessibilityLabel="阿里云验证码接口端点"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="captcha.cn-shanghai.aliyuncs.com"
+                      value={authDraft.aliyun_captcha_endpoint}
+                      onChangeText={(value) => changeAuth({ aliyun_captcha_endpoint: value })}
+                    />
+                  </SettingsFieldRow>
                 </>
               )}
             </SettingsSection>
 
-            <SettingsSection title="通用 OIDC SSO">
-              <SwitchRow
+            <SettingsSection title="通用 OIDC SSO" padded={false}>
+              <SettingsSwitchRow
                 title="启用统一身份认证登录"
-                description="开启后网页登录页显示统一身份认证登录入口；回调地址填当前域名下的 /api/v1/auth/oidc/callback。"
+                description="回调地址填当前域名下的 /api/v1/auth/oidc/callback"
                 value={authDraft.oidc_enabled}
                 onValueChange={(value) => changeAuth({ oidc_enabled: value })}
                 disabled={authLocked}
+                last={!authDraft.oidc_enabled}
+                rightOnTitle
               />
               {authDraft.oidc_enabled && (
                 <>
-                  <Label>Issuer</Label>
-                  <Field
-                    accessibilityLabel="OIDC Issuer"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={500}
-                    placeholder="https://id.example.com/realms/main"
-                    value={authDraft.oidc_issuer}
-                    onChangeText={(value) => changeAuth({ oidc_issuer: value })}
-                  />
-                  <Label>Client ID</Label>
-                  <Field
-                    accessibilityLabel="OIDC Client ID"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="OIDC 客户端 ID"
-                    value={authDraft.oidc_client_id}
-                    onChangeText={(value) => changeAuth({ oidc_client_id: value })}
-                  />
+                  <SettingsFieldRow title="Issuer">
+                    <Field
+                      accessibilityLabel="OIDC Issuer"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={500}
+                      placeholder="https://id.example.com/realms/main"
+                      value={authDraft.oidc_issuer}
+                      onChangeText={(value) => changeAuth({ oidc_issuer: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="Client ID">
+                    <Field
+                      accessibilityLabel="OIDC Client ID"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="OIDC 客户端 ID"
+                      value={authDraft.oidc_client_id}
+                      onChangeText={(value) => changeAuth({ oidc_client_id: value })}
+                    />
+                  </SettingsFieldRow>
                   <SecretField
                     label="Client Secret"
                     value={authDraft.oidc_client_secret}
@@ -674,70 +660,76 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
                     placeholder="OIDC 客户端密钥"
                     disabled={authLocked}
                   />
-                  <Label>登录按钮名称</Label>
-                  <Field
-                    accessibilityLabel="OIDC 登录按钮名称"
-                    editable={!authLocked}
-                    maxLength={100}
-                    placeholder="统一身份认证"
-                    value={authDraft.oidc_provider_name}
-                    onChangeText={(value) => changeAuth({ oidc_provider_name: value })}
-                  />
-                  <Label>Scopes</Label>
-                  <Field
-                    accessibilityLabel="OIDC Scopes"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="openid profile email"
-                    value={authDraft.oidc_scopes}
-                    onChangeText={(value) => changeAuth({ oidc_scopes: value })}
-                  />
-                  <Label>允许登录邮箱（逗号分隔）</Label>
-                  <Field
-                    accessibilityLabel="OIDC 允许登录邮箱"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={2000}
-                    placeholder="留空表示首次登录自动绑定当前用户"
-                    value={authDraft.oidc_allowed_emails}
-                    onChangeText={(value) => changeAuth({ oidc_allowed_emails: value })}
-                  />
-                  <Label>允许登录 Subject（逗号分隔）</Label>
-                  <Field
-                    accessibilityLabel="OIDC 允许登录 Subject"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={2000}
-                    placeholder="可选白名单"
-                    value={authDraft.oidc_allowed_subjects}
-                    onChangeText={(value) => changeAuth({ oidc_allowed_subjects: value })}
-                  />
-                  <Label>回调地址（可选）</Label>
-                  <Field
-                    accessibilityLabel="OIDC 回调地址"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={500}
-                    placeholder="留空按请求站点地址自动推断"
-                    value={authDraft.oidc_redirect_uri}
-                    onChangeText={(value) => changeAuth({ oidc_redirect_uri: value })}
-                  />
-                  <Label>登录成功跳转路径</Label>
-                  <Field
-                    accessibilityLabel="OIDC 登录成功跳转路径"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!authLocked}
-                    maxLength={255}
-                    placeholder="/"
-                    value={authDraft.oidc_redirect_path}
-                    onChangeText={(value) => changeAuth({ oidc_redirect_path: value })}
-                  />
+                  <SettingsFieldRow title="登录按钮名称">
+                    <Field
+                      accessibilityLabel="OIDC 登录按钮名称"
+                      editable={!authLocked}
+                      maxLength={100}
+                      placeholder="统一身份认证"
+                      value={authDraft.oidc_provider_name}
+                      onChangeText={(value) => changeAuth({ oidc_provider_name: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="Scopes">
+                    <Field
+                      accessibilityLabel="OIDC Scopes"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="openid profile email"
+                      value={authDraft.oidc_scopes}
+                      onChangeText={(value) => changeAuth({ oidc_scopes: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="允许登录邮箱（逗号分隔）">
+                    <Field
+                      accessibilityLabel="OIDC 允许登录邮箱"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={2000}
+                      placeholder="留空表示首次登录自动绑定当前用户"
+                      value={authDraft.oidc_allowed_emails}
+                      onChangeText={(value) => changeAuth({ oidc_allowed_emails: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="允许登录 Subject（逗号分隔）">
+                    <Field
+                      accessibilityLabel="OIDC 允许登录 Subject"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={2000}
+                      placeholder="可选白名单"
+                      value={authDraft.oidc_allowed_subjects}
+                      onChangeText={(value) => changeAuth({ oidc_allowed_subjects: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="回调地址（可选）">
+                    <Field
+                      accessibilityLabel="OIDC 回调地址"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={500}
+                      placeholder="留空按请求站点地址自动推断"
+                      value={authDraft.oidc_redirect_uri}
+                      onChangeText={(value) => changeAuth({ oidc_redirect_uri: value })}
+                    />
+                  </SettingsFieldRow>
+                  <SettingsFieldRow title="登录成功跳转路径" last>
+                    <Field
+                      accessibilityLabel="OIDC 登录成功跳转路径"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!authLocked}
+                      maxLength={255}
+                      placeholder="/"
+                      value={authDraft.oidc_redirect_path}
+                      onChangeText={(value) => changeAuth({ oidc_redirect_path: value })}
+                    />
+                  </SettingsFieldRow>
                 </>
               )}
             </SettingsSection>

@@ -3,8 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Field, styles as s } from '../ui'
-import { Label } from '../parts'
-import { ToggleSwitch } from '../ToggleSwitch'
+import { SettingsFieldRow, SettingsSwitchRow } from '../settings/ui'
 import type { SSGTone } from './ssg'
 
 /** 一行开关：左侧标题与说明，右侧开关；用于全站展示开关。 */
@@ -14,24 +13,24 @@ export function SwitchRow({
   value,
   onValueChange,
   disabled = false,
+  last = false,
 }: {
   title: string
-  description: string
+  description?: string
   value: boolean
   onValueChange: (value: boolean) => void
   disabled?: boolean
+  last?: boolean
 }) {
-  const { colors: c } = useTheme()
   return (
-    <View style={[s.row, { alignItems: 'flex-start' }]}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
-        <Text style={{ color: c.text, fontSize: 13, lineHeight: 19, opacity: 0.68 }}>
-          {description}
-        </Text>
-      </View>
-      <ToggleSwitch label={title} value={value} disabled={disabled} onValueChange={onValueChange} />
-    </View>
+    <SettingsSwitchRow
+      title={title}
+      description={description}
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      last={last}
+    />
   )
 }
 
@@ -45,6 +44,7 @@ export function SecretField({
   onClearChange,
   placeholder,
   disabled = false,
+  last = false,
 }: {
   label: string
   value: string
@@ -54,11 +54,11 @@ export function SecretField({
   onClearChange: (clear: boolean) => void
   placeholder: string
   disabled?: boolean
+  last?: boolean
 }) {
   const { colors: c } = useTheme()
   return (
-    <View style={{ gap: 6 }}>
-      <Label>{label}</Label>
+    <SettingsFieldRow title={label} last={last}>
       <Field
         accessibilityLabel={label}
         secureTextEntry
@@ -90,7 +90,7 @@ export function SecretField({
           </Text>
         </Pressable>
       )}
-    </View>
+    </SettingsFieldRow>
   )
 }
 

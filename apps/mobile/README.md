@@ -23,15 +23,15 @@ React Native + Expo，优先验证 Android 的状态栏、键盘、返回手势�
 公开博客新增页面、文章编辑器仍保持手机端原有范围。工具里的图片编辑、格式转换与拼接在本机完成，支持 JPG 与普通 PNG；「房间直传」使用 `react-native-webrtc` 的 DataChannel 和云端 WebSocket 的设备令牌 Bearer 鉴权，需要重新构建 Android 开发包或正式包，不支持 Expo Go。
 
 新增模块按需读取云端，离线快照目前仅覆盖待办。上传附件会立即写入云端，取消编辑不会删除已上传文件。
-Android 原生桥接由 plugins/withPhone.cjs 注册，推送 Java 源码和通知图标位于 plugins/android 下。修改原生插件后在 apps/mobile 执行 `npx expo prebuild --platform android --no-install` 再构建。仅使用 Expo Go 无法运行这些能力。
+Android 原生桥接由 plugins/withPhone.cjs 注册，推送 Java 源码和通知图标位于 plugins/android 下。修改原生插件后在 apps/mobile 执行 `npx expo prebuild --platform android --no-install --no-clean` 再构建（不要省略 `--no-clean`，否则会清空 android 目录并丢掉构建缓存，导致全部原生代码重新编译）。仅使用 Expo Go 无法运行这些能力。
 
 ## 打包与签名
 
-`python tools/1.启动项目.py --apk` 默认构建 4 个架构合并的 Release 包，支持 `--debug`、`--release` 和 `--all` / `--x86-all` / `--arm64-all` / `--x86` / `--x86_64` / `--arm-v8a` / `--arm-v7a` 架构档位，产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。
+`python tools/1.启动项目.py --apk` 默认构建 4 个架构合并的 Release 包，支持 `--debug`、`--release` 和 `--all` / `--x86-all` / `--arm64-all` / `--x86` / `--x86_64` / `--arm-v8a` / `--arm-v7a` 架构档位，产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。加 `--install` 可在构建完成后通过 adb 直接安装到已连接的 Android 设备（按设备架构选择对应 APK）。
 
 Release 签名从 `apps/mobile/.env` 的 `ANDROID_SIGNING_STORE_FILE`、`ANDROID_SIGNING_STORE_PASSWORD`、`ANDROID_SIGNING_KEY_ALIAS`、`ANDROID_SIGNING_KEY_PASSWORD`（可选 `ANDROID_SIGNING_STORE_TYPE`）读取，由 `plugins/withAndroidBuild.cjs` 注入 `android/app/build.gradle`。未配置签名时输出未签名 Release 包。Debug 包使用 `.dev` 后缀并使用 debug.keystore，运行时仍连接 Metro 开发服务（`--phone --metro`）。
 
-应用图标在 `assets/icon.png`，Android 自适应图标前景在 `assets/adaptive-icon.png`（背景 `#FDECF2`）。
+构建脚本同步 Android 工程时使用 `--no-clean` 保留已有产物与 Gradle 构建缓存，并跳过与产物无关的 Release lintVital；增量构建会复用原生编译结果。应用图标在 `assets/icon.png`，Android 自适应图标前景在 `assets/adaptive-icon.png`（背景 `#FDECF2`）。
 
 ## 边界与检查
 

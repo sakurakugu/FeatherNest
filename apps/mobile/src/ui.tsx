@@ -1,17 +1,18 @@
-import React from 'react'
-import { Pressable, Text, TextInput, StyleSheet, type TextInputProps } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import { Pressable, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native'
 
 export function Button({
   label,
   onPress,
   disabled = false,
   plain = false,
+  danger = false,
 }: {
   label: string
   onPress: () => void
   disabled?: boolean
   plain?: boolean
+  danger?: boolean
 }) {
   const { colors: c, dark } = useTheme()
   return (
@@ -24,7 +25,7 @@ export function Button({
         paddingHorizontal: 16,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: plain ? 'transparent' : c.primary,
+        backgroundColor: plain ? 'transparent' : danger ? c.notification : c.primary,
         borderRadius: 17,
         opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
         transform: [{ scale: pressed ? 0.98 : 1 }],
@@ -34,7 +35,15 @@ export function Button({
         style={{
           fontWeight: '600',
           fontSize: 16,
-          color: plain ? c.primary : dark ? '#10332c' : '#fff',
+          color: plain
+            ? danger
+              ? c.notification
+              : c.primary
+            : danger
+              ? '#fff'
+              : dark
+                ? '#10332c'
+                : '#fff',
         }}
       >
         {label}
@@ -44,23 +53,33 @@ export function Button({
 }
 export function Field(props: TextInputProps) {
   const { colors: c } = useTheme()
+  const { style, multiline = false, textAlignVertical, scrollEnabled, ...rest } = props
+  const align = multiline ? (textAlignVertical ?? 'top') : 'center'
   return (
     <TextInput
       placeholderTextColor={c.text + '99'}
       selectionColor={c.primary}
-      {...props}
+      {...rest}
+      multiline={multiline}
+      scrollEnabled={multiline ? scrollEnabled : false}
+      textAlignVertical={align}
       style={[
         {
           backgroundColor: c.card,
           color: c.text,
-          borderRadius: 16,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          minHeight: 54,
+          borderWidth: 1,
+          borderColor: c.border,
+          borderRadius: 10,
+          paddingHorizontal: 14,
           fontSize: 16,
           lineHeight: 24,
+          includeFontPadding: false,
+          textAlignVertical: align,
         },
-        props.style,
+        multiline
+          ? { minHeight: 46, paddingVertical: 10 }
+          : { height: 46, paddingVertical: 0 },
+        style,
       ]}
     />
   )

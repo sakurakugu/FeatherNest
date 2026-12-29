@@ -1,9 +1,10 @@
 /** 推送管理共用的多选标签、开关行、状态标签与发送模式组件。 */
 import React from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, styles as s } from '../ui'
 import { Choices, Label } from '../parts'
+import { SettingsSwitchRow } from '../settings/ui'
 import { SEND_MODE_OPTIONS } from './constants'
 import { channelName, moveInList } from './helpers'
 import type { PushChannel, PushSendMode } from './types'
@@ -60,33 +61,24 @@ export function SwitchRow({
   value,
   onValueChange,
   disabled = false,
+  last = false,
 }: {
   title: string
   description?: string
   value: boolean
   onValueChange: (value: boolean) => void
   disabled?: boolean
+  last?: boolean
 }) {
-  const { colors: c } = useTheme()
   return (
-    <View style={[s.row, { alignItems: 'flex-start' }]}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
-        {description ? (
-          <Text style={{ color: c.text, fontSize: 13, lineHeight: 19, opacity: 0.68 }}>
-            {description}
-          </Text>
-        ) : null}
-      </View>
-      <Switch
-        accessibilityLabel={title}
-        value={value}
-        disabled={disabled}
-        onValueChange={onValueChange}
-        trackColor={{ false: c.border, true: c.primary }}
-        thumbColor={value ? c.background : c.card}
-      />
-    </View>
+    <SettingsSwitchRow
+      title={title}
+      description={description}
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      last={last}
+    />
   )
 }
 

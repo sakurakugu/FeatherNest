@@ -137,10 +137,29 @@ export function Sheet({
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              paddingHorizontal: 18,
+              paddingTop: 16,
+              paddingBottom: 32,
+              gap: 16,
+            }}
+          >
             <View style={[s.row, { justifyContent: 'space-between' }]}>
-              <Label bold>{title}</Label>
-              <Button label="取消" plain disabled={busy} onPress={close} />
+              <Text style={{ flex: 1, color: c.text, fontSize: 19, fontWeight: '600' }}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="取消"
+                disabled={busy}
+                onPress={close}
+                hitSlop={8}
+                style={{ paddingHorizontal: 4, paddingVertical: 2, opacity: busy ? 0.4 : 1 }}
+              >
+                <Text style={{ color: c.primary, fontSize: 16, fontWeight: '600' }}>取消</Text>
+              </Pressable>
             </View>
             {children}
           </ScrollView>
@@ -176,22 +195,36 @@ export function Choices({
 }) {
   const { colors: c } = useTheme()
   return (
-    <View style={[s.row, { flexWrap: 'wrap' }]}>
-      {items.map(([id, label]) => (
-        <Pressable
-          key={id}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: value === id }}
-          onPress={() => onChange(id)}
-          style={{
-            padding: 14,
-            borderRadius: 24,
-            backgroundColor: id === value ? c.primary : c.card,
-          }}
-        >
-          <Text style={{ color: id === value ? c.background : c.text }}>{label}</Text>
-        </Pressable>
-      ))}
+    <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+      {items.map(([id, label]) => {
+        const active = id === value
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active }}
+            onPress={() => onChange(id)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: active ? c.primary : c.border,
+              backgroundColor: active ? c.primary : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                color: active ? c.background : c.text,
+                fontSize: 14,
+                fontWeight: active ? '600' : '400',
+              }}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        )
+      })}
     </View>
   )
 }

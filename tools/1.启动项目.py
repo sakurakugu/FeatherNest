@@ -1,11 +1,29 @@
 """跨平台本地开发启动器。
 
-本脚本主要进行转发：
-  python tools/commands/启动云端.py    — 云端模式（后端 + Web 前端 + Docker）
-  python tools/commands/启动桌面端.py  — 桌面端模式（Electron 开发 / 构建）
-  python tools/commands/启动手机端.py  — 手机端模式（React Native 安卓开发）
-  python tools/1.启动项目.py --phone   — 手机端安卓开发版（别名 --mobile，加 --metro 仅启动打包服务）
-  python tools/1.启动项目.py --apk     — 构建 Android 安装包（默认 release，可指定架构）
+本脚本主要进行转发，常用命令：
+
+云端模式（默认，后端 + Web 前端 + Docker）：
+  python tools/1.启动项目.py                 — 启动/重启云端开发环境
+  python tools/1.启动项目.py --stop          — 停止云端开发环境
+  python tools/1.启动项目.py --status        — 查看云端环境状态
+  python tools/1.启动项目.py --prod          — 使用生产模式
+  python tools/1.启动项目.py --venv          — 使用 Python 虚拟环境
+
+桌面端模式（Electron）：
+  python tools/1.启动项目.py --desktop       — 启动桌面端（别名 --pc）
+  python tools/1.启动项目.py --desktop --stop  — 停止桌面端
+  python tools/1.启动项目.py --desktop --status — 查看桌面端状态
+  python tools/1.启动项目.py --desktop --build — 构建桌面端安装包
+
+手机端模式（React Native + Expo）：
+  python tools/1.启动项目.py --phone         — 启动安卓开发版（别名 --mobile）
+  python tools/1.启动项目.py --phone --metro — 仅启动 Metro 打包服务
+  python tools/1.启动项目.py --apk           — 构建 Android Release 安装包（默认 4 架构合并）
+  python tools/1.启动项目.py --apk --debug   — 构建 Android Debug 安装包（需连接 Metro）
+  python tools/1.启动项目.py --apk --install — 构建后直接安装到已连接的 Android 设备
+  python tools/1.启动项目.py --apk --debug --install — 构建 Debug 并直接安装
+  python tools/1.启动项目.py --apk --arm-v8a — 指定架构构建（可选 --x86/--x86_64/--arm-v8a/--arm-v7a/--x86-all/--arm64-all/--all）
+  python tools/1.启动项目.py --help          — 查看本帮助
 """
 
 from __future__ import annotations

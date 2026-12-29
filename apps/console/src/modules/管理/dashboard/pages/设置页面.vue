@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { 使用设置存储 } from '@feathernest/domain/system'
-import '@feathernest/ui/styles/manager.css'
+import { MusicSettingsPage } from '@feathernest/module-music/admin'
 import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
+import '@feathernest/ui/styles/manager.css'
 import {
   ElAlert,
   ElButton,
@@ -18,12 +19,12 @@ import {
 import { computed, onMounted, reactive, ref } from 'vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
-  触发SSG重建,
-  获取SSG状态,
   更新管理设置,
+  更新认证设置,
+  获取SSG状态,
   获取管理设置,
   获取认证设置,
-  更新认证设置,
+  触发SSG重建,
 } from '../../api'
 import type {
   AuthSettings,
@@ -132,7 +133,7 @@ const ssg状态标签 = computed<{ type: 'success' | 'warning' | 'info' | 'dange
 const ssg摘要文案 = computed(() => {
   const 状态 = ssgStatus.value
   if (!状态) return '正在获取运行状态…'
-  if (!状态.configured) return '当前未配置 SSG_SERVICE_URL（本地开发可忽略，生产部署后自动连接）'
+  if (!状态.configured) return '当前未配置 SSG_SERVICE_URL'
   if (!状态.reachable) return `无法连接 SSG 服务：${状态.last_error || '请检查容器状态'}`
   if (状态.status === 'running') return `正在执行更新（${状态.last_reason || '增量生成'}）`
   if (状态.last_error) return `上次执行失败：${状态.last_error}`
@@ -391,7 +392,7 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>关闭评论区</strong>
-            <span>关闭后前台仍保留评论卡片，但会显示“评论区已关闭”</span>
+            <span>关闭后博客会显示“评论区已关闭”</span>
           </div>
           <ElSwitch
             :model-value="commentsEnabled"
@@ -403,7 +404,7 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>隐藏评论区</strong>
-            <span>隐藏后前台不渲染评论区卡片，优先级高于“关闭评论区”</span>
+            <span>优先级高于“关闭评论区”</span>
           </div>
           <ElSwitch
             :model-value="commentsHidden"
@@ -415,7 +416,6 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>游客评论需审核</strong>
-            <span>开启后，游客新评论需在「评论管理」里审核通过才显示；站长评论始终直接显示</span>
           </div>
           <ElSwitch
             :model-value="commentsRequireApproval"
@@ -431,7 +431,7 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>显示工具页面</strong>
-            <span>关闭后前台导航和工具路由均不可见，已打开的 /admin/tools 链接会跳回博客首页</span>
+            <span>关闭后博客页面不显示工具入口</span>
           </div>
           <ElSwitch
             :model-value="toolsEnabled"
@@ -447,7 +447,6 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>登录时显示未发布文章</strong>
-            <span>开启后，已登录访问者在博客首页「全部」与「文章」流中也能看到未发布或已撤下的文章，并标记为「未发布」；游客始终看不到这些文章</span>
           </div>
           <ElSwitch
             :model-value="feedShowUnpublished"
@@ -463,7 +462,7 @@ onMounted(() => {
         <div class="settings-row">
           <div class="settings-copy">
             <strong>显示 AI 对话挂件</strong>
-            <span>仅控制前台是否渲染挂件，不影响后台「AI 管理」中的启用状态与调用配置</span>
+            <span>仅影响博客首页是否显示</span>
           </div>
           <ElSwitch
             :model-value="aiChatEnabled"
@@ -487,19 +486,22 @@ onMounted(() => {
         </header>
 
         <div class="settings-row">
-          <div class="settings-copy">
-            <strong>增量更新方式</strong>
+          <div class="settings-copy ssg-mode-copy">
+            <div class="ssg-mode-head">
+              <strong>更新方式</strong>
+              <ElRadioGroup
+                class="ssg-mode-switch"
+                :model-value="ssgUpdateMode"
+                :disabled="saving"
+                size="small"
+                @update:model-value="saveSsgUpdateMode"
+              >
+                <ElRadioButton value="on_publish">发布后更新</ElRadioButton>
+                <ElRadioButton value="scheduled">定时更新</ElRadioButton>
+              </ElRadioGroup>
+            </div>
             <span>二选一：文章发布/更新/撤下后立即防抖更新，或按固定周期自动比对差异并增量生成</span>
           </div>
-          <ElRadioGroup
-            :model-value="ssgUpdateMode"
-            :disabled="saving"
-            size="small"
-            @update:model-value="saveSsgUpdateMode"
-          >
-            <ElRadioButton value="on_publish">发布后更新</ElRadioButton>
-            <ElRadioButton value="scheduled">定时更新</ElRadioButton>
-          </ElRadioGroup>
         </div>
 
         <div v-if="ssgUpdateMode === 'scheduled'" class="settings-row">
@@ -534,14 +536,19 @@ onMounted(() => {
             :disabled="!ssgStatus?.configured || !ssgStatus?.reachable"
             @click="handleRebuildSsg"
           >
-            立即增量更新
+            立刻检查更新
           </ElButton>
         </div>
       </section>
 
+      <MusicSettingsPage />
+
       <section class="settings-panel auth-settings-panel">
-        <header>
+        <header class="auth-header">
           <span>认证与登录</span>
+          <ElButton type="primary" size="small" :loading="authSaving" @click="saveAuthSettings">
+            保存
+          </ElButton>
         </header>
 
         <ElAlert
@@ -558,7 +565,7 @@ onMounted(() => {
             <div class="settings-row">
               <div class="settings-copy">
                 <strong>人机验证</strong>
-                <span>留空关闭；配置后仅在输入密码登录时要求完成验证，可随时切换方案</span>
+                <span>留空关闭；仅在登录时要求完成验证</span>
               </div>
               <ElSelect
                 v-model="authForm.captcha_provider"
@@ -665,7 +672,7 @@ onMounted(() => {
             <div class="settings-row">
               <div class="settings-copy">
                 <strong>通用 OIDC SSO</strong>
-                <span>开启后网页登录页显示统一身份认证登录入口；回调地址填当前域名下的 /api/v1/auth/oidc/callback</span>
+                <span>回调地址填当前域名下的 /api/v1/auth/oidc/callback</span>
               </div>
               <div class="auth-switch">
                 <ElSwitch v-model="authForm.oidc_enabled" aria-label="启用统一身份认证登录" />
@@ -724,11 +731,6 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="auth-actions">
-            <ElButton type="primary" :loading="authSaving" @click="saveAuthSettings">
-              保存认证配置
-            </ElButton>
-          </div>
         </div>
       </section>
     </div>
@@ -808,6 +810,26 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+.ssg-mode-copy {
+  flex: 1;
+}
+
+.ssg-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ssg-mode-switch {
+  flex-shrink: 0;
+}
+
+.ssg-mode-switch :deep(.el-radio-button__inner) {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
 .ssg-interval-select {
   width: 132px;
   flex-shrink: 0;
@@ -818,6 +840,7 @@ onMounted(() => {
  * 文字取深一档的颜色保证对比度；深色模式由全局 .dark .el-tag--* 接管。
  */
 .ssg-status-tag {
+  margin-left: auto;
   font-weight: 500;
 }
 
@@ -848,6 +871,10 @@ html:not(.dark) .ssg-status-tag.el-tag--info {
     gap: 8px;
   }
 }
+.auth-settings-panel > header .el-button {
+  margin-left: auto;
+}
+
 .auth-settings-panel :deep(.el-tag) {
   margin-right: 4px;
 }

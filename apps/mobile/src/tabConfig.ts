@@ -145,6 +145,58 @@ export function moveTab(id: AppTabId, direction: -1 | 1): boolean {
   return moveTabTo(id, current.ordered.indexOf(id) + direction)
 }
 
+/** 只在已显示标签之间上下移动，保证隐藏标签不影响显示列表的排序。 */
+export function moveVisibleTab(id: AppTabId, direction: -1 | 1): boolean {
+  const visibleIds = getVisibleTabs()
+  const index = visibleIds.indexOf(id)
+  if (index < 0) return false
+  const neighbor = visibleIds[index + direction]
+  if (!neighbor) return false
+  const neighborOrderedIndex = current.ordered.indexOf(neighbor)
+  if (neighborOrderedIndex < 0) return false
+  return moveTabTo(id, neighborOrderedIndex)
+}
+
+/** 把标签拖到指定分区（已显示/未显示）的指定位置，同时完成排序或显示切换。 */
+export function moveTabToSection(
+  id: AppTabId,
+  section: 'visible' | 'hidden',
+  index: number,
+): boolean {
+  const visibleIds = getVisibleTabs()
+  const visibleSet = new Set(visibleIds)
+  const hiddenIds = current.ordered.filter((item) => !visibleSet.has(item))
+  const wasVisible = visibleSet.has(id)
+  if (!wasVisible && !hiddenIds.includes(id)) return false
+
+  if (section === 'visible' && !wasVisible && visibleIds.length >= MAX_VISIBLE_TAB_COUNT) {
+    return false
+  }
+  if (section === 'hidden' && wasVisible) {
+    if (REQUIRED_APP_TAB_IDS.includes(id)) return false
+    if (visibleIds.length <= MIN_VISIBLE_TAB_COUNT) return false
+  }
+
+  const nextVisible = visibleIds.filter((item) => item !== id)
+  const nextHidden = hiddenIds.filter((item) => item !== id)
+  if (section === 'visible') {
+    nextVisible.splice(Math.max(0, Math.min(nextVisible.length, index)), 0, id)
+  } else {
+    nextHidden.splice(Math.max(0, Math.min(nextHidden.length, index)), 0, id)
+  }
+  if (
+    nextVisible.length === visibleIds.length &&
+    nextVisible.every((item, i) => item === visibleIds[i]) &&
+    nextHidden.length === hiddenIds.length &&
+    nextHidden.every((item, i) => item === hiddenIds[i])
+  ) {
+    return false
+  }
+  current = normalize([...nextVisible, ...nextHidden], nextVisible)
+  emit()
+  return true
+}
+
 export function resetTabConfig() {
   current = normalize(DEFAULT_APP_TAB_ORDER, DEFAULT_VISIBLE_APP_TAB_IDS)
   emit()
@@ -158,6 +210,8 @@ export function useTabConfig() {
     setTabVisible,
     moveTab,
     moveTabTo,
+    moveVisibleTab,
+    moveTabToSection,
     resetTabConfig,
   }
 }

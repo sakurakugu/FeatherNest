@@ -3,7 +3,13 @@ import { Alert, Clipboard, Platform, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
 import { Choices, Label, Pager, Sheet, confirm, useData, useService } from './parts'
-import { SettingsCard, SettingsPage } from './settings/ui'
+import {
+  SettingsCard,
+  SettingsHint,
+  SettingsPage,
+  SettingsRow,
+  SettingsSwitchRow,
+} from './settings/ui'
 import { ToggleSwitch } from './ToggleSwitch'
 import {
   createChannel,
@@ -513,33 +519,44 @@ export function PushManage() {
   function renderChannel(channel: PushChannel) {
     const phone = channel.provider === 'phone'
     return (
-      <SettingsCard key={channel.id}>
-        <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
-              {channel.name}
-            </Text>
-            <Label>
-              {providerLabel(channel.provider) + (phone ? ' · 内部渠道' : '')}
-            </Label>
-          </View>
-          <ToggleSwitch
-            label={'启用渠道 ' + channel.name}
-            value={channel.enabled}
-            disabled={busy}
-            onValueChange={() => toggleChannel(channel)}
-          />
-        </View>
-        <Text selectable style={[s.small, { color: c.text }]}>{'ID：' + channel.id}</Text>
-        <Label>
-          {(channel.enabled ? '启用' : '停用') +
+      <SettingsCard key={channel.id} padded={false}>
+        <SettingsRow
+          title={channel.name}
+          description={providerLabel(channel.provider) + (phone ? ' · 内部渠道' : '')}
+          right={
+            <ToggleSwitch
+              label={'启用渠道 ' + channel.name}
+              value={channel.enabled}
+              disabled={busy}
+              onValueChange={() => toggleChannel(channel)}
+            />
+          }
+        />
+        <SettingsRow
+          title="状态"
+          description={
+            (channel.enabled ? '启用' : '停用') +
             ' · 创建于 ' +
             formatDateTime(channel.created_at) +
             (typeof channel.has_config === 'boolean'
               ? ' · ' + (channel.has_config ? '配置已保存' : '尚未保存配置')
-              : '')}
-        </Label>
-        <View style={[s.row, { flexWrap: 'wrap', gap: 4 }]}>
+              : '')
+          }
+        />
+        <View style={{ paddingHorizontal: 16, paddingBottom: 10 }}>
+          <Text selectable style={{ color: c.text, fontSize: 13, opacity: 0.6 }}>
+            {'ID：' + channel.id}
+          </Text>
+        </View>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 4,
+            paddingHorizontal: 8,
+            paddingBottom: 8,
+          }}
+        >
           <Button
             plain
             label="复制 ID"
@@ -580,32 +597,42 @@ export function PushManage() {
         .join('、') || '未选择'
     const mode = row.send_mode === 'sequential' ? '顺序发送' : '并发发送'
     return (
-      <SettingsCard key={row.id}>
-        <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
-          {row.name + (row.internal ? ' · 内部' : '')}
-        </Text>
-        <Label>{'允许渠道：' + allowed}</Label>
-        <Label>{'默认渠道：' + defaults}</Label>
-        <Label>
-          {contentTypeLabel(row.default_content_type) +
+      <SettingsCard key={row.id} padded={false}>
+        <SettingsRow
+          title={row.name + (row.internal ? ' · 内部' : '')}
+          description={
+            contentTypeLabel(row.default_content_type) +
             ' · ' +
             mode +
-            (row.internal ? '' : ' · 最近调用 ' + lastUsedLabel(row.last_used_at))}
-        </Label>
+            (row.internal ? '' : ' · 最近调用 ' + lastUsedLabel(row.last_used_at))
+          }
+        />
+        <SettingsRow title="允许渠道" description={allowed} />
+        <SettingsRow title="默认渠道" description={defaults} />
         {row.internal ? (
-          <Label>{row.default_channel_ids.length ? '已配置' : '未配置'}</Label>
+          <SettingsRow
+            title="友链汇总"
+            description={row.default_channel_ids.length ? '已配置' : '未配置'}
+            last
+          />
         ) : (
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <Label>启用令牌</Label>
-            <ToggleSwitch
-              label={'启用令牌 ' + row.name}
-              value={row.enabled}
-              disabled={busy}
-              onValueChange={() => toggleToken(row)}
-            />
-          </View>
+          <SettingsSwitchRow
+            title="启用令牌"
+            value={row.enabled}
+            disabled={busy}
+            onValueChange={() => toggleToken(row)}
+            last
+          />
         )}
-        <View style={[s.row, { flexWrap: 'wrap', gap: 4 }]}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 4,
+            paddingHorizontal: 8,
+            paddingBottom: 8,
+          }}
+        >
           {row.internal ? (
             <Button
               plain
@@ -643,24 +670,29 @@ export function PushManage() {
   function renderHistory(row: PushRecord) {
     const status = recordStatus(row)
     return (
-      <SettingsCard key={row.id}>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{row.title}</Text>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <StatusTag text={recordStatusLabel(status)} tone={historyTone(status)} />
-          <Label>{formatDateTime(row.created_at)}</Label>
-        </View>
-        <Label>{'来源：' + (row.source || '—') + (row.token_name ? ' · 令牌 ' + row.token_name : '')}</Label>
-        <Label>
-          {'渠道：' +
+      <SettingsCard key={row.id} padded={false}>
+        <SettingsRow
+          title={row.title}
+          description={formatDateTime(row.created_at)}
+          right={<StatusTag text={recordStatusLabel(status)} tone={historyTone(status)} />}
+        />
+        <SettingsRow
+          title="来源"
+          description={(row.source || '—') + (row.token_name ? ' · 令牌 ' + row.token_name : '')}
+        />
+        <SettingsRow
+          title="渠道"
+          description={
             (row.channels.map((channel) => channel.name || channel.id).join('、') || '—') +
             ' · ' +
-            contentTypeLabel(row.content_type)}
-        </Label>
-        <Button
-          plain
-          label={detailLoadingId === row.id ? '读取中…' : '查看详情'}
-          disabled={busy || !!detailLoadingId}
+            contentTypeLabel(row.content_type)
+          }
+        />
+        <SettingsRow
+          title={detailLoadingId === row.id ? '读取中…' : '查看详情'}
           onPress={() => openDetail(row)}
+          disabled={busy || !!detailLoadingId}
+          last
         />
       </SettingsCard>
     )
@@ -741,9 +773,10 @@ export function PushManage() {
   return (
     <>
       <SettingsPage source={activeSource}>
-        <Text style={[s.heading, { color: c.text }]}>推送管理</Text>
-        <Label>{channels.length + ' 个渠道 · ' + tokenRows.length + ' 个调用令牌'}</Label>
-        {busy ? <Label>正在等待云端确认…</Label> : null}
+        <SettingsHint>
+          {channels.length + ' 个渠道 · ' + tokenRows.length + ' 个调用令牌'}
+        </SettingsHint>
+        {busy ? <SettingsHint>正在等待云端确认…</SettingsHint> : null}
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           <Button plain label="调用示例" onPress={() => setSampleOpen(true)} />
           {tab === 'channels' ? (

@@ -9,7 +9,7 @@ import { ThemeSettings } from './ThemeSettings'
 import { TabBarSettings } from './TabBarSettings'
 import { SystemSettings } from '../SystemSettings'
 import { readPushEnabled, setPushEnabled } from '../Devices'
-import { Accounts } from '../Accounts'
+import { Accounts, AccountSessions } from '../Accounts'
 import { SettingsCard } from './ui'
 import { ToggleSwitch } from '../ToggleSwitch'
 import { MusicSettings } from '../MusicSettings'
@@ -22,6 +22,7 @@ type SettingsScreen =
   | 'music'
   | 'pushManage'
   | 'account'
+  | 'accountSessions'
   | 'general'
   | 'ssg'
   | 'auth'
@@ -171,6 +172,7 @@ export function Settings() {
     music: '音乐播放器',
     pushManage: '推送管理',
     account: '账号与安全',
+    accountSessions: '登录会话',
     general: '全站与展示',
     ssg: '静态生成',
     auth: '认证与登录',
@@ -184,7 +186,7 @@ export function Settings() {
     const unsubscribe = navigation.addListener('beforeRemove', (event: any) => {
       if (screen === 'main') return
       event.preventDefault()
-      setScreen('main')
+      setScreen(screen === 'accountSessions' ? 'account' : 'main')
     })
     return unsubscribe
   }, [navigation, screen])
@@ -192,7 +194,7 @@ export function Settings() {
   useEffect(() => {
     if (screen === 'main') return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setScreen('main')
+      setScreen(screen === 'accountSessions' ? 'account' : 'main')
       return true
     })
     return () => subscription.remove()
@@ -204,7 +206,8 @@ export function Settings() {
     else if (screen === 'tabs') content = <TabBarSettings />
     else if (screen === 'music') content = <MusicSettings />
     else if (screen === 'pushManage') content = <PushManage />
-    else if (screen === 'account') content = <Accounts />
+    else if (screen === 'account') content = <Accounts onOpenSessions={() => setScreen('accountSessions')} />
+    else if (screen === 'accountSessions') content = <AccountSessions />
     else if (screen === 'general') content = <SystemSettings section="general" />
     else if (screen === 'ssg') content = <SystemSettings section="ssg" />
     else if (screen === 'auth') content = <SystemSettings section="auth" />

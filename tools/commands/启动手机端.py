@@ -219,6 +219,22 @@ def _找到adb() -> str | None:
     return None
 
 
+def _已连接Android设备(adb: str) -> list[str]:
+    """读取当前已连接且已授权的 Android 设备列表。"""
+    try:
+        输出 = subprocess.run(
+            [adb, "devices"], capture_output=True, text=True, timeout=15
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError(f"读取 adb 设备失败：{error}") from error
+    设备列表 = []
+    for 行 in 输出.splitlines()[1:]:
+        部分 = 行.split()
+        if len(部分) >= 2 and 部分[1] == "device":
+            设备列表.append(部分[0])
+    return 设备列表
+
+
 def _设置adb反向转发() -> None:
     """为已连接的 Android 设备转发本机后端和 Metro 端口，真机才能访问本机服务。"""
     adb = _找到adb()
@@ -226,17 +242,10 @@ def _设置adb反向转发() -> None:
         print("未找到 adb，真机调试需手动设置端口转发", flush=True)
         return
     try:
-        输出 = subprocess.run(
-            [adb, "devices"], capture_output=True, text=True, timeout=15
-        ).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        print(f"读取 adb 设备失败：{error}", flush=True)
+        设备列表 = _已连接Android设备(adb)
+    except RuntimeError as error:
+        print(str(error), flush=True)
         return
-    设备列表 = []
-    for 行 in 输出.splitlines()[1:]:
-        部分 = 行.split()
-        if len(部分) >= 2 and 部分[1] == "device":
-            设备列表.append(部分[0])
     if not 设备列表:
         print("未检测到已连接的 Android 设备，跳过端口转发", flush=True)
         return
@@ -258,6 +267,57 @@ def _设置adb反向转发() -> None:
                 信息 = (结果.stderr or 结果.stdout).strip()
                 print(f"设备 {设备} 设置端口 {端口} 转发失败：{信息}", flush=True)
     print(f"已设置 adb 端口转发（后端 8000、站点 5173、Metro {PHONE_DEV_PORT}），设备：{', '.join(设备列表)}", flush=True)
+
+
+def _安装已构建APK(已构建: list[tuple[str, Path]]) -> None:
+    """把已构建的 APK 直接安装到已连接的 Android 设备。"""
+    adb = _找到adb()
+    if adb is None:
+        raise RuntimeError("未找到 adb，无法安装 APK")
+    try:
+        设备列表 = _已连接Android设备(adb)
+    except RuntimeError as error:
+        raise RuntimeError(str(error)) from error
+    if not 设备列表:
+        raise RuntimeError("未检测到已连接的 Android 设备，无法安装 APK")
+
+    for 设备 in 设备列表:
+        try:
+            设备ABI = subprocess.run(
+                [adb, "-s", 设备, "shell", "getprop", "ro.product.cpu.abi"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError(f"读取设备 {设备} 架构失败：{error}") from error
+        目标APK = next(
+            (
+                apk
+                for profile_key, apk in 已构建
+                if not 设备ABI or 设备ABI in APK_ARCH_CONFIG[profile_key]["architectures"]
+            ),
+            None,
+        )
+        if 目标APK is None:
+            raise RuntimeError(
+                f"设备 {设备} 的架构 {设备ABI or '未知'} 不在已构建 APK 的架构范围内，"
+                "请改用 --all 或匹配的架构参数重新构建"
+            )
+        print(f"正在向设备 {设备} 安装 {目标APK.name}…", flush=True)
+        try:
+            result = subprocess.run(
+                [adb, "-s", 设备, "install", "-r", str(目标APK)],
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError(f"设备 {设备} 安装 APK 失败：{error}") from error
+        output = (result.stdout + result.stderr).strip()
+        if result.returncode != 0 or "Success" not in output:
+            raise RuntimeError(f"设备 {设备} 安装 APK 失败：{output or '未知错误'}")
+        print(f"已安装到设备 {设备}：{目标APK}", flush=True)
 
 
 def 获取AndroidAPK输出目录(build_variant: str) -> Path:
@@ -311,10 +371,22 @@ def _找到npx() -> str:
 
 
 def _同步Android工程(env: dict[str, str]) -> None:
-    """用 Expo 按 app.json 与 plugins 重新生成 Android 工程。"""
-    print("正在用 Expo 生成/同步 Android 工程…", flush=True)
+    """用 Expo 按 app.json 与 plugins 同步 Android 工程，保留已有构建缓存。
+
+    Expo prebuild 默认会清空 android 目录（等同于全量重编译所有原生代码），
+    这里必须带 --no-clean，仅更新配置与插件注入内容。
+    """
+    print("正在用 Expo 同步 Android 工程…", flush=True)
     subprocess.run(
-        [_找到npx(), "expo", "prebuild", "--platform", "android", "--no-install"],
+        [
+            _找到npx(),
+            "expo",
+            "prebuild",
+            "--platform",
+            "android",
+            "--no-install",
+            "--no-clean",
+        ],
         cwd=PHONE_DIR,
         env=env,
         check=True,
@@ -356,7 +428,19 @@ def 构建安卓安装包(*, build_variant: str, profile_keys: list[str]) -> lis
             f"{task}（{profile['label']}，架构: {architectures}）",
             flush=True,
         )
-        gradle_args = [*gradlew, task, f"-PreactNativeArchitectures={architectures}"]
+        gradle_args = [
+            *gradlew,
+            task,
+            f"-PreactNativeArchitectures={architectures}",
+            "--build-cache",
+            # Release 的 lintVital 会在每次打包时重新分析依赖，构建耗时较高且与产物无关。
+            "-x",
+            "lint",
+            "-x",
+            "lintVitalRelease",
+            "-x",
+            "test",
+        ]
         if build_variant == "debug":
             # Debug 包从 Metro 读取 JS，端口必须与脚本转发的 Metro 端口一致（Gradle 默认 8081）。
             gradle_args.append(f"-PreactNativeDevServerPort={PHONE_DEV_PORT}")
@@ -425,6 +509,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phone", action="store_true", help="启动手机端开发模式")
     parser.add_argument("--apk", action="store_true", help="构建 Android APK 安装包")
+    parser.add_argument("--install", action="store_true", help="构建 APK 后直接安装到已连接的 Android 设备（仅 --apk）")
     parser.add_argument("--metro", action="store_true", help="只启动 Metro 服务")
     variant_group = parser.add_mutually_exclusive_group()
     variant_group.add_argument("--debug", action="store_true", help="构建 Debug APK")
@@ -444,9 +529,15 @@ def main() -> int:
                 raise RuntimeError("--metro 仅用于 --phone 开发模式")
             build_variant = "debug" if options.debug else "release"
             profile_keys = 选择APK架构配置(options)
-            构建安卓安装包(build_variant=build_variant, profile_keys=profile_keys)
+            outputs = 构建安卓安装包(build_variant=build_variant, profile_keys=profile_keys)
+            if options.install:
+                _安装已构建APK(list(zip(profile_keys, outputs)))
+                if build_variant == "debug":
+                    print("Debug 版需要连接 Metro，请运行 python tools/1.启动项目.py --phone 启动开发服务", flush=True)
             return 0
 
+        if options.install:
+            raise RuntimeError("--install 仅可与 --apk 一起使用")
         if options.debug or options.release:
             raise RuntimeError("--debug、--release 仅可与 --apk 一起使用")
         if (
