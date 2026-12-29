@@ -101,6 +101,20 @@ module.exports = (config) => {
           path.join(native, 'drawable', icon),
           path.join(base, 'res/drawable', icon),
         )
+      // ML Kit 通过反射加载 AndroidManifest 里的 ComponentRegistrar，R8 必须保留其成员。
+      const proguardFile = path.join(c.modRequest.platformProjectRoot, 'app/proguard-rules.pro')
+      const proguardMarker = '# ---- 栖羽：ML Kit 组件注册保留规则 ----'
+      const proguardRule = [
+        proguardMarker,
+        '-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }',
+      ].join('\n')
+      const proguardContent = fs.existsSync(proguardFile) ? fs.readFileSync(proguardFile, 'utf8') : ''
+      if (!proguardContent.includes(proguardMarker)) {
+        fs.writeFileSync(
+          proguardFile,
+          (proguardContent.trimEnd() ? proguardContent.trimEnd() + '\n\n' : '') + proguardRule + '\n',
+        )
+      }
       // Debug 包在应用名后追加 dev，便于与 Release 包区分
       const debugValues = path.join(base, '..', 'debug', 'res', 'values')
       fs.mkdirSync(debugValues, { recursive: true })
