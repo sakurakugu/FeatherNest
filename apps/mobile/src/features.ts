@@ -24,7 +24,6 @@ export const modules = [
   '账号与安全',
   '扫码登录',
   '手机使用',
-  '消息推送',
   '推送管理',
   '系统设置',
   '工具',
@@ -41,7 +40,7 @@ export const featureGroups: readonly FeatureGroup[] = [
     title: '博客管理',
     items: [
       '博客管理', '公告管理', '友链管理', '赞赏管理', '评论管理',
-      '文娱', '音乐播放器', '全站搜索',
+      '文娱', '全站搜索',
     ],
   },
   {
@@ -50,7 +49,7 @@ export const featureGroups: readonly FeatureGroup[] = [
   },
   {
     title: '设备与系统',
-    items: ['数据统计', '账号与安全', '扫码登录', '手机使用', '消息推送', '推送管理', '系统设置'],
+    items: ['数据统计', '手机使用'],
   },
 ]
 export function client(session: Session) {

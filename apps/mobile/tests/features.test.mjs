@@ -38,8 +38,20 @@ test('业务请求使用会话所属环境和设备认证', async (t) => {
   assert.equal(options.method, 'PATCH')
   assert.deepEqual(JSON.parse(options.body), { content: '正文' })
 })
-test('功能分组完整覆盖全部模块且没有重复', () => {
+test('功能分组覆盖入口模块且没有重复，顶部快捷入口不再重复出现', () => {
   const grouped = featureGroups.flatMap((group) => group.items)
   assert.equal(new Set(grouped).size, grouped.length)
-  assert.deepEqual(grouped.slice().sort(), modules.filter((name) => name !== '设置').slice().sort())
+  // 扫码登录、消息推送、音乐播放器、推送管理、账号与安全及系统设置已移入顶部入口/设置页。
+  const quickEntries = [
+    '设置',
+    '扫码登录',
+    '系统设置',
+    '音乐播放器',
+    '推送管理',
+    '账号与安全',
+  ]
+  assert.deepEqual(
+    grouped.slice().sort(),
+    modules.filter((name) => !quickEntries.includes(name)).slice().sort(),
+  )
 })

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Switch, Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
-import { Choices, Label, Page, useData } from './parts'
+import { Choices, Label, useData } from './parts'
+import { SettingsCard, SettingsPage, SettingsSection } from './settings/ui'
+import { ToggleSwitch } from './ToggleSwitch'
 import {
   buildOnlineParams,
   buildSettingsPayload,
@@ -147,7 +149,7 @@ export function MusicSettings() {
       : '未配置'
 
   return (
-    <Page source={source}>
+    <SettingsPage source={source}>
       <Text style={[s.heading, { color: c.text }]}>音乐播放器</Text>
       <Label>配置前台音乐播放器使用的在线歌单或本地歌曲；保存后前台刷新即生效。</Label>
       {!!error && <Button plain label="重新读取" onPress={reload} />}
@@ -166,8 +168,7 @@ export function MusicSettings() {
           />
           <Button plain label="刷新配置" disabled={busy} onPress={reload} />
 
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>播放来源</Label>
+          <SettingsSection title="播放来源">
             <Label>前台播放器与侧边栏音乐卡片共用这份歌单</Label>
             <Choices
               items={[
@@ -365,10 +366,9 @@ export function MusicSettings() {
                 ))}
               </>
             )}
-          </View>
+          </SettingsSection>
 
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>默认播放设置</Label>
+          <SettingsSection title="默认播放设置">
             <View style={[s.row, { justifyContent: 'space-between' }]}>
               <Label bold>默认音量</Label>
               <Text style={{ color: c.text, fontWeight: '600' }}>
@@ -409,26 +409,26 @@ export function MusicSettings() {
                 <Label bold>显示歌词</Label>
                 <Label>关闭后前台播放器隐藏歌词入口。</Label>
               </View>
-              <Switch
+              <ToggleSwitch
+                label="显示歌词"
                 value={form.show_lyrics}
                 onValueChange={(value) => patch({ show_lyrics: value })}
               />
             </View>
-          </View>
+          </SettingsSection>
 
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>生效情况</Label>
+          <SettingsSection title="生效情况">
             <Label>
               {form.mode === 'meting' ? '当前来源：在线歌单' : '当前来源：本地歌单'}
             </Label>
             <Label>配置来源：数据库</Label>
             <Label>生效方式：保存后前台刷新</Label>
             <Label>最近保存：{formatFullTime(updatedAt)}</Label>
-          </View>
+          </SettingsSection>
 
           <Label>下拉页面可重新读取云端配置。</Label>
         </>
       )}
-    </Page>
+    </SettingsPage>
   )
 }

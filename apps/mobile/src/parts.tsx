@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, createContext, useContext } from 'react'
+import React, { useEffect, useMemo, useState, useRef, createContext, useContext } from 'react'
 import {
   Alert,
   View,
@@ -15,11 +15,18 @@ import { useTheme } from '@react-navigation/native'
 import { Unauthorized, type Session } from './cloud'
 import { client } from './features'
 import { Button, styles as s } from './ui'
-export const Access = createContext<{ session: Session; expired: () => void } | null>(null)
+export type AccessValue = {
+  session: Session
+  signedIn: boolean
+  expired: () => void
+  requireLogin: () => void
+}
+export const Access = createContext<AccessValue | null>(null)
 export function useService() {
-  const { session, expired } = useContext(Access)!
+  const { session, expired, signedIn, requireLogin } = useContext(Access)!
   const [busy, set] = useState(false)
   const lock = useRef(false)
+  const api = useMemo(() => client(session), [session])
   async function act(fn: () => Promise<unknown>) {
     if (lock.current) return
     lock.current = true
@@ -27,14 +34,16 @@ export function useService() {
     try {
       await fn()
     } catch (e) {
-      if (e instanceof Unauthorized) expired()
-      else Alert.alert('操作未完成', e instanceof Error ? e.message : '请检查连接')
+      if (e instanceof Unauthorized) {
+        if (signedIn) expired()
+        else Alert.alert('操作未完成', '请登录后重试')
+      } else Alert.alert('操作未完成', e instanceof Error ? e.message : '请检查连接')
     } finally {
       lock.current = false
       set(false)
     }
   }
-  return { session, api: client(session), act, busy }
+  return { session, api, act, busy, signedIn, requireLogin }
 }
 export function useData<T>(load: (api: ReturnType<typeof client>) => Promise<T>, key = '') {
   const service = useService()
@@ -53,11 +62,15 @@ export function useData<T>(load: (api: ReturnType<typeof client>) => Promise<T>,
       })
       .catch((e) => {
         if (stale) return
-        if (e instanceof Unauthorized)
+        if (e instanceof Unauthorized && service.signedIn)
           void service.act(async () => {
             throw e
           })
-        else fail(e.message || '读取失败')
+        else fail(
+          e instanceof Unauthorized
+            ? '登录后查看'
+            : e.message || '读取失败',
+        )
       })
       .finally(() => {
         if (!stale) wait(false)

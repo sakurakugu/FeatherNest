@@ -86,6 +86,11 @@ function hsl(hue: number, saturation: number, lightness: number) {
   return 'hsl(' + hue + ', ' + saturation + '%, ' + lightness + '%)'
 }
 
+/** 把主题色转成带透明度的 hsla，React Native 不支持在颜色字符串后直接拼接透明度。 */
+export function withAlpha(hue: number, saturation: number, lightness: number, alpha: number) {
+  return 'hsla(' + hue + ', ' + saturation + '%, ' + lightness + '%, ' + alpha + ')'
+}
+
 /** 由亮暗模式和 0~359 的色相生成导航主题，所有 useTheme() 的颜色都会跟着换。 */
 export function makeNavigationTheme(dark: boolean, rawHue: number): Theme {
   const hue = normalizeHue(rawHue)

@@ -4,6 +4,7 @@ import { Alert, Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
 import { Choices, Label, Pager, useData } from '../parts'
+import Storage from '@react-native-async-storage/async-storage'
 import type {
   CommentLikeResult,
   CommentPage,
@@ -47,6 +48,8 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
   const [replyText, setReplyText] = useState('')
   const [liking, setLiking] = useState<Record<string, boolean>>({})
   const [list, setList] = useState<CommentView[]>([])
+  const [nickname, setNickname] = useState('')
+  const [email, setEmail] = useState('')
 
   const source = useData(
     (api) =>
@@ -62,7 +65,24 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
       ),
     path + '|' + page + '|' + sort,
   )
-  const { data, loading, error, reload, api, act, busy } = source
+  const { data, loading, error, reload, api, act, busy, signedIn } = source
+
+  // 游客身份保存在本机，与网页端评论编辑器的记忆行为保持一致。
+  useEffect(() => {
+    void Storage.multiGet(['comment-author-name', 'comment-author-email'])
+      .then((values) => {
+        setNickname(values[0]?.[1] ?? '')
+        setEmail(values[1]?.[1] ?? '')
+      })
+      .catch(() => undefined)
+  }, [])
+
+  function saveIdentity() {
+    void Storage.multiSet([
+      ['comment-author-name', nickname.trim()],
+      ['comment-author-email', email.trim()],
+    ]).catch(() => undefined)
+  }
 
   useEffect(() => {
     setList(data?.items ?? [])
@@ -106,6 +126,27 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
     })
   }
 
+  // 站长登录时使用站长身份直接通过审核；游客需要填写昵称和可选邮箱。
+  function identityOrWarn(): { nickname: string; email: string | null } | null {
+    if (signedIn) return { nickname: ADMIN_NICKNAME, email: null }
+    const name = nickname.trim()
+    if (!name) {
+      Alert.alert('请填写昵称', '游客评论需要先填写昵称。')
+      return null
+    }
+    if (name.length > 30) {
+      Alert.alert('提示', '昵称不能超过 30 个字符')
+      return null
+    }
+    const mail = email.trim()
+    if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
+      Alert.alert('提示', '邮箱格式不正确')
+      return null
+    }
+    saveIdentity()
+    return { nickname: name, email: mail || null }
+  }
+
   function submitRoot() {
     if (busy) return
     const content = text.trim()
@@ -114,12 +155,14 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
       Alert.alert('提示', '评论内容不能超过 ' + MAX_LENGTH + ' 个字符')
       return
     }
+    const identity = identityOrWarn()
+    if (!identity) return
     void act(async () => {
       const result = await api<CommentSubmitResult>('/comments', 'POST', {
         path,
         title: title.trim() || null,
-        nickname: ADMIN_NICKNAME,
-        email: null,
+        nickname: identity.nickname,
+        email: identity.email,
         content,
       })
       setText('')
@@ -142,12 +185,14 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
       Alert.alert('提示', '评论内容不能超过 ' + MAX_LENGTH + ' 个字符')
       return
     }
+    const identity = identityOrWarn()
+    if (!identity) return
     void act(async () => {
       const result = await api<CommentSubmitResult>('/comments', 'POST', {
         path,
         title: title.trim() || null,
-        nickname: ADMIN_NICKNAME,
-        email: null,
+        nickname: identity.nickname,
+        email: identity.email,
         content,
         parent_id: target.id,
       })
@@ -197,7 +242,25 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
       <Label bold>评论区</Label>
       <Label>分享你的想法，与大家交流讨论</Label>
       <Label>共 {data?.total ?? 0} 条评论</Label>
-      <Label>以站长身份评论（{ADMIN_NICKNAME}）</Label>
+      {signedIn ? (
+        <Label>以站长身份评论（{ADMIN_NICKNAME}）</Label>
+      ) : (
+        <>
+          <Field
+            placeholder="昵称（必填）"
+            maxLength={30}
+            value={nickname}
+            onChangeText={setNickname}
+          />
+          <Field
+            placeholder="邮箱（选填，不公开）"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={setEmail}
+          />
+        </>
+      )}
       <Field
         multiline
         maxLength={MAX_LENGTH}

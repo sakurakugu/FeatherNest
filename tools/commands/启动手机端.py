@@ -240,8 +240,9 @@ def _设置adb反向转发() -> None:
     if not 设备列表:
         print("未检测到已连接的 Android 设备，跳过端口转发", flush=True)
         return
-    # 后端与 Metro 都需要转发；真机重连后缺任何一个都会导致请求或图标字体加载失败。
-    for 端口 in ("8000", str(PHONE_DEV_PORT)):
+    # 后端、站点静态资源和 Metro 都需要转发；真机重连后缺任何一个都会导致请求、
+    # 默认头像或图标字体加载失败。
+    for 端口 in ("8000", "5173", str(PHONE_DEV_PORT)):
         for 设备 in 设备列表:
             try:
                 结果 = subprocess.run(
@@ -256,7 +257,7 @@ def _设置adb反向转发() -> None:
             if 结果.returncode != 0:
                 信息 = (结果.stderr or 结果.stdout).strip()
                 print(f"设备 {设备} 设置端口 {端口} 转发失败：{信息}", flush=True)
-    print(f"已设置 adb 端口转发（后端 8000、Metro {PHONE_DEV_PORT}），设备：{', '.join(设备列表)}", flush=True)
+    print(f"已设置 adb 端口转发（后端 8000、站点 5173、Metro {PHONE_DEV_PORT}），设备：{', '.join(设备列表)}", flush=True)
 
 
 def 获取AndroidAPK输出目录(build_variant: str) -> Path:
@@ -350,7 +351,6 @@ def 构建安卓安装包(*, build_variant: str, profile_keys: list[str]) -> lis
     for index, profile_key in enumerate(profile_keys, start=1):
         profile = APK_ARCH_CONFIG[profile_key]
         architectures = ",".join(profile["architectures"])
-        env["ANDROID_TARGET_ARCHITECTURES"] = architectures
         print(
             f"正在执行 Android 安装包构建 [{index}/{total}]: "
             f"{task}（{profile['label']}，架构: {architectures}）",
@@ -467,7 +467,7 @@ def main() -> int:
         task = "start" if options.metro else "android"
         if not options.metro:
             _确保cmake可用()
-            _设置adb反向转发()
+        _设置adb反向转发()
         print("启动栖羽手机端，端口 5174", flush=True)
         print("按两次 Ctrl+C 可停止手机端开发环境并退出。", flush=True)
         return _运行手机端开发服务(npm, task, project, _准备环境变量())

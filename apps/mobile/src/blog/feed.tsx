@@ -245,7 +245,7 @@ type ArticleCardProps = {
 
 function ArticleCard({ article, onOpen, onTag }: ArticleCardProps) {
   const { colors: c } = useTheme()
-  const { api, act, busy, session } = useService()
+  const { api, act, busy, session, signedIn, requireLogin } = useService()
   const [liked, setLiked] = useState(!!article.liked)
   const [likeCount, setLikeCount] = useState(article.like_count ?? 0)
 
@@ -255,6 +255,10 @@ function ArticleCard({ article, onOpen, onTag }: ArticleCardProps) {
   }, [article.liked, article.like_count])
 
   function toggleLike() {
+    if (!signedIn) {
+      requireLogin()
+      return
+    }
     if (busy) return
     void act(async () => {
       const result = await api<ArticleLikeResult>(
@@ -339,7 +343,7 @@ type MomentCardProps = { moment: FeedMomentRecord; onOpen: () => void }
 
 function MomentCard({ moment, onOpen }: MomentCardProps) {
   const { colors: c } = useTheme()
-  const { api, act, busy, session } = useService()
+  const { api, act, busy, session, signedIn, requireLogin } = useService()
   const [liked, setLiked] = useState(!!moment.liked)
   const [likeCount, setLikeCount] = useState(moment.like_count ?? 0)
   const doc = useMemo(() => parseMarkdown(moment.content), [moment.content])
@@ -350,6 +354,10 @@ function MomentCard({ moment, onOpen }: MomentCardProps) {
   }, [moment.liked, moment.like_count])
 
   function toggleLike() {
+    if (!signedIn) {
+      requireLogin()
+      return
+    }
     if (busy) return
     void act(async () => {
       const result = await api<{ like_count: number; liked: boolean }>(

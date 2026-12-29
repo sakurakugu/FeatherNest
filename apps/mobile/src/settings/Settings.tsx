@@ -1,49 +1,194 @@
 import React, { useEffect, useState } from 'react'
-import { BackHandler, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Linking, NativeModules, Pressable, ScrollView, Text, View } from 'react-native'
 import { useNavigation, useTheme } from '@react-navigation/native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useAppearance } from '../appearance'
+import { useAppearance, withAlpha } from '../appearance'
 import { useTabConfig } from '../tabConfig'
-import { Card, Label, Page } from '../parts'
-import { styles as s } from '../ui'
+import { useService } from '../parts'
 import { ThemeSettings } from './ThemeSettings'
 import { TabBarSettings } from './TabBarSettings'
+import { SystemSettings } from '../SystemSettings'
+import { readPushEnabled, setPushEnabled } from '../Devices'
+import { Accounts } from '../Accounts'
+import { SettingsCard } from './ui'
+import { ToggleSwitch } from '../ToggleSwitch'
+import { MusicSettings } from '../MusicSettings'
+import { PushManage } from '../PushManage'
 
-type SettingsScreen = 'main' | 'theme' | 'tabs'
+type SettingsScreen =
+  | 'main'
+  | 'theme'
+  | 'tabs'
+  | 'music'
+  | 'pushManage'
+  | 'account'
+  | 'general'
+  | 'ssg'
+  | 'auth'
 
-function Entry({
-  title,
-  detail,
-  onPress,
-}: {
+type RowProps = {
   title: string
-  detail: string
+  icon: string
+  last?: boolean
   onPress: () => void
-}) {
-  const { colors: c } = useTheme()
+}
+
+/** 与「我的」页分组入口一致的小行样式。 */
+function SettingsRow({ title, icon, last = false, onPress }: RowProps) {
+  const { colors: c, dark } = useTheme()
+  const { hue } = useAppearance()
   return (
-    <Card open={onPress}>
-      <View style={[s.row, { justifyContent: 'space-between' }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>{title}</Text>
-          <Label>{detail}</Label>
-        </View>
-        <Ionicons name="chevron-forward" color={c.primary} size={20} />
-      </View>
-    </Card>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 13,
+        backgroundColor: pressed
+          ? dark
+            ? 'rgba(255,255,255,0.05)'
+            : 'rgba(0,0,0,0.03)'
+          : 'transparent',
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+      })}
+    >
+      <Ionicons name={icon as never} color={c.primary} size={19} />
+      <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+      <Ionicons
+        name="chevron-forward"
+        color={withAlpha(hue, dark ? 15 : 25, dark ? 92 : 12, 0.45)}
+        size={18}
+      />
+    </Pressable>
   )
 }
 
-/** 设置主页与主题、底部导航两个子页。 */
+
+/** 消息推送：主页上直接一个开关，开启前检查系统通知权限。 */
+function PushSwitch({
+  signedIn,
+  requireLogin,
+}: {
+  signedIn: boolean
+  requireLogin: () => void
+}) {
+  const { colors: c, dark } = useTheme()
+  const { session, act, busy } = useService()
+  const [enabled, setEnabled] = useState(false)
+  const enabledRef = React.useRef(false)
+  enabledRef.current = enabled
+
+  // 回到前台时重新同步：用户可能刚在系统通知设置里开启或关闭了权限。
+  useEffect(() => {
+    if (!signedIn) {
+      setEnabled(false)
+      return
+    }
+    let active = true
+    async function sync() {
+      const on = await readPushEnabled(session)
+      if (!active) return
+      if (!on) {
+        setEnabled(false)
+        return
+      }
+      const granted = NativeModules.NestPhone?.notificationPermission
+        ? await NativeModules.NestPhone.notificationPermission().catch(() => true)
+        : true
+      if (active) setEnabled(granted === true)
+    }
+    void sync().catch(() => undefined)
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void sync().catch(() => undefined)
+    })
+    return () => {
+      active = false
+      subscription.remove()
+    }
+  }, [signedIn, session])
+
+  function toggle(next: boolean) {
+    if (!signedIn) {
+      requireLogin()
+      return
+    }
+    void act(async () => {
+      const ok = await setPushEnabled(session, next)
+      if (next && !ok) {
+        Alert.alert('需要通知权限', '请在系统设置中允许栖羽发送通知后再开启。', [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '去通知设置',
+            onPress: () =>
+              void (NativeModules.NestPhone?.notificationSettings
+                ? NativeModules.NestPhone.notificationSettings()
+                : Linking.openSettings()
+              ).catch(() => undefined),
+          },
+        ])
+        return
+      }
+      setEnabled(next)
+    })
+  }
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 13,
+        borderBottomWidth: 1,
+        borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+      }}
+    >
+      <Ionicons name="notifications-outline" color={c.primary} size={19} />
+      <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>消息推送</Text>
+      <ToggleSwitch label="消息推送" value={enabled} disabled={busy} onValueChange={toggle} />
+    </View>
+  )
+}
+
+/** 设置主页与各二级页面，统一采用「我的」页同款分组卡片样式。 */
 export function Settings() {
+  const { signedIn, requireLogin } = useService()
   const { colors: c } = useTheme()
   const [screen, setScreen] = useState<SettingsScreen>('main')
-  const { mode, hue, dark } = useAppearance()
-  const { visible } = useTabConfig()
   const navigation = useNavigation()
 
-  // 子页打开时，系统返回键先回到设置主页。
+  // 二级页沿用原生标题栏的返回按钮，标题随页面变化；返回时先回到设置主页。
+  const subTitle: Record<SettingsScreen, string> = {
+    main: '设置',
+    theme: '主题设置',
+    tabs: '底部导航',
+    music: '音乐播放器',
+    pushManage: '推送管理',
+    account: '账号与安全',
+    general: '全站与展示',
+    ssg: '静态生成',
+    auth: '认证与登录',
+  }
+
+  useEffect(() => {
+    navigation.setOptions({ headerShown: true, title: subTitle[screen] })
+  }, [navigation, screen])
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (event: any) => {
+      if (screen === 'main') return
+      event.preventDefault()
+      setScreen('main')
+    })
+    return unsubscribe
+  }, [navigation, screen])
+
   useEffect(() => {
     if (screen === 'main') return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -53,41 +198,98 @@ export function Settings() {
     return () => subscription.remove()
   }, [screen])
 
-  // 进入子页时隐藏原生 header，避免标题栏返回箭头直接把整个设置页弹掉；
-  // 子页自带的返回按钮和系统返回键都会先回到设置主页。
-  useEffect(() => {
-    navigation.setOptions({ headerShown: screen === 'main' })
-  }, [navigation, screen])
+  if (screen !== 'main') {
+    let content: React.ReactNode = null
+    if (screen === 'theme') content = <ThemeSettings />
+    else if (screen === 'tabs') content = <TabBarSettings />
+    else if (screen === 'music') content = <MusicSettings />
+    else if (screen === 'pushManage') content = <PushManage />
+    else if (screen === 'account') content = <Accounts />
+    else if (screen === 'general') content = <SystemSettings section="general" />
+    else if (screen === 'ssg') content = <SystemSettings section="ssg" />
+    else if (screen === 'auth') content = <SystemSettings section="auth" />
+    return <View style={{ flex: 1, backgroundColor: c.background }}>{content}</View>
+  }
 
-  if (screen === 'theme')
-    return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.background }}>
-        <ThemeSettings onBack={() => setScreen('main')} />
-      </SafeAreaView>
-    )
-  if (screen === 'tabs')
-    return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.background }}>
-        <TabBarSettings onBack={() => setScreen('main')} />
-      </SafeAreaView>
-    )
   return (
-    <Page>
-      <Entry
-        title="主题设置"
-        detail={
-          '明暗模式：' + mode + '（当前' + (dark ? '深色' : '浅色') + '） · 色相 ' + hue + '°'
-        }
-        onPress={() => setScreen('theme')}
-      />
-      <Entry
-        title="底部导航"
-        detail={'当前显示 ' + visible.length + ' 个标签，可调整显示与顺序'}
-        onPress={() => setScreen('tabs')}
-      />
-      <Text style={[s.small, { color: c.text }]}>
-        账号与安全、手机推送等设置可在“我的”中进入。
-      </Text>
-    </Page>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 28 }}>
+        <Text style={{ color: c.text, fontSize: 19, fontWeight: '600', marginBottom: 10 }}>
+          外观与界面
+        </Text>
+        <SettingsCard padded={false}>
+          <SettingsRow
+            title="主题设置"
+            icon="color-palette-outline"
+            onPress={() => setScreen('theme')}
+          />
+          <SettingsRow
+            title="底部导航"
+            icon="grid-outline"
+            last
+            onPress={() => setScreen('tabs')}
+          />
+        </SettingsCard>
+
+        <Text style={{ color: c.text, fontSize: 19, fontWeight: '600', marginTop: 16, marginBottom: 10 }}>
+          提醒与账号
+        </Text>
+        <SettingsCard padded={false}>
+          <SettingsRow
+            title="推送管理"
+            icon="paper-plane-outline"
+            onPress={() => setScreen('pushManage')}
+          />
+          {signedIn && (
+            <SettingsRow
+              title="音乐播放器"
+              icon="musical-notes-outline"
+              onPress={() => setScreen('music')}
+            />
+          )}
+          <PushSwitch signedIn={signedIn} requireLogin={requireLogin} />
+          <SettingsRow
+            title="账号与安全"
+            icon="shield-checkmark-outline"
+            last
+            onPress={() => setScreen('account')}
+          />
+        </SettingsCard>
+
+        {signedIn && (
+          <>
+            <Text
+              style={{
+                color: c.text,
+                fontSize: 19,
+                fontWeight: '600',
+                marginTop: 16,
+                marginBottom: 10,
+              }}
+            >
+              系统管理
+            </Text>
+            <SettingsCard padded={false}>
+              <SettingsRow
+                title="全站与展示"
+                icon="options-outline"
+                onPress={() => setScreen('general')}
+              />
+              <SettingsRow
+                title="静态生成"
+                icon="time-outline"
+                onPress={() => setScreen('ssg')}
+              />
+              <SettingsRow
+                title="认证与登录"
+                icon="shield-checkmark-outline"
+                last
+                onPress={() => setScreen('auth')}
+              />
+            </SettingsCard>
+          </>
+        )}
+      </ScrollView>
+    </View>
   )
 }

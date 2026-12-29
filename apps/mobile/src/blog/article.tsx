@@ -57,7 +57,7 @@ export function ArticleDetail({
     ])
     return { article, related, meta }
   }, slug)
-  const { data, loading, error, reload, api, act, busy, session } = source
+  const { data, loading, error, reload, api, act, busy, session, signedIn, requireLogin } = source
   const article = data?.article
   const doc = useMemo(() => parseMarkdown(article?.content ?? ''), [article?.content])
   const [like, setLike] = useState({ liked: false, count: 0 })
@@ -156,6 +156,10 @@ export function ArticleDetail({
   }
 
   function toggleLike() {
+    if (!signedIn) {
+      requireLogin()
+      return
+    }
     if (busy) return
     void act(async () => {
       const result = await api<ArticleLikeResult>(

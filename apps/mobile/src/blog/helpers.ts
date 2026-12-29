@@ -178,11 +178,14 @@ export function resolveFileUrl(url: string | null | undefined, base: string) {
   return raw.startsWith('/') ? root + raw : root + '/' + raw
 }
 
-export function imageSource(url: string, session: Session): ImageSourcePropType | undefined {
+export function imageSource(
+  url: string,
+  session: Pick<Session, 'base' | 'token'>,
+): ImageSourcePropType | undefined {
   const uri = resolveFileUrl(url, session.base)
   if (!uri) return undefined
   try {
-    if (new URL(uri).origin === new URL(session.base).origin) {
+    if (session.token && new URL(uri).origin === new URL(session.base).origin) {
       return { uri, headers: { Authorization: 'Bearer ' + session.token } }
     }
   } catch {

@@ -26,7 +26,7 @@ export function MomentDetail({ id, onBack, commentVisibility }: MomentDetailProp
     (api) => api<PublishedMoment>('/moments/public/' + encodeURIComponent(id)),
     id,
   )
-  const { data, loading, error, api, act, busy, session } = source
+  const { data, loading, error, api, act, busy, session, signedIn, requireLogin } = source
   const doc = useMemo(() => parseMarkdown(data?.content ?? ''), [data?.content])
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
@@ -55,6 +55,10 @@ export function MomentDetail({ id, onBack, commentVisibility }: MomentDetailProp
   }, [data?.id])
 
   function toggleLike() {
+    if (!signedIn) {
+      requireLogin()
+      return
+    }
     if (busy || !data) return
     void act(async () => {
       const result = await api<MomentLikeResult>(

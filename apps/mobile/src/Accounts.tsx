@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import { Access, Card, Choices, Label, Page, confirm, useData } from './parts'
+import { Access, Choices, Label, Page, confirm, useData } from './parts'
+import { SettingsCard, SettingsPage, SettingsTitle } from './settings/ui'
 import { Button, Field, styles as s } from './ui'
 import type {
   AuthUser,
@@ -142,7 +143,7 @@ function SessionCard({
   const status = accessStatus(session)
   const current = 'kind' in session && session.is_current
   return (
-    <Card>
+    <SettingsCard>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         <Label bold>{accessName(session)}</Label>
         {current && <Tag text="当前" primary />}
@@ -171,7 +172,7 @@ function SessionCard({
       ) : (
         <Label>已失效</Label>
       )}
-    </Card>
+    </SettingsCard>
   )
 }
 
@@ -324,9 +325,9 @@ export function Accounts() {
   }
 
   return (
-    <Page source={{ loading, error, reload: reloadAll }}>
-      <Label bold>基础信息</Label>
-      <Card>
+    <SettingsPage source={{ loading, error, reload: reloadAll }}>
+      <SettingsTitle>基础信息</SettingsTitle>
+      <SettingsCard>
         <Label>用户名</Label>
         <Field
           placeholder="用户名"
@@ -353,10 +354,10 @@ export function Accounts() {
           disabled={busy}
           onPress={() => void saveProfile()}
         />
-      </Card>
+      </SettingsCard>
 
-      <Label bold>修改密码</Label>
-      <Card>
+      <SettingsTitle>修改密码</SettingsTitle>
+      <SettingsCard>
         <Label>修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效。</Label>
         <Field
           secureTextEntry
@@ -387,8 +388,10 @@ export function Accounts() {
           disabled={busy}
           onPress={() => void changePassword()}
         />
-      </Card>
+      </SettingsCard>
 
+      <SettingsTitle>登录会话与凭证</SettingsTitle>
+      <SettingsCard>
       <Choices
         items={[
           ['all', `全部 ${visible.length}`],
@@ -438,6 +441,7 @@ export function Accounts() {
           />
         </>
       )}
+      </SettingsCard>
 
       {sorted.length === 0 ? (
         <Label>暂无记录</Label>
@@ -452,8 +456,8 @@ export function Accounts() {
         ))
       )}
 
-      <Label bold>退出当前登录</Label>
-      <Card>
+      <SettingsTitle>退出当前登录</SettingsTitle>
+      <SettingsCard>
         <Label>仅退出当前设备的登录会话。</Label>
         <Button
           plain
@@ -461,7 +465,7 @@ export function Accounts() {
           disabled={busy}
           onPress={() => confirm('确认退出当前登录？', '仅退出当前设备的登录会话。', logoutCurrent)}
         />
-      </Card>
-    </Page>
+      </SettingsCard>
+    </SettingsPage>
   )
 }

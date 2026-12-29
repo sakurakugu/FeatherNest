@@ -18,13 +18,14 @@ export async function push(s: Session, enabled: boolean) {
   }
   await phone.push(s.base + '/notifications/phone/stream', enabled ? s.token : '', s.id)
 }
-export function usePush(s: Session) {
+export function usePush(s: Session | null) {
   useEffect(() => {
-    if (!phone) return
+    if (!phone || !s) return
+    const current = s
     let active = true
     async function sync() {
-      const value = await Storage.getItem(key(s))
-      if (active) await push(s, value === '1')
+      const value = await Storage.getItem(key(current))
+      if (active) await push(current, value === '1')
     }
     function refresh() {
       void sync().catch(() => console.warn('[栖羽] 推送状态同步失败'))
@@ -36,41 +37,42 @@ export function usePush(s: Session) {
     return () => {
       active = false
       subscription.remove()
-      void push(s, false).catch(() => console.warn('[栖羽] 停止推送失败'))
+      void push(current, false).catch(() => console.warn('[栖羽] 停止推送失败'))
     }
   }, [s])
 }
-export function Notifications() {
-  const { act, busy, session } = useService()
-  const [enabled, set] = useState(false)
-  useEffect(() => {
-    void Storage.getItem(key(session))
-      .then((v) => set(v === '1'))
-      .catch(() => console.warn('[栖羽] 推送设置读取失败'))
-  }, [session])
-  return (
-    <Page>
-      <Card>
-        <Label bold>后台提醒</Label>
-        <Label>开启后使用 Android 前台服务保持与栖羽服务器的连接，系统会显示常驻通知。</Label>
-        <Button
-          disabled={busy}
-          label={enabled ? '关闭推送' : '开启推送'}
-          onPress={() =>
-            void act(async () => {
-              if (!enabled && Platform.OS === 'android' && Platform.Version >= 33)
-                await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
-              await push(session, !enabled)
-              await Storage.setItem(key(session), enabled ? '0' : '1')
-              set(!enabled)
-            })
-          }
-        />
-        <Button plain label="系统权限设置" onPress={() => void Linking.openSettings()} />
-      </Card>
-    </Page>
-  )
+/** 读取「后台提醒」开关在本机的状态。 */
+export async function readPushEnabled(s: Session) {
+  const value = await Storage.getItem(key(s)).catch(() => null)
+  return value === '1'
 }
+
+/** 切换后台提醒：开启前检查系统通知权限，未开启时跳转系统通知设置并返回 false。 */
+export async function setPushEnabled(s: Session, enabled: boolean) {
+  if (enabled) {
+    if (Platform.OS === 'android' && Platform.Version >= 33) {
+      const result = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+      )
+      if (result !== PermissionsAndroid.RESULTS.GRANTED) return false
+    }
+    const granted = phone?.notificationPermission
+      ? await phone.notificationPermission()
+      : true
+    if (!granted) {
+      if (phone?.notificationSettings) await phone.notificationSettings()
+      else await Linking.openSettings()
+      return false
+    }
+    await push(s, true)
+    await Storage.setItem(key(s), '1')
+    return true
+  }
+  await push(s, false)
+  await Storage.setItem(key(s), '0')
+  return true
+}
+
 export function Scan() {
   const { busy, api, act, session } = useService()
   const [text, set] = useState('')

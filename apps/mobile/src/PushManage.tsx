@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Clipboard, Platform, Switch, Text, View } from 'react-native'
+import { Alert, Clipboard, Platform, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
-import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
+import { Choices, Label, Pager, Sheet, confirm, useData, useService } from './parts'
+import { SettingsCard, SettingsPage } from './settings/ui'
+import { ToggleSwitch } from './ToggleSwitch'
 import {
   createChannel,
   createToken,
@@ -511,7 +513,7 @@ export function PushManage() {
   function renderChannel(channel: PushChannel) {
     const phone = channel.provider === 'phone'
     return (
-      <Card key={channel.id}>
+      <SettingsCard key={channel.id}>
         <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
@@ -521,13 +523,11 @@ export function PushManage() {
               {providerLabel(channel.provider) + (phone ? ' · 内部渠道' : '')}
             </Label>
           </View>
-          <Switch
-            accessibilityLabel={'启用渠道 ' + channel.name}
+          <ToggleSwitch
+            label={'启用渠道 ' + channel.name}
             value={channel.enabled}
             disabled={busy}
             onValueChange={() => toggleChannel(channel)}
-            trackColor={{ false: c.border, true: c.primary }}
-            thumbColor={channel.enabled ? c.background : c.card}
           />
         </View>
         <Text selectable style={[s.small, { color: c.text }]}>{'ID：' + channel.id}</Text>
@@ -566,7 +566,7 @@ export function PushManage() {
             />
           ) : null}
         </View>
-      </Card>
+      </SettingsCard>
     )
   }
 
@@ -580,7 +580,7 @@ export function PushManage() {
         .join('、') || '未选择'
     const mode = row.send_mode === 'sequential' ? '顺序发送' : '并发发送'
     return (
-      <Card key={row.id}>
+      <SettingsCard key={row.id}>
         <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
           {row.name + (row.internal ? ' · 内部' : '')}
         </Text>
@@ -597,13 +597,11 @@ export function PushManage() {
         ) : (
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <Label>启用令牌</Label>
-            <Switch
-              accessibilityLabel={'启用令牌 ' + row.name}
+            <ToggleSwitch
+              label={'启用令牌 ' + row.name}
               value={row.enabled}
               disabled={busy}
               onValueChange={() => toggleToken(row)}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={row.enabled ? c.background : c.card}
             />
           </View>
         )}
@@ -638,14 +636,14 @@ export function PushManage() {
             </>
           )}
         </View>
-      </Card>
+      </SettingsCard>
     )
   }
 
   function renderHistory(row: PushRecord) {
     const status = recordStatus(row)
     return (
-      <Card key={row.id}>
+      <SettingsCard key={row.id}>
         <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{row.title}</Text>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           <StatusTag text={recordStatusLabel(status)} tone={historyTone(status)} />
@@ -664,7 +662,7 @@ export function PushManage() {
           disabled={busy || !!detailLoadingId}
           onPress={() => openDetail(row)}
         />
-      </Card>
+      </SettingsCard>
     )
   }
 
@@ -742,7 +740,7 @@ export function PushManage() {
 
   return (
     <>
-      <Page source={activeSource}>
+      <SettingsPage source={activeSource}>
         <Text style={[s.heading, { color: c.text }]}>推送管理</Text>
         <Label>{channels.length + ' 个渠道 · ' + tokenRows.length + ' 个调用令牌'}</Label>
         {busy ? <Label>正在等待云端确认…</Label> : null}
@@ -803,7 +801,7 @@ export function PushManage() {
               ) : null}
             </View>
             {filtersOpen ? (
-              <Card>
+              <SettingsCard>
                 {tab === 'channels' ? (
                   <>
                     <Label bold>推送平台（可多选）</Label>
@@ -834,7 +832,7 @@ export function PushManage() {
                   </>
                 ) : null}
                 <Label>点按已选排序字段可在升序、降序与取消之间切换；未选择时按云端默认顺序显示。</Label>
-              </Card>
+              </SettingsCard>
             ) : null}
           </>
         ) : null}
@@ -912,7 +910,7 @@ export function PushManage() {
             ) : null}
           </>
         ) : null}
-      </Page>
+      </SettingsPage>
 
       {channelDraft ? (
         <Sheet

@@ -1,9 +1,10 @@
 import React from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Field, styles as s } from '../ui'
 import { Label } from '../parts'
+import { ToggleSwitch } from '../ToggleSwitch'
 import type { SSGTone } from './ssg'
 
 /** 一行开关：左侧标题与说明，右侧开关；用于全站展示开关。 */
@@ -29,14 +30,7 @@ export function SwitchRow({
           {description}
         </Text>
       </View>
-      <Switch
-        accessibilityLabel={title}
-        value={value}
-        disabled={disabled}
-        onValueChange={onValueChange}
-        trackColor={{ false: c.border, true: c.primary }}
-        thumbColor={value ? c.background : c.card}
-      />
+      <ToggleSwitch label={title} value={value} disabled={disabled} onValueChange={onValueChange} />
     </View>
   )
 }

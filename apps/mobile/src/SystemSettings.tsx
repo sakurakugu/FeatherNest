@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
-import { Card, Choices, Label, Page, confirm, useData } from './parts'
+import { Choices, Label, confirm, useData } from './parts'
 import type {
   AdminSettings,
   AuthSettings,
@@ -31,6 +31,7 @@ import {
 } from './system-admin/auth'
 import { ssgStatusDisplay, ssgSummary } from './system-admin/ssg'
 import { formatDateTime } from './system-admin/format'
+import { SettingsCard, SettingsPage, SettingsSection } from './settings/ui'
 import {
   ErrorList,
   Lockable,
@@ -69,9 +70,9 @@ function SectionPlaceholder({
   )
 }
 
-export function SystemSettings() {
+export function SystemSettings({ section }: { section?: Tab } = {}) {
   const { colors: c } = useTheme()
-  const [tab, setTab] = useState<Tab>('general')
+  const [tab, setTab] = useState<Tab>(section ?? 'general')
   const settingsSource = useData((api) => api<AdminSettings>('/system/settings'), 'system-settings')
   const authSource = useData((api) => api<AuthSettings>('/auth/settings'), 'auth-settings')
   const ssgSource = useData((api) => api<SSGStatus>('/system/ssg/status'), 'ssg-status')
@@ -235,7 +236,7 @@ export function SystemSettings() {
 
   const adminSaveCard =
     adminDraft && adminRow ? (
-      <Card>
+      <SettingsCard>
         <Label bold>{saveLabel}</Label>
         <Label>
           修改先保存在本页草稿，点按保存后统一写入云端；切换页签不会丢失草稿。
@@ -253,12 +254,12 @@ export function SystemSettings() {
         />
         {!!adminNotice && <Notice text={adminNotice} />}
         <ErrorList items={adminErrors} />
-      </Card>
+      </SettingsCard>
     ) : null
 
   const authSaveCard =
     authDraft && authRow ? (
-      <Card>
+      <SettingsCard>
         <Label bold>保存认证配置</Label>
         <Label>
           密钥字段留空表示沿用已保存的密钥；勾选“清除已保存密钥”并保存会清空该密钥。
@@ -276,16 +277,20 @@ export function SystemSettings() {
         />
         {!!authNotice && <Notice text={authNotice} />}
         <ErrorList items={authErrors} />
-      </Card>
+      </SettingsCard>
     ) : null
 
   return (
-    <Page source={{ loading, error, reload: reloadAll }}>
-      <Label>
-        管理全站前台开关、静态页面生成与认证登录配置。修改先保存在本页草稿，点按对应区域的保存按钮后才会写入云端。
-      </Label>
-      <Label>下拉刷新会重新读取云端配置，并放弃尚未保存的修改。</Label>
-      <Choices items={TABS} value={tab} onChange={(value) => setTab(value as Tab)} />
+    <SettingsPage source={{ loading, error, reload: reloadAll }}>
+      {!section && (
+        <>
+          <Label>
+            管理全站前台开关、静态页面生成与认证登录配置。修改先保存在本页草稿，点按对应区域的保存按钮后才会写入云端。
+          </Label>
+          <Label>下拉刷新会重新读取云端配置，并放弃尚未保存的修改。</Label>
+          <Choices items={TABS} value={tab} onChange={(value) => setTab(value as Tab)} />
+        </>
+      )}
       {(adminDirty || authDirty) && (
         <Text accessibilityLiveRegion="polite" style={{ color: c.primary, fontSize: 14 }}>
           有未保存的修改
@@ -295,8 +300,7 @@ export function SystemSettings() {
       {tab === 'general' &&
         (adminRow && adminDraft ? (
           <>
-            <Card>
-              <Label bold>评论区</Label>
+            <SettingsSection title="评论区">
               <SwitchRow
                 title="启用评论区"
                 description="关闭后前台仍保留评论卡片，但会显示“评论区已关闭”。"
@@ -318,9 +322,8 @@ export function SystemSettings() {
                 onValueChange={(value) => changeAdmin({ comments_require_approval: value })}
                 disabled={adminLocked}
               />
-            </Card>
-            <Card>
-              <Label bold>工具页面</Label>
+            </SettingsSection>
+            <SettingsSection title="工具页面">
               <SwitchRow
                 title="显示工具页面"
                 description="关闭后前台导航和工具路由均不可见，已打开的 /admin/tools 链接会跳回博客首页。"
@@ -328,9 +331,8 @@ export function SystemSettings() {
                 onValueChange={(value) => changeAdmin({ tools_enabled: value })}
                 disabled={adminLocked}
               />
-            </Card>
-            <Card>
-              <Label bold>文章流</Label>
+            </SettingsSection>
+            <SettingsSection title="文章流">
               <SwitchRow
                 title="登录时显示未发布文章"
                 description="开启后，已登录访问者在博客首页「全部」与「文章」流中也能看到未发布或已撤下的文章，并标记为「未发布」；游客始终看不到这些文章。"
@@ -338,9 +340,8 @@ export function SystemSettings() {
                 onValueChange={(value) => changeAdmin({ feed_show_unpublished: value })}
                 disabled={adminLocked}
               />
-            </Card>
-            <Card>
-              <Label bold>AI 对话</Label>
+            </SettingsSection>
+            <SettingsSection title="AI 对话">
               <SwitchRow
                 title="显示 AI 对话挂件"
                 description="仅控制前台是否渲染挂件，不影响后台「AI 管理」中的启用状态与调用配置。"
@@ -348,7 +349,7 @@ export function SystemSettings() {
                 onValueChange={(value) => changeAdmin({ ai_chat_enabled: value })}
                 disabled={adminLocked}
               />
-            </Card>
+            </SettingsSection>
             {adminSaveCard}
           </>
         ) : (
@@ -362,9 +363,8 @@ export function SystemSettings() {
 
       {tab === 'ssg' && (
         <>
-          <Card>
+          <SettingsSection title="静态页面生成（SSG）">
             <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
-              <Label bold>静态页面生成（SSG）</Label>
               <StatusTag text={display.text} tone={display.tone} />
             </View>
             <Label>{summary}</Label>
@@ -393,11 +393,10 @@ export function SystemSettings() {
                 ? '向 SSG 服务提交一次增量生成任务。'
                 : '需要先在部署环境配置可连接的 SSG 服务后才能手动更新。'}
             </Label>
-          </Card>
+          </SettingsSection>
           {adminRow && adminDraft ? (
             <>
-              <Card>
-                <Label bold>增量更新方式</Label>
+              <SettingsSection title="增量更新方式">
                 <Lockable locked={adminLocked}>
                   <Choices
                     items={SSG_UPDATE_MODES}
@@ -410,9 +409,8 @@ export function SystemSettings() {
                 <Label>
                   二选一：文章发布/更新/撤下后立即防抖更新，或按固定周期自动比对差异并增量生成。
                 </Label>
-              </Card>
-              <Card>
-                <Label bold>定时检查间隔</Label>
+              </SettingsSection>
+              <SettingsSection title="定时检查间隔">
                 <Label>仅「定时更新」模式生效；按周期对比公开文章与动态指纹，无变更时不启动浏览器。</Label>
                 <Label>间隔（分钟，5 到 1440）</Label>
                 <Field
@@ -436,7 +434,7 @@ export function SystemSettings() {
                     }
                   />
                 </Lockable>
-              </Card>
+              </SettingsSection>
               {adminSaveCard}
             </>
           ) : (
@@ -453,8 +451,7 @@ export function SystemSettings() {
       {tab === 'auth' &&
         (authRow && authDraft ? (
           <>
-            <Card>
-              <Label bold>配置状态</Label>
+            <SettingsSection title="配置状态">
               <View style={[s.row, { flexWrap: 'wrap' }]}>
                 <Label>人机验证</Label>
                 <StatusTag
@@ -491,10 +488,9 @@ export function SystemSettings() {
               </View>
               <Label>{'最近保存：' + (formatDateTime(authRow.updated_at) || '未记录')}</Label>
               <Label>以下配置修改后需要点按“保存认证配置”才会生效。</Label>
-            </Card>
+            </SettingsSection>
 
-            <Card>
-              <Label bold>人机验证</Label>
+            <SettingsSection title="人机验证">
               <Label>留空关闭；配置后仅在输入密码登录时要求完成验证，可随时切换方案。</Label>
               <Lockable locked={authLocked}>
                 <Choices
@@ -634,10 +630,9 @@ export function SystemSettings() {
                   />
                 </>
               )}
-            </Card>
+            </SettingsSection>
 
-            <Card>
-              <Label bold>通用 OIDC SSO</Label>
+            <SettingsSection title="通用 OIDC SSO">
               <SwitchRow
                 title="启用统一身份认证登录"
                 description="开启后网页登录页显示统一身份认证登录入口；回调地址填当前域名下的 /api/v1/auth/oidc/callback。"
@@ -745,7 +740,7 @@ export function SystemSettings() {
                   />
                 </>
               )}
-            </Card>
+            </SettingsSection>
             {authSaveCard}
           </>
         ) : (
@@ -756,6 +751,6 @@ export function SystemSettings() {
             onRetry={authSource.reload}
           />
         ))}
-    </Page>
+    </SettingsPage>
   )
 }

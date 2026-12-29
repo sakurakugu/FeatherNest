@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { PanResponder, Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import Ionicons from '@expo/vector-icons/Ionicons'
 import {
   APPEARANCE_MODES,
   DEFAULT_HUE,
@@ -9,138 +8,186 @@ import {
   useAppearance,
   type AppearanceMode,
 } from '../appearance'
-import { Card, Choices, Label, Page } from '../parts'
-import { Button, Field, styles as s } from '../ui'
-import { SettingsAction, SettingsHeader } from './SettingsHeader'
+import { Button } from '../ui'
+import { SettingsCard, SettingsPage, SettingsTitle } from './ui'
+import { SettingsAction } from './SettingsHeader'
 
-const HUE_PRESETS: [number, string][] = [
-  [0, '红'],
-  [30, '橙'],
-  [60, '黄'],
-  [90, '黄绿'],
-  [120, '绿'],
-  [150, '青绿'],
-  [180, '青'],
-  [210, '蓝'],
-  [240, '靛蓝'],
-  [270, '紫'],
-  [300, '洋红'],
-  [330, '玫红'],
-]
-
-/** 浅色系色块上用深色对勾，其余用白色对勾。 */
-function presetInk(hue: number) {
-  return hue >= 45 && hue <= 190 ? '#1a1a1a' : '#ffffff'
-}
-
-export function ThemeSettings({ onBack }: { onBack: () => void }) {
+/** 色相滑块：0~359 连续渐变，可拖动或点按。 */
+function HueSlider({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (value: number) => void
+}) {
   const { colors: c } = useTheme()
-  const { mode, hue, dark, setMode, setHue } = useAppearance()
-  const [hueText, setHueText] = useState(String(hue))
-  const [hueError, setHueError] = useState('')
+  const [width, setWidth] = useState(0)
+  const widthRef = useRef(0)
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
 
-  useEffect(() => {
-    setHueText(String(hue))
-  }, [hue])
-
-  function chooseHue(value: number) {
-    const next = normalizeHue(value)
-    setHueError('')
-    setHueText(String(next))
-    setHue(next)
+  function valueFromX(x: number) {
+    if (widthRef.current <= 0) return 0
+    const ratio = Math.max(0, Math.min(1, x / widthRef.current))
+    return normalizeHue(Math.round(ratio * 359))
   }
 
-  function applyHueText() {
-    const value = Number(hueText)
-    if (!/^\d{1,3}$/.test(hueText) || value < 0 || value > 359) {
-      setHueError('请输入 0～359 之间的整数')
-      return
-    }
-    chooseHue(value)
-  }
+  const startX = useRef(0)
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        startX.current = evt.nativeEvent.locationX
+        onChangeRef.current(valueFromX(startX.current))
+      },
+      onPanResponderMove: (_evt, gesture) => {
+        onChangeRef.current(valueFromX(startX.current + gesture.dx))
+      },
+    }),
+  ).current
+
+  const count = Math.max(18, Math.round(width / 8))
+  const thumbSize = 22
+  const usable = Math.max(0, width - thumbSize)
+  const thumbLeft = usable * (normalizeHue(value) / 359)
 
   return (
-    <Page>
-      <SettingsHeader title="主题设置" onBack={onBack} />
+    <View
+      style={{ height: 36, justifyContent: 'center' }}
+      onLayout={(event: LayoutChangeEvent) => {
+        const next = event.nativeEvent.layout.width
+        widthRef.current = next
+        setWidth(next)
+      }}
+      {...responder.panHandlers}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          height: 12,
+          borderRadius: 6,
+          overflow: 'hidden',
+          marginHorizontal: thumbSize / 2,
+        }}
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <View
+            key={index}
+            style={{
+              flex: 1,
+              backgroundColor: 'hsl(' + Math.round((index / Math.max(1, count - 1)) * 359) + ', 72%, 55%)',
+            }}
+          />
+        ))}
+      </View>
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: thumbLeft,
+          width: thumbSize,
+          height: thumbSize,
+          borderRadius: thumbSize / 2,
+          backgroundColor: '#ffffff',
+          borderWidth: 3,
+          borderColor: 'hsl(' + normalizeHue(value) + ', 72%, 48%)',
+          shadowColor: '#000',
+          shadowOpacity: 0.2,
+          shadowRadius: 2,
+          shadowOffset: { width: 0, height: 1 },
+          elevation: 3,
+        }}
+      />
+    </View>
+  )
+}
 
-      <Card>
-        <Label bold>明暗模式</Label>
-        <Choices
-          items={APPEARANCE_MODES.map((item): [string, string] => [item, item])}
-          value={mode}
-          onChange={(value) => setMode(value as AppearanceMode)}
-        />
-        <Label>
-          {mode === '跟随系统'
-            ? '跟随系统，会随设备的浅色或深色外观自动切换。'
-            : '手动指定的外观，不随系统切换。'}
-          {' 当前显示为' + (dark ? '深色' : '浅色') + '。'}
-        </Label>
-      </Card>
+export function ThemeSettings() {
+  const { colors: c, dark } = useTheme()
+  const { mode, hue, dark: isDark, setMode, setHue } = useAppearance()
 
-      <Card>
-        <Label bold>主题色相</Label>
-        <Label>点选色块、使用加减按钮或输入 0～359 的数值来调整主题色。</Label>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          {HUE_PRESETS.map(([value, name]) => {
-            const selected = hue === value
+  return (
+    <SettingsPage>
+      <View style={{ gap: 10 }}>
+        <SettingsTitle>明暗模式</SettingsTitle>
+        <SettingsCard padded={false}>
+          {APPEARANCE_MODES.map((item, index) => {
+            const active = mode === item
             return (
               <Pressable
-                key={value}
-                accessibilityRole="button"
-                accessibilityLabel={'色相 ' + value + '，' + name}
-                accessibilityState={{ selected }}
-                onPress={() => chooseHue(value)}
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 21,
+                key={item}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+                onPress={() => setMode(item as AppearanceMode)}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: 'hsl(' + value + ', 62%, 56%)',
-                  borderWidth: selected ? 3 : 1,
-                  borderColor: selected ? c.text : c.border,
-                }}
+                  paddingHorizontal: 16,
+                  paddingVertical: 13,
+                  borderBottomWidth: index === APPEARANCE_MODES.length - 1 ? 0 : 1,
+                  borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+                  backgroundColor: pressed
+                    ? dark
+                      ? 'rgba(255,255,255,0.05)'
+                      : 'rgba(0,0,0,0.03)'
+                    : 'transparent',
+                })}
               >
-                {selected && <Ionicons name="checkmark" size={20} color={presetInk(value)} />}
+                <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
+                  {item}
+                </Text>
+                <View
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 1.5,
+                    borderColor: active ? c.primary : c.border,
+                  }}
+                >
+                  {active && (
+                    <View
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: 5,
+                        backgroundColor: c.primary,
+                      }}
+                    />
+                  )}
+                </View>
               </Pressable>
             )
           })}
-        </View>
-        <View style={s.row}>
-          <SettingsAction label="减 5" onPress={() => chooseHue(hue - 5)} />
-          <SettingsAction label="加 5" onPress={() => chooseHue(hue + 5)} />
-          <Label>当前色相 {hue}°</Label>
-        </View>
-        <Field
-          value={hueText}
-          onChangeText={(value) => {
-            setHueText(value.replace(/[^0-9]/g, '').slice(0, 3))
-            setHueError('')
-          }}
-          placeholder="输入 0～359"
-          keyboardType="number-pad"
-          maxLength={3}
-          accessibilityLabel="主题色相数值"
-          onSubmitEditing={applyHueText}
-        />
-        {!!hueError && (
-          <Text accessibilityRole="alert" style={{ color: c.notification }}>
-            {hueError}
-          </Text>
-        )}
-        <Button label="应用色相" onPress={applyHueText} disabled={!hueText} />
-        <Button plain label="恢复默认色相" onPress={() => chooseHue(DEFAULT_HUE)} />
-      </Card>
+        </SettingsCard>
+        <Text style={{ color: c.text, fontSize: 14, lineHeight: 21, opacity: 0.55 }}>
+          {mode === '跟随系统'
+            ? '跟随系统，会随设备的浅色或深色外观自动切换。'
+            : '手动指定的外观，不随系统切换。'}
+          {' 当前显示为' + (isDark ? '深色' : '浅色') + '。'}
+        </Text>
+      </View>
 
-      <Card>
-        <Label bold>效果预览</Label>
-        <View style={{ backgroundColor: c.primary, borderRadius: 16, padding: 16 }}>
-          <Text style={{ color: c.background, fontSize: 16, fontWeight: '600' }}>
-            主题色会应用到按钮、链接与强调文字
-          </Text>
-        </View>
-      </Card>
-    </Page>
+      <View style={{ gap: 10 }}>
+        <SettingsTitle>主题色相</SettingsTitle>
+        <SettingsCard>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>色相</Text>
+            <Text style={{ color: c.primary, fontSize: 16, fontWeight: '700' }}>{hue}°</Text>
+          </View>
+          <HueSlider value={hue} onChange={(value) => setHue(value)} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: c.text, fontSize: 13, opacity: 0.55 }}>0°</Text>
+            <SettingsAction label="减 5" onPress={() => setHue(hue - 5)} />
+            <SettingsAction label="加 5" onPress={() => setHue(hue + 5)} />
+            <SettingsAction label="恢复默认" onPress={() => setHue(DEFAULT_HUE)} />
+            <Text style={{ color: c.text, fontSize: 13, opacity: 0.55 }}>359°</Text>
+          </View>
+        </SettingsCard>
+      </View>
+    </SettingsPage>
   )
 }

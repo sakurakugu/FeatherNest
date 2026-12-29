@@ -6,7 +6,7 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start --port 5174",
-    "android": "expo run:android --port 5174",
+    "android": "expo run:android --port 5174 --app-id com.sakurakugu.feathernest.dev",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs src/*/*.test.mjs",
     "ios": "expo run:ios"

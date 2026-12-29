@@ -199,6 +199,31 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
         } catch(e: Exception) { promise.reject("SETTINGS","无法打开使用情况设置",e) }
     }
 
+    // 检查系统通知权限（Android 13+ 需要 POST_NOTIFICATIONS）。
+    @ReactMethod
+    fun notificationPermission(promise: Promise) {
+        try {
+            val granted = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+            promise.resolve(granted)
+        } catch(e: Exception) { promise.reject("PERMISSION","无法读取通知权限",e) }
+    }
+
+    // 打开当前应用的系统通知设置页，供用户手动开启通知权限。
+    @ReactMethod
+    fun notificationSettings(promise: Promise) {
+        try {
+            val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(android.net.Uri.parse("package:" + ctx.packageName))
+            }
+            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            promise.resolve(null)
+        } catch(e: Exception) { promise.reject("SETTINGS","无法打开通知设置",e) }
+    }
+
     @ReactMethod
     fun usage(start: Double, promise: Promise) {
         try {

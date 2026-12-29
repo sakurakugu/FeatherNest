@@ -295,7 +295,7 @@ function renderInline(text: string, options: InlineOptions, keyPrefix = 'i'): Re
 
 export type MarkdownViewProps = {
   doc: MdDocument
-  session: Session
+  session: Pick<Session, 'base' | 'token'>
   onLink?: (url: string) => void
   onHeadingLayout?: (id: string, y: number) => void
   onImagePress?: (url: string, alt: string) => void
