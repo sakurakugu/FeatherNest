@@ -398,7 +398,7 @@ export function Accounts({ onOpenSessions }: { onOpenSessions?: () => void }) {
         />
         <SettingsRow
           title="确认新密码"
-          description="修改后需重新登录，WebDAV、MCP、S3、Git 等访问凭证会保留。"
+          description="修改后访问凭证会保留。"
           rightOnTitle
           last
           right={

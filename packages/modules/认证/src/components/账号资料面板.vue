@@ -2,8 +2,8 @@
 import { SwitchButton } from '@element-plus/icons-vue'
 import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
-import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { onMounted, ref } from 'vue'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { 使用个人资料编辑器 } from '../使用个人资料编辑器'
 
 const props = withDefaults(
@@ -115,7 +115,7 @@ async function handleLogout() {
     <section class="manager-panel security-panel">
       <header>
         <span>修改密码</span>
-        <span class="manager-muted">修改后需重新登录，WebDAV、MCP、S3、Git 等访问凭证会保留</span>
+        <span class="manager-muted">修改后访问凭证会保留</span>
       </header>
 
       <ElForm class="manager-form" label-position="top" @submit.prevent="handleChangePassword">

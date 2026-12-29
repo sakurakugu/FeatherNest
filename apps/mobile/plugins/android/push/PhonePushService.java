@@ -175,10 +175,23 @@ public final class PhonePushService extends Service {
         }
 
         private void saveCursor(String id) {
-            // 与网络切换串行处理，避免旧连接在新连接之后覆盖进度。
+            // 与网络切换串行处理；游标只前进不后退，旧连接晚到的保存不会覆盖新进度。
             main.post(() -> {
-                if (active == this) progress.edit().clear().putString(key, id).apply();
+                if (cursorValue(id) <= cursorValue(progress.getString(key, null))) return;
+                // 同步落盘，避免服务被系统停止时丢掉最后进度导致重连后重复提醒。
+                progress.edit().putString(key, id).commit();
             });
+        }
+
+        private long cursorValue(String id) {
+            if (id == null) return -1;
+            try {
+                int dash = id.indexOf('-');
+                if (dash <= 0) return -1;
+                return Long.parseLong(id.substring(0, dash)) * 1000L + Long.parseLong(id.substring(dash + 1));
+            } catch (NumberFormatException error) {
+                return -1;
+            }
         }
 
         @Override
