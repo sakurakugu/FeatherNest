@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useTheme } from '@react-navigation/native'
 import { useContext, useEffect, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
@@ -9,7 +10,6 @@ import type {
 import type { Session } from './cloud'
 import { Access, confirm, useData } from './parts'
 import {
-  SettingsCard,
   SettingsFieldRow,
   SettingsHint,
   SettingsPage,
@@ -143,16 +143,21 @@ function SessionCard({
   session,
   busy,
   onRevoke,
+  last,
 }: {
   session: AccessItem
   busy: boolean
   onRevoke: (session: AccessItem) => void
+  last?: boolean
 }) {
-  const { colors: c } = useTheme()
+  const { colors: c, dark } = useTheme()
   const status = accessStatus(session)
   const current = 'kind' in session && session.is_current
   const actionLabel = 'protocol' in session ? '吊销凭证' : '退出登录'
-  const sourceText = [platformLabel(session), session.last_ip].filter(Boolean).join(' · ')
+  // 类型、权限范围与 IP 合并为一行展示，旧信息较多时可换行。
+  const metaText = [accessType(session), scopeLabel(session), session.last_ip]
+    .filter(Boolean)
+    .join(' · ')
   const timeText =
     '最近使用 ' +
     formatDateTime(session.last_used_at) +
@@ -162,55 +167,63 @@ function SessionCard({
       ? ' · 吊销 ' + formatDateTime(session.revoked_at)
       : '')
   const metaStyle = { color: c.text, fontSize: 12, lineHeight: 17, opacity: 0.62 }
+  const platformText = platformLabel(session)
+  const [expanded, setExpanded] = useState(false)
   return (
-    <SettingsCard padded={false}>
-      <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 3 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text
-            numberOfLines={1}
-            style={{ flex: 1, minWidth: 0, color: c.text, fontSize: 14, fontWeight: '600' }}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessName(session)}
+      accessibilityState={{ expanded }}
+      onPress={() => platformText && setExpanded(!expanded)}
+      style={({ pressed }) => ({
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 3,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+        backgroundColor: pressed ? (dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)') : 'transparent',
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text
+          numberOfLines={1}
+          style={{ flex: 1, minWidth: 0, color: c.text, fontSize: 14, fontWeight: '600' }}
+        >
+          {accessName(session)}
+        </Text>
+        {current && <Tag text="当前" primary />}
+        {!!status && <Tag text={status} />}
+        {status !== '已吊销' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            disabled={busy}
+            onPress={() => onRevoke(session)}
+            hitSlop={6}
+            style={({ pressed }) => ({
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderRadius: 7,
+              borderWidth: 1,
+              borderColor: c.border,
+              opacity: busy ? 0.45 : pressed ? 0.6 : 1,
+            })}
           >
-            {accessName(session)}
-          </Text>
-          {current && <Tag text="当前" primary />}
-          {!!status && <Tag text={status} />}
-          {status !== '已吊销' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={actionLabel}
-              disabled={busy}
-              onPress={() => onRevoke(session)}
-              hitSlop={6}
-              style={({ pressed }) => ({
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 7,
-                borderWidth: 1,
-                borderColor: c.border,
-                opacity: busy ? 0.45 : pressed ? 0.6 : 1,
-              })}
-            >
-              <Text style={{ color: c.primary, fontSize: 12, fontWeight: '600' }}>
-                {actionLabel}
-              </Text>
-            </Pressable>
-          ) : (
-            <Text style={{ color: c.text, fontSize: 12, opacity: 0.5 }}>已失效</Text>
-          )}
-        </View>
-        <Text style={metaStyle} numberOfLines={2}>
-          {accessType(session) + ' · ' + scopeLabel(session)}
-        </Text>
-        {!!sourceText && (
-          <Text style={metaStyle} numberOfLines={1}>
-            {sourceText}
-          </Text>
+            <Text style={{ color: c.primary, fontSize: 12, fontWeight: '600' }}>
+              {actionLabel}
+            </Text>
+          </Pressable>
+        ) : (
+          <Text style={{ color: c.text, fontSize: 12, opacity: 0.5 }}>已失效</Text>
         )}
-        <Text style={metaStyle} numberOfLines={2}>
-          {timeText}
-        </Text>
       </View>
-    </SettingsCard>
+      <Text style={metaStyle} numberOfLines={2}>
+        {expanded && platformText ? '客户端 ' + platformText : metaText}
+      </Text>
+      <Text style={metaStyle} numberOfLines={2}>
+        {timeText}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -385,7 +398,7 @@ export function Accounts({ onOpenSessions }: { onOpenSessions?: () => void }) {
         />
         <SettingsRow
           title="确认新密码"
-          description="修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效。"
+          description="修改后需重新登录，WebDAV、MCP、S3、Git 等访问凭证会保留。"
           rightOnTitle
           last
           right={
@@ -497,96 +510,178 @@ export function AccountSessions({ onBack }: { onBack?: () => void } = {}) {
   const logins = visible.filter((item) => 'kind' in item)
   const matches = (item: AccessItem) =>
     tab === 'all' || (tab === 'login' ? 'kind' in item : 'protocol' in item)
-  const historySessions = all.filter((item) => matches(item) && accessStatus(item))
   const sorted = sortSessions(visible.filter(matches), sortField, sortDirection)
+
+  const { colors: c } = useTheme()
+  const hasOtherLogins =
+    tab !== 'credential' && logins.some((item) => !item.is_current && !accessStatus(item))
 
   return (
     <SettingsPage source={sessionsSource}>
+      <View style={{ gap: 6 }}>
       <SettingsSection padded={false}>
         {onBack ? <SettingsRow title="返回账号与安全" onPress={onBack} /> : null}
-        <SettingsRow
-          title="类型筛选"
-          right={
-            <View style={{ minWidth: 150 }}>
-              <SettingsSelect
-                accessibilityLabel="类型筛选"
-                items={[
-                  ['all', `全部 ${visible.length}`],
-                  ['login', `登录会话 ${logins.length}`],
-                  ['credential', `访问凭证 ${visible.length - logins.length}`],
-                ]}
-                value={tab}
-                onChange={setTab}
-              />
-            </View>
-          }
-        />
-        <SettingsRow
-          title={showHistory ? '隐藏历史' : '查看历史'}
-          description={
-            showHistory ? '隐藏已失效的历史记录' : '历史记录 ' + historySessions.length + ' 条'
-          }
-          onPress={() => setShowHistory(!showHistory)}
-        />
-        {tab !== 'credential' && logins.some((item) => !item.is_current && !accessStatus(item)) && (
-          <SettingsRow title="退出其他全部登录" onPress={logoutOtherSessions} disabled={busy} />
-        )}
-        <SettingsRow
-          title="排序"
-          last={sortField === 'default'}
-          right={
-            <View style={{ minWidth: 150 }}>
-              <SettingsSelect
-                accessibilityLabel="排序"
-                items={SORT_ITEMS}
-                value={sortField}
-                onChange={(value) => setSortField(value as SortField)}
-              />
-            </View>
-          }
-        />
-        {sortField !== 'default' && (
-          <>
-            <SettingsRow
-              title="排序方向"
-              right={
-                <View style={{ minWidth: 110 }}>
-                  <SettingsSelect
-                    accessibilityLabel="排序方向"
-                    items={[
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showHistory ? '隐藏历史' : '查看历史'}
+            onPress={() => setShowHistory(!showHistory)}
+            hitSlop={4}
+            style={({ pressed }) => ({
+              width: 36,
+              height: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: showHistory ? c.primary : c.border,
+              backgroundColor: c.card,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Ionicons
+              name={showHistory ? 'time' : 'time-outline'}
+              size={18}
+              color={showHistory ? c.primary : c.text}
+            />
+          </Pressable>
+          <SettingsSelect
+            icon="funnel-outline"
+            accessibilityLabel="类型筛选"
+            items={[
+              ['all', `全部 ${visible.length}`],
+              ['login', `登录会话 ${logins.length}`],
+              ['credential', `访问凭证 ${visible.length - logins.length}`],
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          <SettingsSelect
+            icon="swap-vertical-outline"
+            accessibilityLabel="排序"
+            items={SORT_ITEMS}
+            value={sortField}
+            onChange={(value) => setSortField(value as SortField)}
+            footer={
+              sortField !== 'default' ? (
+                <>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {[
                       ['desc', '降序'],
                       ['asc', '升序'],
-                    ]}
-                    value={sortDirection}
-                    onChange={(value) => setSortDirection(value as Direction)}
-                  />
-                </View>
-              }
-            />
-            <SettingsRow
-              title="重置排序"
-              onPress={() => {
-                setSortField('default')
-                setSortDirection('desc')
-              }}
-              last
-            />
-          </>
-        )}
+                    ].map(([id, label]) => {
+                      const active = sortDirection === id
+                      return (
+                        <Pressable
+                          key={id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          onPress={() => setSortDirection(id as Direction)}
+                          style={({ pressed }) => ({
+                            flex: 1,
+                            paddingVertical: 7,
+                            alignItems: 'center',
+                            borderRadius: 7,
+                            borderWidth: 1,
+                            borderColor: active ? c.primary : c.border,
+                            backgroundColor: active ? c.primary : 'transparent',
+                            opacity: pressed ? 0.7 : 1,
+                          })}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: active ? '600' : '400',
+                              color: active ? c.card : c.text,
+                            }}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="重置排序"
+                    onPress={() => {
+                      setSortField('default')
+                      setSortDirection('desc')
+                    }}
+                    style={({ pressed }) => ({
+                      paddingVertical: 7,
+                      alignItems: 'center',
+                      borderRadius: 7,
+                      opacity: pressed ? 0.6 : 1,
+                    })}
+                  >
+                    <Text style={{ fontSize: 13, color: c.primary, fontWeight: '600' }}>
+                      重置排序
+                    </Text>
+                  </Pressable>
+                </>
+              ) : undefined
+            }
+          />
+          {hasOtherLogins && (
+            <>
+              <View style={{ flex: 1 }} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="退出其他全部登录"
+                disabled={busy}
+                onPress={logoutOtherSessions}
+                hitSlop={6}
+                style={({ pressed }) => ({
+                  paddingHorizontal: 4,
+                  paddingVertical: 6,
+                  opacity: busy ? 0.45 : pressed ? 0.6 : 1,
+                })}
+              >
+                <Text style={{ color: c.notification, fontSize: 13, fontWeight: '600' }}>
+                  退出其他全部登录
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
       </SettingsSection>
+
+      <View style={{ marginLeft: 4 }}>
+        <SettingsHint>
+          {(tab === 'all' ? '全部' : tab === 'login' ? '登录会话' : '访问凭证') +
+            ' ' +
+            sorted.length +
+            ' 条' +
+            (showHistory ? ' · 含历史' : '')}
+        </SettingsHint>
+      </View>
+      </View>
 
       {sorted.length === 0 ? (
         <SettingsHint>{sessionsSource.loading ? '正在读取…' : '暂无记录'}</SettingsHint>
       ) : (
-        sorted.map((session) => (
-          <SessionCard
-            key={accessPath(session)}
-            session={session}
-            busy={busy}
-            onRevoke={revokeSession}
-          />
-        ))
+        <SettingsSection padded={false}>
+          {sorted.map((session, index) => (
+            <SessionCard
+              key={accessPath(session)}
+              session={session}
+              busy={busy}
+              onRevoke={revokeSession}
+              last={index === sorted.length - 1}
+            />
+          ))}
+        </SettingsSection>
       )}
+
     </SettingsPage>
   )
 }

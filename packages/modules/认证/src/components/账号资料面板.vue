@@ -115,7 +115,7 @@ async function handleLogout() {
     <section class="manager-panel security-panel">
       <header>
         <span>修改密码</span>
-        <span class="manager-muted">修改后需重新登录，WebDAV 专用密码和 MCP 令牌也会失效</span>
+        <span class="manager-muted">修改后需重新登录，WebDAV、MCP、S3、Git 等访问凭证会保留</span>
       </header>
 
       <ElForm class="manager-form" label-position="top" @submit.prevent="handleChangePassword">

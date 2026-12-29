@@ -22,6 +22,8 @@ from app.mcp.tools.files import 校验文件更新时间
 from app.mcp.tools.materials import 校验资料更新时间
 from app.mcp.tools.media import 校验文娱更新时间
 from app.mcp.tools.moments import 校验动态最后编辑时间
+from app.modules.auth.credential_models import MCP权限范围
+from app.modules.auth.credential_schemas import MCP令牌创建请求
 from app.modules.auth.device_models import 设备会话范围, 设备会话类型
 from app.modules.auth.device_service import 校验设备权限范围
 from app.modules.users.models import 用户
@@ -40,18 +42,18 @@ def _未来可撤销时间() -> datetime:
 class MCP接入基础测试(unittest.TestCase):
     """MCP 设备权限和工具定义测试。"""
 
-    def test_mcp_设备只接受_mcp_scope(self) -> None:
-        """MCP 设备不能使用普通客户端 scope。"""
-        校验设备权限范围(设备会话类型.mcp, 设备会话范围.mcp_readonly)
-        校验设备权限范围(设备会话类型.mcp, 设备会话范围.mcp_full)
-        with self.assertRaises(HTTPException):
-            校验设备权限范围(设备会话类型.mcp, 设备会话范围.full_client)
+    def test_mcp_令牌只接受_mcp_scope(self) -> None:
+        """MCP 令牌权限范围只支持只读与读写。"""
+        from pydantic import ValidationError
 
-    def test_普通设备不能使用_mcp_scope(self) -> None:
-        """普通设备不能使用 MCP scope。"""
+        self.assertEqual(MCP令牌创建请求(scope=MCP权限范围.readonly).scope, MCP权限范围.readonly)
+        self.assertEqual(MCP令牌创建请求(scope=MCP权限范围.full).scope, MCP权限范围.full)
+        with self.assertRaises(ValidationError):
+            MCP令牌创建请求(scope="full_client")
+
+    def test_普通设备只接受完整客户端权限(self) -> None:
+        """普通设备会话只能使用 full_client。"""
         校验设备权限范围(设备会话类型.desktop, 设备会话范围.full_client)
-        with self.assertRaises(HTTPException):
-            校验设备权限范围(设备会话类型.desktop, 设备会话范围.mcp_full)
 
     def test_openai_工具名会映射回_mcp_工具名(self) -> None:
         """OpenAI 函数名兼容 MCP 点分工具名，合并后的工具名可正常解析。"""
@@ -141,9 +143,9 @@ class MCP接入基础测试(unittest.TestCase):
         tools = {item["function"]["name"]: item["function"] for item in 构建OpenAI工具定义()}
 
         self.assertIn("start_date", tools["stats__activity__trend"]["parameters"].get("properties", {}))
-        self.assertTrue(_是否允许调用(设备会话范围.mcp_readonly, "readonly"))
-        self.assertTrue(_是否允许调用(设备会话范围.mcp_full, "readonly"))
-        self.assertFalse(_是否允许调用(设备会话范围.mcp_readonly, "full"))
+        self.assertTrue(_是否允许调用(MCP权限范围.readonly, "readonly"))
+        self.assertTrue(_是否允许调用(MCP权限范围.full, "readonly"))
+        self.assertFalse(_是否允许调用(MCP权限范围.readonly, "full"))
 
     def test_stats_活动趋势返回稳定补零结构(self) -> None:
         """活动趋势按日期和模块补零，方便 AI 稳定消费。"""
@@ -439,7 +441,6 @@ class MCP模块配置测试(unittest.TestCase):
         from pydantic import ValidationError
 
         from app.modules.ai_chat.schemas import AI运行配置
-        from app.modules.auth.device_schemas import MCP令牌创建请求
 
         default = AI运行配置()
         self.assertIsNone(default.tool_modules)

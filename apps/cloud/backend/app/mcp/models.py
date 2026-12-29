@@ -38,7 +38,7 @@ class MCP操作日志(Base):
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     device_session_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("user_device_sessions.id", ondelete="SET NULL"),
+        ForeignKey("credentials_mcp.id", ondelete="SET NULL"),
     )
     tool_name: Mapped[str] = mapped_column(String(120), nullable=False)
     status: Mapped[MCP操作状态] = mapped_column(

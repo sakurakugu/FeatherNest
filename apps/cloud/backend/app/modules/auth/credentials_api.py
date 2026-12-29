@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp.registry import MCP模块索引
-from app.modules.auth.device_models import 用户设备会话, 设备会话类型, 设备会话范围
-from app.modules.auth.device_service import 凭证类型
+from app.modules.auth.credential_models import MCPCredential, MCP权限范围, WebDAVCredential
+from app.modules.auth.credential_service import 列出MCP令牌, 列出WebDAV凭证
 from app.modules.files.folders import 列出用户文件夹, 构建文件夹完整路径
 from app.modules.files.git_models import GitCredential, GitRepository
 from app.modules.files.models import FileCredential, FileSpace
@@ -40,15 +40,13 @@ class 访问凭证信息(BaseModel):
     revoked_at: datetime | None
 
 
-def 访问记录(item: 用户设备会话 | FileCredential | GitCredential) -> dict:
-    # 设备表签发时会写入签发端信息，不能把它当作客户端首次访问。
-    used = item.last_used_at is not None and (
-        not isinstance(item, 用户设备会话) or item.last_used_at > item.created_at
-    )
-    # MCP 校验器只记录时间，设备表的 IP 和浏览器信息属于签发端。
-    has_source = used and not (
-        isinstance(item, 用户设备会话) and item.device_type == 设备会话类型.mcp
-    )
+def 访问记录(
+    item: WebDAVCredential | MCPCredential | FileCredential | GitCredential,
+) -> dict:
+    # 凭据签发时会写入签发端信息，不能把它当作客户端首次访问。
+    used = item.last_used_at is not None and item.last_used_at > item.created_at
+    # MCP 校验器只记录时间，IP 和浏览器信息属于签发端。
+    has_source = used and not isinstance(item, MCPCredential)
     return dict(
         id=item.id,
         created_at=item.created_at,
@@ -72,28 +70,35 @@ async def 列出访问凭证(
         return 构建文件夹完整路径(folders, folders[folder_id])
 
     result: list[访问凭证信息] = []
-    sessions = await db.scalars(select(用户设备会话).where(用户设备会话.device_type.in_(凭证类型)))
-    for session in sessions:
-        if session.device_type == 设备会话类型.mcp:
-            protocol: Literal["mcp", "webdav"] = "mcp"
-            target = (
-                "、".join(
-                    MCP模块索引[key].name if key in MCP模块索引 else key
-                    for key in session.mcp_modules or []
-                )
-                or "全部模块"
-            )
-        else:
-            protocol = "webdav"
-            target = 目录路径(session.webdav_root_folder_id)
+
+    for credential in await 列出WebDAV凭证(db):
         result.append(
             访问凭证信息(
-                **访问记录(session),
-                protocol=protocol,
-                name=session.device_name,
-                read_only=session.scope == 设备会话范围.mcp_readonly,
+                **访问记录(credential),
+                protocol="webdav",
+                name=credential.username,
+                read_only=False,
+                target=目录路径(credential.root_folder_id),
+                expires_at=credential.expires_at,
+            )
+        )
+
+    for credential in await 列出MCP令牌(db):
+        target = (
+            "、".join(
+                MCP模块索引[key].name if key in MCP模块索引 else key
+                for key in credential.mcp_modules or []
+            )
+            or "全部模块"
+        )
+        result.append(
+            访问凭证信息(
+                **访问记录(credential),
+                protocol="mcp",
+                name=credential.name,
+                read_only=credential.scope == MCP权限范围.readonly.value,
                 target=target,
-                expires_at=session.expires_at,
+                expires_at=credential.expires_at,
             )
         )
 

@@ -26,11 +26,14 @@ export type AICallLog = AICallLogListResponse['items'][number]
 
 export type MCPScope = 'mcp_readonly' | 'mcp_full'
 
+export type MCPTokenInfo =
+  paths['/auth/mcp/token']['get']['responses'][200]['content']['application/json'][number]
+
 export type MCPTokenCreateResponse =
   paths['/auth/mcp/token']['post']['responses'][201]['content']['application/json']
 
 export type MCPTokenCreatePayload = {
-  device_name: string
+  name: string
   scope: MCPScope
   mcp_modules: string[] | null
   client_version?: string | null

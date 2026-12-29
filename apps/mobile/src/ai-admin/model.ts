@@ -433,7 +433,7 @@ export function mcpTokenPayload(
   clientVersion: string,
 ): MCPTokenCreatePayload {
   return {
-    device_name: deviceName.trim(),
+    name: deviceName.trim(),
     scope,
     mcp_modules: modules.length ? [...modules] : null,
     platform,

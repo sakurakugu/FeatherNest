@@ -137,7 +137,7 @@ def 标记目录索引变更(session, flush_context):
 class FileCredential(Base):
     """S3 访问密钥及绑定空间，秘密密钥加密保存。"""
 
-    __tablename__ = "file_credentials"
+    __tablename__ = "credentials_s3"
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
     space_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_spaces.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -150,7 +150,7 @@ class FileCredential(Base):
     last_user_agent: Mapped[str | None] = mapped_column(String(500))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    parent_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_credentials.id", ondelete="CASCADE"))
+    parent_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("credentials_s3.id", ondelete="CASCADE"))
     session_token_hash: Mapped[str | None] = mapped_column(String(64))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     session_policy: Mapped[dict | None] = mapped_column(JSON)
@@ -162,7 +162,7 @@ class FileMultipartUpload(Base):
     __tablename__ = "file_multipart_uploads"
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=generate_uuid7)
-    credential_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_credentials.id", ondelete="CASCADE"), nullable=False, index=True)
+    credential_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("credentials_s3.id", ondelete="CASCADE"), nullable=False, index=True)
     space_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("file_spaces.id", ondelete="CASCADE"), nullable=False)
     object_key: Mapped[str] = mapped_column(String(1024), nullable=False)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)

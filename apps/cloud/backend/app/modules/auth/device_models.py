@@ -6,8 +6,7 @@ import enum
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Boolean, DateTime, Enum, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,9 +23,7 @@ class 设备会话类型(str, enum.Enum):
     """设备会话类型。"""
 
     desktop = "desktop"
-    mcp = "mcp"
     phone = "phone"
-    webdav = "webdav"
     other = "other"
 
 
@@ -34,8 +31,6 @@ class 设备会话范围(str, enum.Enum):
     """设备会话权限范围。"""
 
     full_client = "full_client"
-    mcp_readonly = "mcp_readonly"
-    mcp_full = "mcp_full"
 
 
 class 用户设备会话(Base):
@@ -69,21 +64,8 @@ class 用户设备会话(Base):
         Enum(设备会话范围, name="devicesessionscope"),
         nullable=False,
     )
-    # MCP 令牌可用的工具模块；为空表示启用全部模块。
-    mcp_modules: Mapped[list[str] | None] = mapped_column(JSONB)
     client_version: Mapped[str | None] = mapped_column(String(50))
     platform: Mapped[str | None] = mapped_column(String(50))
-    webdav_root_folder_id: Mapped[UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("file_nodes.id", ondelete="SET NULL"),
-    )
-    # 为 True 时入口文件夹作为 WebDAV 根目录下的第一层显示；为 False 时入口文件夹本身就是根目录。
-    webdav_expose_root_folder: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default=text("true"),
-    )
     last_ip: Mapped[str | None] = mapped_column(String(64))
     last_user_agent: Mapped[str | None] = mapped_column(String(500))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

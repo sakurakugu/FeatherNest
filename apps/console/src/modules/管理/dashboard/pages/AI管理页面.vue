@@ -12,6 +12,7 @@ import {
   ElMessage,
   ElOption,
   ElPagination,
+  ElPopconfirm,
   ElSelect,
   ElSwitch,
   ElTable,
@@ -20,7 +21,9 @@ import {
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
+  吊销MCP令牌,
   创建MCP令牌,
+  获取MCP令牌,
   更新AI设置,
   测试AI配置,
   获取AI设置,
@@ -38,6 +41,7 @@ import type {
   AIToolModule,
   MCPScope,
   MCPTokenCreateResponse,
+  MCPTokenInfo,
 } from '../../types'
 
 const activeTab = ref('config')
@@ -121,6 +125,9 @@ const sourceOptions = [
   { value: 'article_content_polish', label: '文章润色' },
 ]
 const mcpTokenGenerating = ref(false)
+const mcpTokensLoading = ref(false)
+const mcpRevokingId = ref('')
+const mcpTokens = ref<MCPTokenInfo[]>([])
 const mcpDeviceName = ref('本机 MCP')
 const mcpScope = ref<MCPScope>('mcp_readonly')
 const mcpModules = ref<string[]>([])
@@ -411,6 +418,17 @@ function importToCCSwitch() {
   window.location.href = mcpCCSwitchDeepLink.value
 }
 
+async function loadMcpTokens() {
+  mcpTokensLoading.value = true
+  try {
+    mcpTokens.value = await 获取MCP令牌()
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, 'MCP 令牌列表加载失败'))
+  } finally {
+    mcpTokensLoading.value = false
+  }
+}
+
 async function generateMCPToken() {
   if (!mcpDeviceName.value.trim()) {
     ElMessage.warning('请输入设备名称')
@@ -419,17 +437,34 @@ async function generateMCPToken() {
   mcpTokenGenerating.value = true
   try {
     mcpTokenResult.value = await 创建MCP令牌({
-      device_name: mcpDeviceName.value.trim(),
+      name: mcpDeviceName.value.trim(),
       scope: mcpScope.value,
       mcp_modules: mcpModules.value.length ? mcpModules.value : null,
       platform: 'cloud-frontend',
       client_version: 'gui',
     })
     ElMessage.success('MCP 令牌已生成')
+    await loadMcpTokens()
   } catch (error) {
     ElMessage.error(获取API错误消息(error, 'MCP 令牌生成失败'))
   } finally {
     mcpTokenGenerating.value = false
+  }
+}
+
+async function revokeMcpToken(item: MCPTokenInfo) {
+  mcpRevokingId.value = item.id
+  try {
+    await 吊销MCP令牌(item.id)
+    if (mcpTokenResult.value?.credential.id === item.id) {
+      mcpTokenResult.value = null
+    }
+    ElMessage.success('MCP 令牌已吊销')
+    await loadMcpTokens()
+  } catch (error) {
+    ElMessage.error(获取API错误消息(error, 'MCP 令牌吊销失败'))
+  } finally {
+    mcpRevokingId.value = ''
   }
 }
 
@@ -449,6 +484,7 @@ watch(activeTab, (tab) => {
 onMounted(() => {
   void refreshSettings()
   void loadToolModules()
+  void loadMcpTokens()
 })
 </script>
 
@@ -951,6 +987,49 @@ onMounted(() => {
               生成令牌
             </ElButton>
 
+            <section class="mcp-token-list">
+              <header>
+                <h2>已有令牌</h2>
+                <span class="manager-muted">{{ mcpTokens.length }} 个有效令牌</span>
+              </header>
+              <div v-if="mcpTokensLoading && !mcpTokens.length" class="mcp-field__hint">
+                正在加载…
+              </div>
+              <div v-else-if="!mcpTokens.length" class="mcp-field__hint">
+                暂无有效 MCP 令牌
+              </div>
+              <div v-for="item in mcpTokens" :key="item.id" class="mcp-token-row">
+                <div>
+                  <strong>{{ item.name }}</strong>
+                  <span class="mcp-field__hint">
+                    {{ item.scope === 'mcp_full' ? '可读写' : '只读' }} ·
+                    {{ item.mcp_modules?.length ? item.mcp_modules.join('、') : '全部模块' }}
+                  </span>
+                  <span class="mcp-field__hint">
+                    创建 {{ formatDateTime(item.created_at) }} · 最近使用
+                    {{ formatDateTime(item.last_used_at) }} · 过期
+                    {{ formatDateTime(item.expires_at) }}
+                  </span>
+                </div>
+                <ElPopconfirm
+                  :title="`确认吊销「${item.name}」？使用该令牌的客户端将无法继续访问。`"
+                  width="290"
+                  @confirm="revokeMcpToken(item)"
+                >
+                  <template #reference>
+                    <ElButton
+                      type="danger"
+                      plain
+                      size="small"
+                      :loading="mcpRevokingId === item.id"
+                    >
+                      吊销
+                    </ElButton>
+                  </template>
+                </ElPopconfirm>
+              </div>
+            </section>
+
             <div class="mcp-field">
               <div class="mcp-field__label">连接地址</div>
               <div class="mcp-field__value">{{ mcpEndpoint }}</div>
@@ -1047,8 +1126,8 @@ onMounted(() => {
                   <dd>{{ formatDateTime(mcpTokenResult.expires_at) }}</dd>
                 </div>
                 <div>
-                  <dt>会话 ID</dt>
-                  <dd class="mono">{{ mcpTokenResult.session.id }}</dd>
+                  <dt>令牌 ID</dt>
+                  <dd class="mono">{{ mcpTokenResult.credential.id }}</dd>
                 </div>
               </dl>
             </template>
@@ -1135,6 +1214,32 @@ h2 {
 .settings-form :deep(.el-form-item__label) {
   font-size: 12px;
   color: var(--manager-ink-2);
+}
+.mcp-token-list {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--manager-line);
+}
+.mcp-token-list > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mcp-token-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--manager-line);
+  border-radius: 6px;
+}
+.mcp-token-row > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
 .field-hint {
   display: block;

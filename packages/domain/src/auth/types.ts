@@ -71,8 +71,8 @@ export interface QrLoginTicketInfo {
 }
 
 export type AuthSessionMode = 'browser-session' | 'device-token'
-export type DeviceSessionType = 'desktop' | 'phone' | 'mcp' | 'webdav' | 'other'
-export type DeviceSessionScope = 'full_client' | 'mcp_readonly' | 'mcp_full'
+export type DeviceSessionType = 'desktop' | 'phone' | 'other'
+export type DeviceSessionScope = 'full_client'
 
 export interface DeviceSessionInfo {
   id: string
@@ -99,7 +99,7 @@ export interface DeviceLoginPayload extends LoginPayload {
 }
 
 export interface DeviceSessionListItem extends DeviceSessionInfo {
-  device_type: Exclude<DeviceSessionType, 'webdav' | 'mcp'>
+  device_type: DeviceSessionType
   kind: 'device'
   is_current: boolean
 }
@@ -156,7 +156,7 @@ export interface WebDAVCredentialUpdatePayload {
 export interface WebDAVCredentialCreateResponse {
   token: string
   expires_at: string
-  session: DeviceSessionInfo
+  credential: WebDAVCredentialInfo
 }
 
 export interface AuthSessionDriver {

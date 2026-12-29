@@ -16,6 +16,7 @@ import type {
   AnnouncementRecord,
   MCPTokenCreatePayload,
   MCPTokenCreateResponse,
+  MCPTokenInfo,
   PushChannel,
   PushRecord,
   PushResult,
@@ -173,9 +174,18 @@ export async function 获取AI调用日志(
   return data
 }
 
+export async function 获取MCP令牌(): Promise<MCPTokenInfo[]> {
+  const { data } = await api.get<MCPTokenInfo[]>('/auth/mcp/token')
+  return data
+}
+
 export async function 创建MCP令牌(payload: MCPTokenCreatePayload): Promise<MCPTokenCreateResponse> {
   const { data } = await api.post<MCPTokenCreateResponse>('/auth/mcp/token', payload)
   return data
+}
+
+export async function 吊销MCP令牌(id: string): Promise<void> {
+  await api.delete(`/auth/mcp/token/${id}`)
 }
 
 /** 后台评论管理列表（平铺，含统计与目标页面分布） */

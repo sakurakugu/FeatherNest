@@ -51,7 +51,7 @@ class GitRepository(Base):
 class GitCredential(Base):
     """仓库专用令牌只保存摘要。"""
 
-    __tablename__ = "file_git_credentials"
+    __tablename__ = "credentials_git"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=generate_uuid7)
     repo_id: Mapped[UUID] = mapped_column(

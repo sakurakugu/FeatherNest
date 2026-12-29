@@ -199,7 +199,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    get: operations['\u5217\u51FAMCP\u4EE4\u724C_api_v1_auth_mcp_token_get']
     put?: never
     post: operations['\u521B\u5EFAMCP\u4EE4\u724C_api_v1_auth_mcp_token_post']
     delete?: never
@@ -208,7 +208,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/auth/mcp/token/{session_id}': {
+  '/auth/mcp/token/{credential_id}': {
     parameters: {
       query?: never
       header?: never
@@ -218,7 +218,7 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    delete: operations['\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__session_id__delete']
+    delete: operations['\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__credential_id__delete']
     options?: never
     head?: never
     patch?: never
@@ -352,7 +352,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/auth/webdav/credentials/{session_id}': {
+  '/auth/webdav/credentials/{credential_id}': {
     parameters: {
       query?: never
       header?: never
@@ -362,10 +362,10 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    delete: operations['\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__delete']
+    delete: operations['\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__credential_id__delete']
     options?: never
     head?: never
-    patch: operations['\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__patch']
+    patch: operations['\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__credential_id__patch']
     trace?: never
   }
   '/ai/chat': {
@@ -3899,9 +3899,10 @@ export interface components {
       holiday_dates: string[]
       workday_dates: string[]
     }
+    'MCP____-Input': 'mcp_readonly' | 'mcp_full'
     'MCP______-Input': {
-      device_name?: string
-      scope?: components['schemas']['app__modules__auth__device_models__________2']
+      name?: string
+      scope?: components['schemas']['MCP____-Input']
       mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
@@ -3909,7 +3910,7 @@ export interface components {
     'MCP______-Output': {
       token: string
       expires_at: string
-      session: components['schemas']['app__modules__auth__device_schemas__________2']
+      credential: components['schemas']['app__modules__auth__credential_schemas__MCP____']
     }
     OIDC______: {
       provider_name: string
@@ -4037,7 +4038,7 @@ export interface components {
     'WebDAV______-Output': {
       token: string
       expires_at: string
-      session: components['schemas']['app__modules__auth__device_schemas__________2']
+      credential: components['schemas']['WebDAV____']
     }
     WidgetPublicSummaryRead: {
       pending_count: number
@@ -4408,6 +4409,21 @@ export interface components {
     app__modules__articles__schemas___________3: {
       visibility: 'public' | 'login_required'
     }
+    app__modules__auth__credential_models__MCP____: 'mcp_readonly' | 'mcp_full'
+    app__modules__auth__credential_schemas__MCP____: {
+      id: string
+      name: string
+      scope: components['schemas']['app__modules__auth__credential_models__MCP____']
+      mcp_modules?: string[] | null
+      client_version?: string | null
+      platform?: string | null
+      last_ip?: string | null
+      last_user_agent?: string | null
+      expires_at: string
+      last_used_at: string
+      created_at: string
+      revoked_at?: string | null
+    }
     app__modules__auth__credentials_api________: {
       id: string
       protocol: 'webdav' | 'mcp' | 's3' | 'git'
@@ -4423,8 +4439,8 @@ export interface components {
       expires_at?: string | null
       revoked_at: string | null
     }
-    app__modules__auth__device_models__________1: 'desktop' | 'mcp' | 'phone' | 'webdav' | 'other'
-    app__modules__auth__device_models__________2: 'full_client' | 'mcp_readonly' | 'mcp_full'
+    app__modules__auth__device_models__________1: 'desktop' | 'phone' | 'other'
+    app__modules__auth__device_models__________2: 'full_client'
     'app__modules__auth__device_schemas________-Input': {
       username: string
       password: string
@@ -4442,7 +4458,6 @@ export interface components {
       device_name: string
       device_type: string
       scope: string
-      mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
       last_ip?: string | null
@@ -4473,7 +4488,6 @@ export interface components {
       device_name: string
       device_type: string
       scope: string
-      mcp_modules?: string[] | null
       client_version?: string | null
       platform?: string | null
       last_ip?: string | null
@@ -6018,6 +6032,25 @@ export interface operations {
       }
     }
   }
+  '\u5217\u51FAMCP\u4EE4\u724C_api_v1_auth_mcp_token_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__auth__credential_schemas__MCP____'][]
+        }
+      }
+    }
+  }
   '\u521B\u5EFAMCP\u4EE4\u724C_api_v1_auth_mcp_token_post': {
     parameters: {
       query?: never
@@ -6049,12 +6082,12 @@ export interface operations {
       }
     }
   }
-  '\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__session_id__delete': {
+  '\u540A\u9500MCP\u4EE4\u724C_api_v1_auth_mcp_token__credential_id__delete': {
     parameters: {
       query?: never
       header?: never
       path: {
-        session_id: string
+        credential_id: string
       }
       cookie?: never
     }
@@ -6349,12 +6382,12 @@ export interface operations {
       }
     }
   }
-  '\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__delete': {
+  '\u5220\u9664WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__credential_id__delete': {
     parameters: {
       query?: never
       header?: never
       path: {
-        session_id: string
+        credential_id: string
       }
       cookie?: never
     }
@@ -6376,12 +6409,12 @@ export interface operations {
       }
     }
   }
-  '\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__session_id__patch': {
+  '\u4FEE\u6539WebDAV\u51ED\u8BC1_api_v1_auth_webdav_credentials__credential_id__patch': {
     parameters: {
       query?: never
       header?: never
       path: {
-        session_id: string
+        credential_id: string
       }
       cookie?: never
     }

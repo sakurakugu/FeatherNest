@@ -231,17 +231,16 @@ export interface AICallLogListResponse {
 export type MCPScope = 'mcp_readonly' | 'mcp_full'
 
 export interface MCPTokenCreatePayload {
-  device_name: string
+  name: string
   scope: MCPScope
   mcp_modules?: string[] | null
   client_version?: string | null
   platform?: string | null
 }
 
-export interface MCPDeviceSession {
+export interface MCPTokenInfo {
   id: string
-  device_name: string
-  device_type: 'mcp'
+  name: string
   scope: MCPScope
   mcp_modules: string[] | null
   client_version: string | null
@@ -257,7 +256,7 @@ export interface MCPDeviceSession {
 export interface MCPTokenCreateResponse {
   token: string
   expires_at: string
-  session: MCPDeviceSession
+  credential: MCPTokenInfo
 }
 
 export type PushProvider =

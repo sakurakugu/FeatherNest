@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp.article_content import 定位正文片段, 替换正文片段, 构建正文摘要, 计算片段哈希
 from app.mcp.models import MCP操作日志, MCP操作状态
-from app.modules.auth.device_models import 用户设备会话
+from app.modules.auth.credential_models import MCPCredential
 from app.modules.articles.schemas import 文章更新
 from app.modules.articles.service import 删除文章, 获取我的文章, 更新文章
 from app.modules.feed.service import 清除Feed首页缓存, 同步动态Feed条目
@@ -223,7 +223,7 @@ async def 记录MCP操作成功(
     db: AsyncSession,
     *,
     user: 用户,
-    device_session: 用户设备会话 | None,
+    device_session: MCPCredential | None,
     tool_name: str,
     args_json: dict[str, Any],
     result_json: dict[str, Any],
@@ -263,7 +263,7 @@ async def 记录MCP操作失败(
     db: AsyncSession,
     *,
     user: 用户,
-    device_session: 用户设备会话 | None,
+    device_session: MCPCredential | None,
     tool_name: str,
     args_json: dict[str, Any],
     error_message: str,
@@ -417,7 +417,7 @@ async def 撤销操作(
     user: 用户,
     *,
     operation_id: str,
-    device_session: 用户设备会话 | None,
+    device_session: MCPCredential | None,
 ) -> dict[str, Any]:
     """撤销一次可撤销的 MCP 操作。"""
     operation = await _获取操作或404(db, user, operation_id)

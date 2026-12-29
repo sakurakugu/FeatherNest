@@ -25,12 +25,6 @@ from app.shared.kernel.config import settings
 
 
 DEVICE_TOKEN_HASH_LENGTH = 64
-凭证类型 = (设备会话类型.mcp, 设备会话类型.webdav)
-
-
-def 查询登录设备() -> Select[用户设备会话]:
-    """设备登录的列出、退出和批量退出使用同一范围。"""
-    return 构建设备会话查询().where(用户设备会话.device_type.not_in(凭证类型))
 
 
 @dataclass(slots=True)
@@ -56,8 +50,6 @@ def 构建设备会话过期天数(
     scope: 设备会话范围,
 ) -> int:
     """计算设备会话有效期天数。"""
-    if device_type == 设备会话类型.webdav:
-        return settings.AUTH_WEBDAV_EXPIRE_DAYS
     return settings.AUTH_DEVICE_EXPIRE_DAYS
 
 
@@ -74,10 +66,6 @@ def 校验设备权限范围(
     scope: 设备会话范围,
 ) -> None:
     """校验设备类型和权限范围是否匹配。"""
-    if device_type == 设备会话类型.mcp:
-        if scope not in (设备会话范围.mcp_readonly, 设备会话范围.mcp_full):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="MCP 设备权限范围不合法")
-        return
     if scope != 设备会话范围.full_client:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不支持的设备权限范围")
 
@@ -94,13 +82,10 @@ async def 创建设备会话(
     client_device_id: str | None = None,
     device_type: 设备会话类型,
     scope: 设备会话范围,
-    mcp_modules: list[str] | None = None,
     client_version: str | None = None,
     platform: str | None = None,
     last_ip: str | None = None,
     last_user_agent: str | None = None,
-    webdav_root_folder_id: UUID | None = None,
-    webdav_expose_root_folder: bool = True,
 ) -> 设备登录结果:
     """创建设备会话并返回原始令牌。"""
     校验设备权限范围(device_type, scope)
@@ -112,11 +97,8 @@ async def 创建设备会话(
         client_device_id=client_device_id,
         device_type=device_type,
         scope=scope,
-        mcp_modules=mcp_modules,
         client_version=client_version,
         platform=platform,
-        webdav_root_folder_id=webdav_root_folder_id,
-        webdav_expose_root_folder=webdav_expose_root_folder,
         last_ip=last_ip,
         last_user_agent=last_user_agent,
         expires_at=构建设备会话过期时间(device_type, scope),
@@ -167,43 +149,10 @@ async def 列出用户设备会话(
 ) -> list[用户设备会话]:
     """列出用户设备会话。"""
     result = await db.execute(
-        查询登录设备()
-        .order_by(用户设备会话.created_at.desc())
-    )
-    return list(result.scalars().all())
-
-
-async def 列出指定类型设备会话(
-    db: AsyncSession,
-    *,
-    device_type: 设备会话类型,
-) -> list[用户设备会话]:
-    """按设备类型列出会话。"""
-    result = await db.execute(
         构建设备会话查询()
-        .where(用户设备会话.device_type == device_type)
         .order_by(用户设备会话.created_at.desc())
     )
     return list(result.scalars().all())
-
-
-async def 按ID吊销指定类型设备会话(
-    db: AsyncSession,
-    *,
-    target_session_id: UUID,
-    device_type: 设备会话类型,
-) -> None:
-    """按 ID 吊销指定类型的设备会话。"""
-    result = await db.execute(
-        构建设备会话查询().where(
-            用户设备会话.id == target_session_id,
-            用户设备会话.device_type == device_type,
-        )
-    )
-    session = result.scalar_one_or_none()
-    if session is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="设备会话不存在")
-    await 吊销设备会话(session)
 
 
 async def 吊销同设备会话(
@@ -268,7 +217,7 @@ async def 按ID吊销设备会话(
 ) -> None:
     """按 ID 吊销设备会话。"""
     result = await db.execute(
-        查询登录设备().where(用户设备会话.id == target_session_id)
+        构建设备会话查询().where(用户设备会话.id == target_session_id)
     )
     session = result.scalar_one_or_none()
     if session is None:
@@ -279,11 +228,10 @@ async def 按ID吊销设备会话(
 async def 吊销全部用户设备会话(
     db: AsyncSession,
     *,
-    include_credentials: bool,
     exclude_session_id: UUID | None = None,
 ) -> int:
-    """修改密码时一并吊销设备表中的专用凭证，退出其他登录时保留凭证。"""
-    query = 构建设备会话查询() if include_credentials else 查询登录设备()
+    """吊销全部登录设备会话，保留 WebDAV、MCP 等访问凭证。"""
+    query = 构建设备会话查询()
     if exclude_session_id is not None:
         query = query.where(用户设备会话.id != exclude_session_id)
     sessions = list(await db.scalars(query.where(用户设备会话.revoked_at.is_(None))))

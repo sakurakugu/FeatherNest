@@ -186,7 +186,6 @@ async def 删除全部设备会话(
     """吊销当前用户的全部原生设备会话。"""
     count = await 吊销全部用户设备会话(
         db,
-        include_credentials=False,
         exclude_session_id=current_session.id if current_session is not None else None,
     )
     logger.info("已退出其他设备登录，保留访问凭证 count=%s", count)

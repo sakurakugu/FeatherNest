@@ -48,6 +48,7 @@ import type {
   MCPClient,
   MCPScope,
   MCPTokenCreateResponse,
+  MCPTokenInfo,
 } from './ai-admin/types'
 
 type AdminTab = 'config' | 'logs' | 'mcp'
@@ -148,6 +149,9 @@ export function AIManage() {
   const [mcpTokenLoading, setMcpTokenLoading] = useState(false)
   const [mcpTokenError, setMcpTokenError] = useState('')
   const [mcpTokenResult, setMcpTokenResult] = useState<MCPTokenCreateResponse | null>(null)
+  const [mcpTokens, setMcpTokens] = useState<MCPTokenInfo[]>([])
+  const [mcpTokensLoading, setMcpTokensLoading] = useState(false)
+  const [mcpRevokingId, setMcpRevokingId] = useState('')
 
   const draftRef = useRef<AIConfigDraft | null>(null)
   draftRef.current = draft
@@ -161,6 +165,10 @@ export function AIManage() {
     if (!logsData) return
     if (logsData.pages > 0 && logPage > logsData.pages) setLogPage(logsData.pages)
   }, [logsData, logPage])
+
+  useEffect(() => {
+    if (tab === 'mcp') void loadMcpTokens()
+  }, [tab])
 
   const toolModules = configData?.modules ?? []
   const modulesError = configData?.modulesError ?? ''
@@ -304,6 +312,21 @@ export function AIManage() {
     })
   }
 
+  async function loadMcpTokens() {
+    void act(async () => {
+      setMcpTokensLoading(true)
+      try {
+        const list = await api<MCPTokenInfo[]>('/auth/mcp/token', 'GET')
+        setMcpTokens(Array.isArray(list) ? list : [])
+      } catch (error) {
+        if (error instanceof Unauthorized) throw error
+        setMcpTokenError(errorText(error, 'MCP 令牌列表加载失败'))
+      } finally {
+        setMcpTokensLoading(false)
+      }
+    })
+  }
+
   function generateMcpToken() {
     if (!mcpDeviceName.trim()) {
       setMcpTokenError('请输入设备名称')
@@ -322,12 +345,34 @@ export function AIManage() {
           mcpTokenPayload(deviceName, scope, modules, Platform.OS, 'mobile'),
         )
         setMcpTokenResult(result)
+        const list = await api<MCPTokenInfo[]>('/auth/mcp/token', 'GET')
+        setMcpTokens(Array.isArray(list) ? list : [])
       } catch (error) {
         if (error instanceof Unauthorized) throw error
         setMcpTokenError(errorText(error, 'MCP 令牌生成失败'))
       } finally {
         setMcpTokenLoading(false)
       }
+    })
+  }
+
+  function revokeMcpToken(item: MCPTokenInfo) {
+    confirm('吊销 MCP 令牌？', `吊销后「${item.name}」将无法继续访问。`, () => {
+      void act(async () => {
+        setMcpRevokingId(item.id)
+        try {
+          await api('/auth/mcp/token/' + item.id, 'DELETE')
+          if (mcpTokenResult?.credential.id === item.id) setMcpTokenResult(null)
+          const list = await api<MCPTokenInfo[]>('/auth/mcp/token', 'GET')
+          setMcpTokens(Array.isArray(list) ? list : [])
+          Alert.alert('MCP 令牌已吊销')
+        } catch (error) {
+          if (error instanceof Unauthorized) throw error
+          Alert.alert('吊销失败', errorText(error, 'MCP 令牌吊销失败'))
+        } finally {
+          setMcpRevokingId('')
+        }
+      })
     })
   }
 
@@ -908,6 +953,34 @@ export function AIManage() {
           </View>
 
           <View style={[s.card, { backgroundColor: c.card }]}>
+            <View style={[s.row, { justifyContent: 'space-between' }]}>
+              <Label bold>已有令牌</Label>
+              <Label>{mcpTokens.length + ' 个有效令牌'}</Label>
+            </View>
+            {mcpTokensLoading && !mcpTokens.length && <Label>正在加载…</Label>}
+            {!mcpTokensLoading && !mcpTokens.length && <Label>暂无有效 MCP 令牌</Label>}
+            {mcpTokens.map((item) => (
+              <Card key={item.id}>
+                <Label bold>{item.name}</Label>
+                <Label>
+                  {(item.scope === 'mcp_full' ? '可读写' : '只读') +
+                    ' · ' +
+                    (item.mcp_modules?.length ? item.mcp_modules.join('、') : '全部模块')}
+                </Label>
+                <Label>{'创建 ' + formatDateTime(item.created_at)}</Label>
+                <Label>{'最近使用 ' + formatDateTime(item.last_used_at)}</Label>
+                <Label>{'过期 ' + formatDateTime(item.expires_at)}</Label>
+                <Button
+                  plain
+                  label={mcpRevokingId === item.id ? '正在吊销…' : '吊销令牌'}
+                  disabled={busy || mcpRevokingId === item.id}
+                  onPress={() => revokeMcpToken(item)}
+                />
+              </Card>
+            ))}
+          </View>
+
+          <View style={[s.card, { backgroundColor: c.card }]}>
             <Label bold>连接地址</Label>
             <Text selectable style={[s.small, { color: c.text }]}>
               {mcpUrl}
@@ -999,9 +1072,9 @@ export function AIManage() {
 
               <View style={[s.card, { backgroundColor: c.card }]}>
                 <Label>{'过期时间：' + formatDateTime(mcpTokenResult.expires_at)}</Label>
-                <Label>会话 ID</Label>
+                <Label>令牌 ID</Label>
                 <Text selectable style={[s.small, { color: c.text }]}>
-                  {mcpTokenResult.session.id}
+                  {mcpTokenResult.credential.id}
                 </Text>
               </View>
             </>

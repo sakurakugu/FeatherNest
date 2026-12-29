@@ -6,16 +6,15 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.device_models import 设备会话范围, 设备会话类型, 用户设备会话, utcnow
-from app.modules.auth.device_schemas import 设备会话信息
-from app.modules.auth.device_service import (
-    创建设备会话,
-    列出指定类型设备会话,
-    按ID吊销指定类型设备会话,
+from app.modules.auth.credential_models import WebDAVCredential
+from app.modules.auth.credential_service import (
+    创建WebDAV凭证 as 创建WebDAV凭证服务,
+    列出WebDAV凭证 as 列出WebDAV凭证服务,
+    吊销WebDAV凭证 as 吊销WebDAV凭证服务,
 )
+from app.modules.auth.device_models import utcnow
 from app.modules.files.folders import (
     get_folder_or_404,
     列出用户文件夹,
@@ -72,27 +71,31 @@ class WebDAV凭证创建响应(BaseModel):
 
     token: str
     expires_at: datetime
-    session: 设备会话信息
+    credential: WebDAV凭证信息
 
 
 def _构建凭证信息(
-    session,
+    credential: WebDAVCredential,
     folder_map: dict[UUID, FileFolder],
 ) -> WebDAV凭证信息:
-    """把设备会话转换成 WebDAV 凭证响应。"""
-    folder = folder_map.get(session.webdav_root_folder_id) if session.webdav_root_folder_id else None
+    """把 WebDAV 凭证转换成响应。"""
+    folder = (
+        folder_map.get(credential.root_folder_id)
+        if credential.root_folder_id is not None
+        else None
+    )
     return WebDAV凭证信息(
-        id=session.id,
-        username=session.device_name,
-        root_folder_id=session.webdav_root_folder_id,
+        id=credential.id,
+        username=credential.username,
+        root_folder_id=credential.root_folder_id,
         root_folder_name=folder.name if folder is not None else None,
         root_folder_path=构建文件夹完整路径(folder_map, folder) if folder is not None else None,
-        root_folder_exposed=bool(session.webdav_expose_root_folder),
-        created_at=session.created_at,
-        last_used_at=session.last_used_at,
-        last_ip=session.last_ip,
-        expires_at=session.expires_at,
-        revoked_at=session.revoked_at,
+        root_folder_exposed=bool(credential.expose_root_folder),
+        created_at=credential.created_at,
+        last_used_at=credential.last_used_at,
+        last_ip=credential.last_ip,
+        expires_at=credential.expires_at,
+        revoked_at=credential.revoked_at,
     )
 
 
@@ -102,14 +105,14 @@ async def 列出WebDAV凭证(
     db: AsyncSession = Depends(get_db),
 ) -> list[WebDAV凭证信息]:
     """列出当前有效的 WebDAV 专用用户。"""
-    sessions = await 列出指定类型设备会话(db, device_type=设备会话类型.webdav)
+    credentials = await 列出WebDAV凭证服务(db)
     folders = await 列出用户文件夹(db, current_user)
     folder_map = {folder.id: folder for folder in folders}
     now = utcnow()
     return [
-        _构建凭证信息(session, folder_map)
-        for session in sessions
-        if session.revoked_at is None and session.expires_at > now
+        _构建凭证信息(credential, folder_map)
+        for credential in credentials
+        if credential.revoked_at is None and credential.expires_at > now
     ]
 
 
@@ -126,81 +129,75 @@ async def 创建WebDAV凭证(
 
     await get_folder_or_404(db, current_user, body.root_folder_id)
 
-    sessions = await 列出指定类型设备会话(db, device_type=设备会话类型.webdav)
+    credentials = await 列出WebDAV凭证服务(db)
     now = utcnow()
-    for session in sessions:
-        if session.revoked_at is not None or session.expires_at <= now:
+    for credential in credentials:
+        if credential.revoked_at is not None or credential.expires_at <= now:
             continue
-        if session.device_name.casefold() == body.username.casefold():
+        if credential.username.casefold() == body.username.casefold():
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="该用户名已被其他 WebDAV 用户使用")
 
-    result = await 创建设备会话(
+    token, credential = await 创建WebDAV凭证服务(
         db,
-        device_name=body.username,
-        device_type=设备会话类型.webdav,
-        scope=设备会话范围.full_client,
+        username=body.username,
+        root_folder_id=body.root_folder_id,
+        expose_root_folder=body.root_folder_exposed,
         last_ip=request.client.host if request.client else None,
         last_user_agent=request.headers.get("user-agent"),
-        webdav_root_folder_id=body.root_folder_id,
-        webdav_expose_root_folder=body.root_folder_exposed,
     )
+    folders = await 列出用户文件夹(db, current_user)
+    folder_map = {folder.id: folder for folder in folders}
     return WebDAV凭证创建响应(
-        token=result.token,
-        expires_at=result.session.expires_at,
-        session=设备会话信息.model_validate(result.session),
+        token=token,
+        expires_at=credential.expires_at,
+        credential=_构建凭证信息(credential, folder_map),
     )
 
 
-@router.patch("/credentials/{session_id}", response_model=WebDAV凭证信息)
+@router.patch("/credentials/{credential_id}", response_model=WebDAV凭证信息)
 async def 修改WebDAV凭证(
-    session_id: UUID,
+    credential_id: UUID,
     body: WebDAV凭证修改请求,
     current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> WebDAV凭证信息:
     """修改 WebDAV 专用用户的入口文件夹与路径暴露方式。"""
-    result = await db.execute(
-        select(用户设备会话).where(
-            用户设备会话.id == session_id,
-            用户设备会话.device_type == 设备会话类型.webdav,
-        )
-    )
-    session = result.scalar_one_or_none()
+    credential = await db.get(WebDAVCredential, credential_id)
     now = utcnow()
-    if session is None or session.revoked_at is not None or session.expires_at <= now:
+    if (
+        credential is None
+        or credential.revoked_at is not None
+        or credential.expires_at <= now
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="WebDAV 访问密码不存在或已失效",
         )
 
     await get_folder_or_404(db, current_user, body.root_folder_id)
-    session.webdav_root_folder_id = body.root_folder_id
-    session.webdav_expose_root_folder = body.root_folder_exposed
+    credential.root_folder_id = body.root_folder_id
+    credential.expose_root_folder = body.root_folder_exposed
     await db.flush()
 
     folders = await 列出用户文件夹(db, current_user)
     folder_map = {folder.id: folder for folder in folders}
     logger.info(
-        "修改 WebDAV 凭证：session_id=%s root_folder_id=%s root_folder_exposed=%s",
-        session.id,
+        "修改 WebDAV 凭证：credential_id=%s root_folder_id=%s root_folder_exposed=%s",
+        credential.id,
         body.root_folder_id,
         body.root_folder_exposed,
     )
-    return _构建凭证信息(session, folder_map)
+    return _构建凭证信息(credential, folder_map)
 
 
-@router.delete("/credentials/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/credentials/{credential_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def 删除WebDAV凭证(
-    session_id: UUID,
+    credential_id: UUID,
     _current_user: 用户 = Depends(获取当前用户),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """吊销指定 WebDAV 专用用户。"""
-    await 按ID吊销指定类型设备会话(
-        db,
-        target_session_id=session_id,
-        device_type=设备会话类型.webdav,
-    )
+    await 吊销WebDAV凭证服务(db, credential_id)
 
 
 __all__ = [

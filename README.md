@@ -251,7 +251,7 @@ docker compose exec backend python -m app.cli.create_owner
 - 前端写操作会自动携带 `X-CSRF-Token`
 - 后端不再提供 refresh token，登录失效后需要重新登录
 - 账号与安全页同时管理浏览器 Cookie 会话和原生设备令牌，可单独退出或批量退出其他登录
-- 修改密码、重置密码、停用账号、删除账号时，会主动撤销已有会话
+- 修改密码、重置密码、停用账号、删除账号时，会主动撤销已有登录会话，访问凭证保持不变
 
 生产环境建议：
 

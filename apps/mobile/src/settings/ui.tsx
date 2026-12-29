@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  Dimensions,
   Modal,
   PanResponder,
   Pressable,
@@ -359,12 +360,18 @@ export function SettingsSelect({
   onChange,
   disabled = false,
   accessibilityLabel,
+  icon,
+  footer,
 }: {
   value: string
   items: string[][]
   onChange: (value: string) => void
   disabled?: boolean
   accessibilityLabel?: string
+  /** 传入图标名时只显示紧凑的小图标按钮，选项仍通过弹出列表选择。 */
+  icon?: string
+  /** 选项列表底部附加内容，例如排序方向与重置操作。 */
+  footer?: React.ReactNode
 }) {
   const { colors: c, dark } = useTheme()
   const [open, setOpen] = useState(false)
@@ -398,24 +405,44 @@ export function SettingsSelect({
         accessibilityState={{ expanded: open, disabled }}
         disabled={disabled}
         onPress={toggle}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 6,
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: open ? c.primary : c.border,
-          backgroundColor: c.card,
-          opacity: disabled ? 0.45 : 1,
-        }}
+        style={
+          icon
+            ? {
+                width: 36,
+                height: 36,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: open ? c.primary : c.border,
+                backgroundColor: c.card,
+                opacity: disabled ? 0.45 : 1,
+              }
+            : {
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: open ? c.primary : c.border,
+                backgroundColor: c.card,
+                opacity: disabled ? 0.45 : 1,
+              }
+        }
       >
-        <Text style={{ flex: 1, color: c.text, fontSize: 14 }}>
-          {current ? current[1] : value || '请选择'}
-        </Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.text} />
+        {icon ? (
+          <Ionicons name={icon as never} size={18} color={open ? c.primary : c.text} />
+        ) : (
+          <>
+            <Text style={{ flex: 1, color: c.text, fontSize: 14 }}>
+              {current ? current[1] : value || '请选择'}
+            </Text>
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.text} />
+          </>
+        )}
       </Pressable>
       <Modal
         transparent
@@ -437,13 +464,18 @@ export function SettingsSelect({
               backgroundColor: 'transparent',
             }}
           />
-          {anchor && (
+          {anchor && (() => {
+            const screenWidth = Dimensions.get('window').width
+            const width = Math.min(Math.max(anchor.width, 160), screenWidth - 16)
+            // 菜单靠近屏幕右边缘时向左收回，避免弹出到屏幕外。
+            const left = Math.max(8, Math.min(anchor.x, screenWidth - width - 8))
+            return (
             <View
               style={{
                 position: 'absolute',
-                left: anchor.x,
+                left,
                 top: anchor.y + anchor.height + 4,
-                width: Math.max(anchor.width, 140),
+                width,
                 maxWidth: '90%',
                 borderWidth: 1,
                 borderColor: c.border,
@@ -498,8 +530,21 @@ export function SettingsSelect({
                   </Pressable>
                 )
               })}
+              {footer ? (
+                <View
+                  style={{
+                    borderTopWidth: 1,
+                    borderTopColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+                    padding: 8,
+                    gap: 6,
+                  }}
+                >
+                  {footer}
+                </View>
+              ) : null}
             </View>
-          )}
+            )
+          })()}
         </View>
       </Modal>
     </>

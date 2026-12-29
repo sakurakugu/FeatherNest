@@ -2,6 +2,7 @@
 
 from app.modules.announcements import models as announcements_models  # noqa: F401
 from app.modules.ai_chat import models as ai_chat_models  # noqa: F401
+from app.modules.auth import credential_models as auth_credential_models  # noqa: F401
 from app.modules.auth import device_models as auth_device_models  # noqa: F401
 from app.modules.articles import models as articles_models  # noqa: F401
 from app.modules.bills import models as bills_models  # noqa: F401

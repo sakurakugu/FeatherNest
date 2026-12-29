@@ -25,22 +25,24 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
     """确认伪造 CSRF、权限提升和暴力登录受到限制。"""
 
     async def test_MCP只读令牌不能用于管理API(self):
-        request = Request({"type": "http", "headers": []})
-        session = SimpleNamespace(scope=设备会话范围.mcp_readonly)
-        with patch("app.shared.auth.device_deps.解析设备会话可选", AsyncMock(return_value=session)):
+        request = Request({"type": "http", "headers": [(b"authorization", b"Bearer mcp-token")]})
+        with patch(
+            "app.shared.auth.device_deps.按令牌获取设备会话",
+            AsyncMock(side_effect=HTTPException(status_code=401)),
+        ), patch("app.shared.auth.device_deps.令牌是有效MCP令牌", AsyncMock(return_value=True)):
             with self.assertRaises(HTTPException) as error:
                 await 从设备令牌可选获取当前用户(request, AsyncMock())
         self.assertEqual(error.exception.status_code, 403)
 
     async def test_WebDAV凭证不能充当设备登录(self):
-        from app.modules.auth.device_models import 设备会话类型
-
-        request = Request({"type": "http", "headers": [(b"authorization", b"Bearer test")]})
-        session = SimpleNamespace(device_type=设备会话类型.webdav, scope=设备会话范围.full_client)
-        with patch("app.shared.auth.device_deps.按令牌获取设备会话", AsyncMock(return_value=session)):
+        request = Request({"type": "http", "headers": [(b"authorization", b"Bearer webdav-password")]})
+        with patch(
+            "app.shared.auth.device_deps.按令牌获取设备会话",
+            AsyncMock(side_effect=HTTPException(status_code=401)),
+        ), patch("app.shared.auth.device_deps.令牌是有效MCP令牌", AsyncMock(return_value=False)):
             self.assertIsNone(await 从设备令牌可选获取当前用户(request, AsyncMock()))
 
-    async def test_修改密码同时撤销网页和设备会话(self):
+    async def test_修改密码只撤销网页和设备会话保留访问凭证(self):
         from app.modules.users.profile import 修改当前用户密码
         user = SimpleNamespace(id="owner", password_hash="old")
         body = SimpleNamespace(current_password="old-password", new_password="new-password")
@@ -52,7 +54,7 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
             db = AsyncMock()
             await 修改当前用户密码(db, user, body)
         revoke_web.assert_awaited_once_with()
-        revoke_devices.assert_awaited_once_with(db, include_credentials=True)
+        revoke_devices.assert_awaited_once_with(db)
 
     def _构建应用(self):
         class 空结果:

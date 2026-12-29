@@ -12,11 +12,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.redis import get_redis
 from app.core.security import 验证密码
-from app.modules.auth.device_models import 设备会话类型, utcnow
-from app.modules.auth.device_service import (
-    按令牌获取设备会话,
-    获取设备会话用户,
-)
+from app.modules.auth.credential_service import 按令牌获取WebDAV凭证
+from app.modules.auth.device_models import utcnow
 from app.modules.files.models import FileFolder
 from app.modules.files.filesystem import 文件入口
 from app.modules.users.common import 获取唯一用户
@@ -118,32 +115,27 @@ async def 获取WebDAV用户(
         raise 构建未认证异常()
 
     # 优先尝试 WebDAV 专用访问密码，用户名必须与该凭证的用户名一致。
-    try:
-        session = await 按令牌获取设备会话(db, password)
-    except HTTPException:
-        session = None
-    if session is not None:
-        if session.device_type != 设备会话类型.webdav:
+    credential = await 按令牌获取WebDAV凭证(db, password)
+    if credential is not None:
+        if username.casefold() != credential.username.casefold():
             raise 构建未认证异常()
-        if username.casefold() != session.device_name.casefold():
-            raise 构建未认证异常()
-        root_folder = await _读取入口文件夹(db, getattr(session, "webdav_root_folder_id", None))
+        root_folder = await _读取入口文件夹(db, credential.root_folder_id)
         if root_folder is None:
             raise 构建未认证异常()
-        session.last_ip = request.client.host if request.client else session.last_ip
-        session.last_user_agent = request.headers.get("user-agent") or session.last_user_agent
-        session.last_used_at = utcnow()
+        credential.last_ip = request.client.host if request.client else credential.last_ip
+        credential.last_user_agent = request.headers.get("user-agent") or credential.last_user_agent
+        credential.last_used_at = utcnow()
         try:
-            user = await 获取设备会话用户(db, session)
+            user = await 获取唯一用户(db)
         except HTTPException as exc:
             raise 构建未认证异常() from exc
         return WebDAV认证主体(
             user=user,
             根=文件入口(
                 folder=root_folder,
-                exposed=bool(getattr(session, "webdav_expose_root_folder", True)),
+                exposed=bool(credential.expose_root_folder),
             ),
-            credential_id=session.id,
+            credential_id=credential.id,
         )
 
     # 没有匹配的专用访问密码时，回退到当前唯一账号的用户名和登录密码（可访问全部文件）。

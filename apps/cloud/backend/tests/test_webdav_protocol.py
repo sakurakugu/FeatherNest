@@ -8,8 +8,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from app.modules.auth.device_models import 设备会话范围, 设备会话类型
-from app.modules.auth.device_service import 构建设备会话过期天数
+from app.shared.kernel.config import settings
 from app.shared.auth.basic import 解析Basic认证
 from app.modules.files.filesystem import 文件入口
 from app.modules.webdav.protocol import (
@@ -101,10 +100,7 @@ class WebDAV协议工具测试(unittest.TestCase):
         self.assertTrue(IfNoneMatch通过("*", None))
 
     def test_WebDAV应用密码有效期单独设置(self) -> None:
-        self.assertEqual(
-            构建设备会话过期天数(设备会话类型.webdav, 设备会话范围.full_client),
-            3650,
-        )
+        self.assertEqual(settings.AUTH_WEBDAV_EXPIRE_DAYS, 3650)
 
     def test_入口文件夹两种路径方式的范围判定(self) -> None:
         folder = SimpleNamespace(id="folder-id", name="备份与同步")

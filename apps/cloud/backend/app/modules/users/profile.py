@@ -42,6 +42,6 @@ async def 修改当前用户密码(
     if body.current_password == body.new_password:
         raise HTTPException(status_code=400, detail="新密码不能与旧密码相同")
     user.password_hash = 哈希密码(body.new_password)
-    await 吊销全部用户设备会话(db, include_credentials=True)
+    await 吊销全部用户设备会话(db)
     await 撤销全部会话()
     await db.flush()

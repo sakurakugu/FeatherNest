@@ -10,7 +10,7 @@ from fastapi import HTTPException, status
 from app.mcp.context import MCP调用上下文
 from app.mcp.operation_log import 记录MCP操作失败, 记录MCP操作成功
 from app.mcp.registry import 获取工具
-from app.modules.auth.device_models import 设备会话范围, 用户设备会话
+from app.modules.auth.credential_models import MCPCredential, MCP权限范围
 from app.modules.users.common import 获取唯一用户
 from app.shared.db.session import async_session_factory
 from app.shared.kernel.logger import get_logger
@@ -18,16 +18,18 @@ from app.shared.kernel.logger import get_logger
 logger = get_logger(__name__)
 
 
-def _是否允许调用(scope: 设备会话范围 | None, permission: str) -> bool:
-    """判断设备权限是否允许调用工具。"""
+def _是否允许调用(scope: MCP权限范围 | str | None, permission: str) -> bool:
+    """判断 MCP 令牌权限是否允许调用工具。"""
+    if isinstance(scope, MCP权限范围):
+        scope = scope.value
     if permission == "readonly":
-        return scope in (设备会话范围.mcp_readonly, 设备会话范围.mcp_full) or scope is None
-    return scope == 设备会话范围.mcp_full or scope is None
+        return scope in (MCP权限范围.readonly.value, MCP权限范围.full.value) or scope is None
+    return scope == MCP权限范围.full.value or scope is None
 
 
 async def 从声明构建MCP上下文(claims: dict[str, Any], *, source: str) -> MCP调用上下文:
     """从 MCP 认证声明构造工具上下文。"""
-    session_id = claims.get("session_id")
+    credential_id = claims.get("credential_id")
 
     async with async_session_factory() as db:
         try:
@@ -35,17 +37,17 @@ async def 从声明构建MCP上下文(claims: dict[str, Any], *, source: str) ->
         except HTTPException:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="账号不存在")
 
-        device_session: 用户设备会话 | None = None
-        if isinstance(session_id, str):
-            device_session = await db.get(用户设备会话, UUID(session_id))
+        mcp_credential: MCPCredential | None = None
+        if isinstance(credential_id, str):
+            mcp_credential = await db.get(MCPCredential, UUID(credential_id))
         modules = (
-            frozenset(device_session.mcp_modules)
-            if device_session is not None and device_session.mcp_modules is not None
+            frozenset(mcp_credential.mcp_modules)
+            if mcp_credential is not None and mcp_credential.mcp_modules is not None
             else None
         )
         return MCP调用上下文(
             user=user,
-            device_session=device_session,
+            device_session=mcp_credential,
             source=source,
             modules=modules,
         )

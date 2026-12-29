@@ -7,7 +7,8 @@ from collections.abc import Iterable
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.device_models import 设备会话范围, 设备会话类型, 用户设备会话
+from app.modules.auth.credential_service import 令牌是有效MCP令牌
+from app.modules.auth.device_models import 设备会话范围, 用户设备会话
 from app.modules.auth.device_service import 按令牌获取设备会话, 获取设备会话用户
 from app.modules.users.models import 用户
 from app.shared.db.session import get_db
@@ -37,12 +38,14 @@ async def 解析设备会话可选(
         return None
 
     try:
-        session = await 按令牌获取设备会话(db, token)
-        # WebDAV 专用密码只用于绑定目录的协议认证。
-        if session.device_type == 设备会话类型.webdav:
-            return None
-        return session
+        return await 按令牌获取设备会话(db, token)
     except HTTPException:
+        # MCP 令牌只用于 MCP 接口，不能当作设备登录使用。
+        if await 令牌是有效MCP令牌(db, token):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="MCP 令牌仅允许访问 MCP 接口",
+            ) from None
         return None
 
 

@@ -32,6 +32,8 @@ from app.shared.db.session import Base, get_db
 from app.shared.auth.deps import 获取当前用户
 from app.modules.auth.credentials_api import router as credentials_router
 from app.modules.auth.device_api import router as device_router
+from app.modules.auth.credential_models import MCP权限范围
+from app.modules.auth.credential_service import 创建MCP令牌, 创建WebDAV凭证
 from app.modules.auth.device_models import 设备会话类型, 设备会话范围
 from app.modules.auth.device_service import 创建设备会话
 from app.modules.auth.mcp_api import router as mcp_router
@@ -618,16 +620,26 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
             self.app.include_router(router, prefix="/api/v1")
         async with self.sessions() as db:
             sessions = {}
-            for kind in ("desktop", "phone", "webdav", "mcp"):
+            for kind in ("desktop", "phone"):
                 result = await 创建设备会话(
                     db,
                     device_name=kind,
                     device_type=设备会话类型(kind),
-                    scope=设备会话范围.mcp_readonly if kind == "mcp" else 设备会话范围.full_client,
-                    webdav_root_folder_id=self.folder.id if kind == "webdav" else None,
-                    mcp_modules=["files"] if kind == "mcp" else None,
+                    scope=设备会话范围.full_client,
                 )
                 sessions[kind] = result.session
+            await 创建WebDAV凭证(
+                db,
+                username="webdav",
+                root_folder_id=self.folder.id,
+                expose_root_folder=True,
+            )
+            await 创建MCP令牌(
+                db,
+                name="mcp",
+                scope=MCP权限范围.readonly,
+                mcp_modules=["files"],
+            )
             await db.commit()
         self.app.dependency_overrides[获取当前设备会话可选] = lambda: sessions["phone"]
         await self.开启仓库()
@@ -672,6 +684,23 @@ class 文件协议测试(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(row["revoked_at"] for row in history))
         self.assertEqual((await self.client.get(info, auth=self.auth)).status_code, 401)
         self.assertEqual((await self.s3("GET", "demo.txt")).status_code, 403)
+
+    async def test_MCP令牌支持多个且可分别吊销(self):
+        self.app.include_router(mcp_router, prefix="/api/v1")
+        base = "/api/v1/auth/mcp/token"
+        first = await self.client.post(base, json={"name": "电脑端", "scope": "mcp_readonly"})
+        second = await self.client.post(base, json={"name": "手机端", "scope": "mcp_full"})
+        self.assertEqual(first.status_code, 201, first.text)
+        self.assertEqual(second.status_code, 201, second.text)
+        first_data = first.json()
+        second_data = second.json()
+        self.assertNotEqual(first_data["token"], second_data["token"])
+        listed = (await self.client.get(base)).json()
+        self.assertEqual({item["name"] for item in listed}, {"电脑端", "手机端"})
+        revoked = await self.client.delete(base + "/" + first_data["credential"]["id"])
+        self.assertEqual(revoked.status_code, 204)
+        remaining = (await self.client.get(base)).json()
+        self.assertEqual([item["name"] for item in remaining], ["手机端"])
 
     async def test_Git令牌名称即用户名(self):
         await self.开启仓库()
