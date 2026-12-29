@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.cache/
 # 测试只在本地/CI 跑，不打进运行时镜像
 tests/
 .dockerignore

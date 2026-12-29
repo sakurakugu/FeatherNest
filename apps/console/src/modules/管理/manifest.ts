@@ -1,9 +1,15 @@
 import type { AppModule } from '@feathernest/app-core'
-import { Bell, ChatDotRound, Clock, Link, Message, Setting, View } from '@element-plus/icons-vue'
+import { Bell, ChatDotRound, Clock, Coin, Link, Message, Setting, View } from '@element-plus/icons-vue'
 
 export default {
   id: '管理',
   routes: [
+    {
+      path: 'backups',
+      name: 'BackupsManage',
+      component: () => import('./dashboard/pages/数据备份页面.vue'),
+      meta: { title: '数据备份' },
+    },
     {
       path: 'search',
       name: 'DashboardSearch',
@@ -66,6 +72,7 @@ export default {
     },
   ],
   navigation: [
+    { routeName: 'BackupsManage', label: '数据备份', icon: Coin, order: 6.5 },
     { routeName: 'ScheduledTasksManage', label: '定时任务', icon: Clock, order: 18 },
     { routeName: 'VisitorAccessManage', label: '访问记录', icon: View, order: 7.5 },
     { routeName: 'DashboardSettings', label: '系统设置', icon: Setting, order: 6 },

@@ -1,21 +1,22 @@
 package com.sakurakugu.feathernest
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import com.sakurakugu.feathernest.push.PhonePushService
 
 class PhonePackage : ReactPackage {
@@ -82,9 +83,20 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     }
 
     private var picker: Promise? = null
+    private var scanPromise: Promise? = null
     private var decode = false
     private val listener = object : BaseActivityEventListener() {
         override fun onActivityResult(activity: android.app.Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+            if (requestCode == 6242) {
+                val result = scanPromise ?: return
+                scanPromise = null
+                if (resultCode == android.app.Activity.RESULT_OK) {
+                    result.resolve(data?.getStringExtra("value"))
+                } else {
+                    result.resolve(null)
+                }
+                return
+            }
             if (requestCode != 6241) return
             val result = picker ?: return
             picker = null
@@ -141,60 +153,31 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     @ReactMethod
     fun scan(promise: Promise) {
         val activity = ctx.currentActivity ?: return promise.reject("SCAN","请在前台扫码")
-        activity.runOnUiThread {
-            // 小米国内版等设备没有可用的 Google Play 服务，GMS 扫码会一直不回调，
-            // 导致界面一直处于不可点击的等待状态。先做可用性检查并用超时兜底。
-            val available = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(activity)
-            if (available != ConnectionResult.SUCCESS) {
-                promise.reject("SCAN", "当前设备没有可用的 Google Play 服务，请改用“从图片识别”或粘贴二维码内容")
-                return@runOnUiThread
-            }
-            var settled = false
-            val main = Handler(Looper.getMainLooper())
-            val timeout = Runnable {
-                if (!settled) {
-                    settled = true
-                    promise.reject("SCAN", "扫码服务没有响应，请改用“从图片识别”或粘贴二维码内容")
-                }
-            }
-            main.postDelayed(timeout, 8000)
-            try {
-                GmsBarcodeScanning.getClient(activity).startScan()
-                    .addOnSuccessListener {
-                        if (!settled) {
-                            settled = true
-                            main.removeCallbacks(timeout)
-                            promise.resolve(it.rawValue)
-                        }
-                    }
-                    .addOnCanceledListener {
-                        if (!settled) {
-                            settled = true
-                            main.removeCallbacks(timeout)
-                            promise.resolve(null)
-                        }
-                    }
-                    .addOnFailureListener {
-                        if (!settled) {
-                            settled = true
-                            main.removeCallbacks(timeout)
-                            promise.reject("SCAN", "扫码服务不可用，可粘贴二维码内容", it)
-                        }
-                    }
-            } catch (e: Exception) {
-                if (!settled) {
-                    settled = true
-                    main.removeCallbacks(timeout)
-                    promise.reject("SCAN", "扫码服务不可用，可粘贴二维码内容", e)
-                }
-            }
+        if (scanPromise != null) return promise.reject("BUSY","正在扫码")
+        scanPromise = promise
+        try {
+            activity.startActivityForResult(Intent(activity, ScanActivity::class.java), 6242)
+        } catch(e: Exception) {
+            scanPromise = null
+            promise.reject("SCAN","无法打开扫码界面",e)
         }
     }
 
     @ReactMethod
     fun settings(promise: Promise) {
         try {
-            ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // 开发版和正式版可同时安装，优先定位到当前应用。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                intent.data = Uri.fromParts("package", ctx.packageName, null)
+            }
+            try {
+                ctx.startActivity(intent)
+            } catch (e: ActivityNotFoundException) {
+                if (intent.data == null) throw e
+                Log.i("NestPhone", "系统不支持单独设置使用情况访问，打开应用列表")
+                ctx.startActivity(intent.setData(null))
+            }
             promise.resolve(null)
         } catch(e: Exception) { promise.reject("SETTINGS","无法打开使用情况设置",e) }
     }
@@ -228,11 +211,22 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     fun usage(start: Double, promise: Promise) {
         try {
             val ops = ctx.getSystemService(AppOpsManager::class.java)
-            if (ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) != AppOpsManager.MODE_ALLOWED) {
+            val mode = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+            // 与系统使用统计服务一致，只有默认模式才由包权限决定，显式拒绝始终生效。
+            val granted = when (mode) {
+                AppOpsManager.MODE_ALLOWED -> true
+                AppOpsManager.MODE_DEFAULT ->
+                    ctx.checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
+                else -> false
+            }
+            Log.d("NestPhone", "使用情况访问：包名=${ctx.packageName}，模式=$mode，已授权=$granted")
+            if (!granted) {
                 promise.resolve(null)
                 return
             }
-            val events = ctx.getSystemService(UsageStatsManager::class.java).queryEvents(start.toLong(), System.currentTimeMillis())
+            val events = ctx.getSystemService(UsageStatsManager::class.java)
+                .queryEvents(start.toLong(), System.currentTimeMillis())
+                ?: error("系统使用统计暂不可用")
             val event = UsageEvents.Event()
             val result = Arguments.createArray()
             while(events.hasNextEvent()){
@@ -246,7 +240,11 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
                     }
                 }
             }
+            Log.d("NestPhone", "本次采集屏幕使用事件 ${result.size()} 条")
             promise.resolve(result)
-        } catch(e: Exception) { promise.reject("USAGE","读取屏幕使用事件失败",e) }
+        } catch(e: Exception) {
+            Log.e("NestPhone", "读取屏幕使用事件失败", e)
+            promise.reject("USAGE","读取屏幕使用事件失败",e)
+        }
     }
 }

@@ -94,7 +94,10 @@ class 认证安全测试(unittest.IsolatedAsyncioTestCase):
             "app.bootstrap.middleware.记录请求事件", AsyncMock()
         ), TestClient(self._构建应用()) as client:
             client.cookies.set("session_id", "expired")
-            self.assertEqual(client.post("/write").status_code, 401)
+            response = client.post("/write")
+            self.assertEqual(response.status_code, 401)
+            cleared = response.headers.get_list("set-cookie")
+            self.assertTrue(any("session_id=" in header and "Max-Age=0" in header for header in cleared))
 
     def test_无Cookie请求仍能使用设备鉴权(self):
         with patch("app.bootstrap.middleware.记录请求事件", AsyncMock()), TestClient(self._构建应用()) as client:

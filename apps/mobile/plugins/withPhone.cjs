@@ -13,6 +13,7 @@ module.exports = (config) => {
       ...(config.android.permissions || []),
       ...[
         'POST_NOTIFICATIONS',
+        'CAMERA',
         'ACCESS_NETWORK_STATE',
         'PACKAGE_USAGE_STATS',
         'FOREGROUND_SERVICE',
@@ -39,12 +40,30 @@ module.exports = (config) => {
         },
       ],
     })
+    const scanName = pkg + '.ScanActivity'
+    app.activity = (app.activity || []).filter((x) => x.$['android:name'] !== scanName)
+    app.activity.push({
+      $: {
+        'android:name': scanName,
+        'android:exported': 'false',
+        'android:theme': '@style/AppTheme',
+        'android:screenOrientation': 'portrait',
+      },
+    })
     return c
   })
   withAppBuildGradle(config, (c) => {
-    if (!c.modResults.contents.includes('play-services-code-scanner'))
-      c.modResults.contents +=
-        "\ndependencies { implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'; implementation 'com.google.mlkit:barcode-scanning:17.3.0' }\n"
+    const deps = [
+      "implementation 'com.google.mlkit:barcode-scanning:17.3.0'",
+      "implementation 'androidx.camera:camera-core:1.5.2'",
+      "implementation 'androidx.camera:camera-camera2:1.5.2'",
+      "implementation 'androidx.camera:camera-lifecycle:1.5.2'",
+      "implementation 'androidx.camera:camera-view:1.5.2'",
+    ]
+    for (const dep of deps) {
+      if (!c.modResults.contents.includes(dep))
+        c.modResults.contents += `\ndependencies { ${dep} }\n`
+    }
     return c
   })
   withMainApplication(config, (c) => {
@@ -64,6 +83,7 @@ module.exports = (config) => {
       const out = path.join(base, 'java', ...pkg.split('.'))
       fs.mkdirSync(path.join(out, 'push'), { recursive: true })
       fs.copyFileSync(path.join(__dirname, 'PhonePackage.kt'), path.join(out, 'PhonePackage.kt'))
+      fs.copyFileSync(path.join(__dirname, 'ScanActivity.kt'), path.join(out, 'ScanActivity.kt'))
       for (const file of ['PhoneNotifications.java', 'PhonePushService.java']) {
         const src = fs.readFileSync(
           path.join(native, 'push', file),
@@ -76,7 +96,7 @@ module.exports = (config) => {
       }
       for (const icon of fs
         .readdirSync(path.join(native, 'drawable'))
-        .filter((x) => x.startsWith('ic_push_')))
+        .filter((x) => x.startsWith('ic_push_') || x.startsWith('ic_scan_')))
         fs.copyFileSync(
           path.join(native, 'drawable', icon),
           path.join(base, 'res/drawable', icon),

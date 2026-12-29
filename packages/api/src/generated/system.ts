@@ -2448,6 +2448,70 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/system/backups/r2': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_get']
+    put: operations['\u4FDD\u5B58\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_put']
+    post?: never
+    delete: operations['\u6E05\u9664\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/system/backups': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u5907\u4EFD\u5386\u53F2_api_v1_system_backups_get']
+    put?: never
+    post: operations['\u53D1\u8D77\u5907\u4EFD_api_v1_system_backups_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/system/backups/{job_id}/download': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u4E0B\u8F7D\u5907\u4EFD_api_v1_system_backups__job_id__download_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/system/backups/{job_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete: operations['\u5220\u9664\u5907\u4EFD\u8BB0\u5F55_api_v1_system_backups__job_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/widget/summary': {
     parameters: {
       query?: never
@@ -3930,6 +3994,22 @@ export interface components {
       spaces: components['schemas']['SpaceRead'][]
       supported: string[]
       pending: string[]
+    }
+    'R2__-Input': {
+      account_id: string
+      jurisdiction?: 'default' | 'eu' | 'fedramp'
+      bucket: string
+      prefix?: string
+      access_key_id: string
+      secret_access_key?: string
+    }
+    'R2__-Output': {
+      account_id: string
+      jurisdiction: 'default' | 'eu' | 'fedramp'
+      bucket: string
+      prefix: string
+      access_key_id: string
+      has_secret: boolean
     }
     RecurrenceType:
       | 'none'
@@ -5523,6 +5603,21 @@ export interface components {
       show_button_in_post?: boolean
       methods?: components['schemas']['app__modules__sponsor__schemas______-Output'][]
       updated_at?: string | null
+    }
+    app__modules__system__backup______: {
+      id: string
+      target: 'local' | 'r2'
+      started_at: string
+      finished_at: string | null
+      status: 'running' | 'success' | 'failed'
+      message: string
+      object_count: number
+      size: number
+      sha256: string
+      location: string
+    }
+    app__modules__system__backup_api________: {
+      target: 'local' | 'r2'
     }
     app__modules__system__schemas__SSG______2: {
       configured: boolean
@@ -11109,6 +11204,175 @@ export interface operations {
         content: {
           'application/json': components['schemas']['app__modules__system__schemas__SSG______3']
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['R2__-Output'] | null
+        }
+      }
+    }
+  }
+  '\u4FDD\u5B58\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['R2__-Input']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u6E05\u9664\u5907\u4EFD\u914D\u7F6E_api_v1_system_backups_r2_delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  '\u5907\u4EFD\u5386\u53F2_api_v1_system_backups_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__system__backup______'][]
+        }
+      }
+    }
+  }
+  '\u53D1\u8D77\u5907\u4EFD_api_v1_system_backups_post': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__system__backup_api________']
+      }
+    }
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__system__backup______']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u4E0B\u8F7D\u5907\u4EFD_api_v1_system_backups__job_id__download_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        job_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u5220\u9664\u5907\u4EFD\u8BB0\u5F55_api_v1_system_backups__job_id__delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        job_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

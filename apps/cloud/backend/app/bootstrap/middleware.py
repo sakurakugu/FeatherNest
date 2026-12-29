@@ -18,7 +18,7 @@ from starlette.responses import JSONResponse, Response
 from app.modules.files.errors import FileError
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.modules.auth.cookies import 从请求获取会话ID
+from app.modules.auth.cookies import 清除认证Cookie, 从请求获取会话ID
 from app.modules.auth.sessions import get_session
 from app.modules.auth.rate_limit import 登录限流器 as limiter
 from app.modules.system.monitoring import SLOW_REQUEST_THRESHOLD_MS, 记录请求事件
@@ -29,6 +29,16 @@ from app.shared.kernel.validation import 请求校验异常处理器
     "/api/health",
     "/api/v1/health",
     "/api/v1/system/status",
+})
+
+# 公开登录入口允许携带失效 Cookie 继续访问，由具体路由决定是否需要登录。
+公开认证写路径 = frozenset({
+    "/api/v1/auth/login",
+    "/api/v1/auth/qr/start",
+    "/api/v1/auth/qr/poll",
+    "/api/v1/auth/qr/inspect",
+    "/api/v1/auth/qr/approve",
+    "/api/v1/auth/dev-login",
 })
 
 
@@ -98,25 +108,48 @@ def 注册中间件(app: FastAPI, *, app_logger: Logger) -> None:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        """对携带登录 Session 的写操作执行 CSRF 校验。"""
+        """对携带登录 Session 的写操作执行 CSRF 校验，并清理失效 Cookie。"""
         if request.url.path in {"/dav", "/s3"} or request.url.path.startswith(("/dav/", "/s3/")):
-            return await call_next(request)
-        if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             return await call_next(request)
 
         session_id = 从请求获取会话ID(request)
         if session_id is None:
             return await call_next(request)
 
+        if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+            response = await call_next(request)
+            if response.status_code == 401:
+                清除认证Cookie(response)
+            return response
+
+        last_ip = request.client.host if request.client else None
+        last_user_agent = request.headers.get("user-agent")
+        if request.url.path in 公开认证写路径:
+            session = await get_session(
+                session_id,
+                last_ip=last_ip,
+                last_user_agent=last_user_agent,
+            )
+            response = await call_next(request)
+            if session is None:
+                清除认证Cookie(response)
+            return response
+
         csrf_cookie = request.cookies.get(settings.AUTH_CSRF_COOKIE_NAME)
         csrf_header = request.headers.get(settings.AUTH_CSRF_HEADER_NAME)
         session = await get_session(
             session_id,
-            last_ip=request.client.host if request.client else None,
-            last_user_agent=request.headers.get("user-agent"),
+            last_ip=last_ip,
+            last_user_agent=last_user_agent,
         )
         if session is None:
-            return Response(status_code=401, content='{"detail":"登录已失效"}', media_type="application/json")
+            response = Response(
+                status_code=401,
+                content='{"detail":"登录已失效"}',
+                media_type="application/json",
+            )
+            清除认证Cookie(response)
+            return response
         if (
             not csrf_cookie or not csrf_header
             or not secrets.compare_digest(csrf_header.encode(), session.csrf_token.encode())

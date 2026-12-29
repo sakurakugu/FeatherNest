@@ -24,7 +24,7 @@ import { Accounts } from './Accounts'
 import { Usage } from './Usage'
 import { BlogManage } from './BlogManage'
 import { Settings } from './settings/Settings'
-import { Scan, usePush } from './Devices'
+import { usePush, useScanLogin } from './Devices'
 import { Files } from './Files'
 import { FilesProtocols } from './FilesProtocols'
 import { MediaManage } from './MediaManage'
@@ -80,7 +80,6 @@ const FEATURE_ICONS: Record<Feature, string> = {
   'AI 管理': 'sparkles-outline',
   数据统计: 'stats-chart-outline',
   '账号与安全': 'shield-checkmark-outline',
-  扫码登录: 'qr-code-outline',
   手机使用: 'phone-portrait-outline',
   推送管理: 'paper-plane-outline',
   系统设置: 'options-outline',
@@ -133,8 +132,6 @@ function Module({ name, open }: { name: Feature; open: (name: Feature) => void }
       return <Stats />
     case '账号与安全':
       return <Accounts />
-    case '扫码登录':
-      return <Scan />
     case '手机使用':
       return <Usage />
     case '推送管理':
@@ -218,6 +215,24 @@ function Tabs() {
   )
 }
 
+/** 扫码图标：四角取景框中间加一条横线。 */
+function ScanIcon({ color, size }: { color: string; size: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name="scan-outline" color={color} size={size} />
+      <View
+        style={{
+          position: 'absolute',
+          width: size * 0.55,
+          height: Math.max(1, size * 0.06),
+          borderRadius: 2,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  )
+}
+
 /** 「我的」页右上角的小方形图标按钮。 */
 function TopButton({
   icon,
@@ -247,7 +262,11 @@ function TopButton({
         opacity: pressed ? 0.55 : 1,
       })}
     >
-      <Ionicons name={icon as never} color={c.primary} size={20} />
+      {icon === 'scan-outline' ? (
+        <ScanIcon color={c.primary} size={20} />
+      ) : (
+        <Ionicons name={icon as never} color={c.primary} size={20} />
+      )}
     </Pressable>
   )
 }
@@ -286,7 +305,11 @@ function EntryRow({
         borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
       })}
     >
-      <Ionicons name={icon as never} color={c.primary} size={19} />
+      {icon === 'scan-outline' ? (
+        <ScanIcon color={c.primary} size={19} />
+      ) : (
+        <Ionicons name={icon as never} color={c.primary} size={19} />
+      )}
       <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
       <Ionicons name="chevron-forward" color={withAlpha(hue, dark ? 15 : 25, dark ? 92 : 12, 0.45)} size={18} />
     </Pressable>
@@ -384,6 +407,7 @@ function ProfileStats({ refreshSignal }: { refreshSignal: number }) {
 function Profile() {
   const { colors: c, dark } = useTheme()
   const { session, signedIn, requireLogin } = useService()
+  const { scan: startScan } = useScanLogin()
   const open = useOpen()
   const { dark: isDark, hue, setMode } = useAppearance()
   const signOut = useContext(SignOutContext)
@@ -411,7 +435,7 @@ function Profile() {
       requireLogin()
       return
     }
-    open('扫码登录')
+    startScan()
   }
 
   function handleRefresh() {
@@ -442,7 +466,7 @@ function Profile() {
             marginBottom: 4,
           }}
         >
-          <TopButton icon="qr-code-outline" label="扫码登录" onPress={handleScan} />
+          <TopButton icon="scan-outline" label="扫码登录" onPress={handleScan} />
           <TopButton
             icon={isDark ? 'sunny-outline' : 'moon-outline'}
             label={isDark ? '切换到日间模式' : '切换到夜间模式'}

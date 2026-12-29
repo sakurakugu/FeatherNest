@@ -7,7 +7,7 @@ React Native + Expo，优先验证 Android 的状态栏、键盘、返回手势�
 在仓库根目录执行 `python tools/1.启动项目.py --phone`（旧别名 `--mobile` 仍可用）。首次启动会独立安装依赖，通过 Expo 生成 Android 工程并运行。需要 Node.js 24、Android SDK、JDK 17~25（默认使用当前 `JAVA_HOME`，例如 JDK 25）和已连接的设备或模拟器。启动脚本会在 Android SDK 缺少 CMake 3.31.6 及以上版本时自动安装官方包（AGP 默认的 CMake 3.22.1 内置 Ninja 不支持 Windows 长路径）。生成的工程不入库，平台配置在 app.json 维护，CMake 版本由 `plugins/withCmakeVersion.cjs` 选择：优先用 Android SDK 中已安装的最高兼容版本（≥ 3.31.6 且主版本 ≤ 4），可用 `EXPO_ANDROID_CMAKE_VERSION` 覆盖。仅启动 Metro 可加 `--metro`。手机端使用端口 5174。
 
 - 模拟器访问本机开发后端可用 `http://10.0.2.2:8000`，真机调试启动脚本会自动执行 `adb reverse tcp:8000 tcp:8000`，登录页默认地址为 `http://127.0.0.1:8000/api/v1`。
-- 线上填 HTTPS 地址，自动补齐 /api/v1。开发者快捷登录仅用于本机开发后端。Android 登录按云端配置加载人机验证。扫码支持 Google 扫码服务、相册本地识别与粘贴二维码内容。
+- 线上填 HTTPS 地址，自动补齐 /api/v1。开发者快捷登录仅用于本机开发后端。Android 登录按云端配置加载人机验证。扫码使用应用内相机界面，支持手电筒和前后摄像头切换。
 
 ## 移动端模块
 

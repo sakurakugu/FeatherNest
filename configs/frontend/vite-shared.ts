@@ -128,6 +128,11 @@ export function createFrontendServerConfig(workspaceRoot: string) {
   return {
     fs: {
       allow: [workspaceRoot],
+      // 保留 Vite 默认的敏感文件限制，并排除后端的本地备份和临时归档。
+      deny: [
+        '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml',
+        '**/.git/**', '**/backups/**',
+      ],
     },
     proxy: {
       '/api': {

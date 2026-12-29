@@ -75,12 +75,14 @@ services:
       STORAGE_CA_CERT: ${STORAGE_CA_CERT-/certs/public.crt}
       APP_TIMEZONE: Asia/Shanghai
       SCHEDULED_TASKS_DIR: /data/scheduled-tasks
+      BACKUP_DIR: /data/backups
       SSG_SERVICE_URL: ${SSG_SERVICE_URL:-http://ssg:9100}
       SSG_SERVICE_TOKEN: ${SSG_SERVICE_TOKEN:-}
     volumes:
       - ./minio-certs/public.crt:/certs/public.crt:ro
       - ../blog/public/banner:/app/banner:ro
       - scheduledtasks:/data/scheduled-tasks
+      - ../../backups/admin:/data/backups
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

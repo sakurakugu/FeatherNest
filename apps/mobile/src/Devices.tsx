@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect } from 'react'
 import { Alert, AppState, Linking, NativeModules, PermissionsAndroid, Platform } from 'react-native'
 import Storage from '@react-native-async-storage/async-storage'
-import { Button, Field } from './ui'
 import { Page, Card, Label, useService, confirm } from './parts'
 import { qrToken } from './features'
 import type { Session } from './cloud'
@@ -73,17 +72,13 @@ export async function setPushEnabled(s: Session, enabled: boolean) {
   return true
 }
 
-export function Scan() {
+/** 扫码登录：直接打开原生扫码界面，确认后完成登录，不再经过中间页面。 */
+export function useScanLogin() {
   const { busy, api, act, session } = useService()
-  const [text, set] = useState('')
-  function inspect(mode: string) {
+  function scan() {
+    if (!phone) return
     void act(async () => {
-      const value =
-        mode === 'paste'
-          ? text.trim()
-          : mode === 'scan'
-            ? await phone.scan()
-            : await phone.pick('qr')
+      const value = await phone.scan()
       if (!value) return
       const cap = await api<AuthCapabilities>('/auth/capabilities')
       const token = qrToken(value, cap.qr_login.scheme_prefix)
@@ -103,28 +98,10 @@ export function Scan() {
         () =>
           void act(async () => {
             await api('/auth/qr/approve', 'POST', { token })
-            set('')
             Alert.alert('登录已确认')
           }),
       )
     })
   }
-  return (
-    <Page>
-      {!!phone && (
-        <>
-          <Button label="扫描登录二维码" disabled={busy} onPress={() => inspect('scan')} />
-          <Button label="从图片识别" plain disabled={busy} onPress={() => inspect('file')} />
-        </>
-      )}
-      <Field
-        placeholder="粘贴栖羽登录二维码内容"
-        autoCapitalize="none"
-        autoCorrect={false}
-        value={text}
-        onChangeText={set}
-      />
-      <Button label="查看登录请求" disabled={busy || !text} onPress={() => inspect('paste')} />
-    </Page>
-  )
+  return { busy, scan }
 }

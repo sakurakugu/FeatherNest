@@ -395,6 +395,7 @@ def 启动开发版(use_venv: bool) -> None:
         # "WATCHFILES_FORCE_POLLING": "true",
         # "WATCHFILES_POLL_DELAY_MS": "300",
         "DATABASE_URL": database_url,
+        "BACKUP_DIR": str(ROOT_DIR / "backups" / "admin"),
         "REDIS_URL": "redis://127.0.0.1:6379/0",
         "STORAGE_ENDPOINT": "127.0.0.1:9000" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_ENDPOINT", "127.0.0.1:9000"),
         "STORAGE_ACCESS_KEY": minio_key,

@@ -1,3 +1,13 @@
+# 从数据库同版镜像提取 pg_dump，用独立的 musl 加载器避免覆盖后端的系统库。
+FROM postgres:18.6-alpine AS pg-client
+RUN set -eu; \
+    mkdir /pg; \
+    cp /usr/local/bin/pg_dump /pg/; \
+    cp -L /lib/ld-musl-*.so.1 /pg/loader; \
+    ldd /pg/pg_dump | awk '/=> \/.*\.so/ {print $3}' | xargs -n1 cp -L -t /pg; \
+    printf '%s\n' '#!/bin/sh' 'exec /opt/pg/loader --library-path /opt/pg /opt/pg/pg_dump "$@"' > /pg/launch; \
+    chmod +x /pg/launch
+
 FROM python:3.14.8-slim AS runtime-base
 
 WORKDIR /app
@@ -28,6 +38,8 @@ RUN pip install --prefix=/install --no-compile --no-cache-dir --retries 5 --time
     -i https://mirrors.tencent.com/pypi/simple -r requirements.txt
 
 FROM runtime-base AS backend
+COPY --from=pg-client /pg /opt/pg
+RUN ln -s /opt/pg/launch /usr/local/bin/pg_dump && pg_dump --version
 COPY --from=dependencies /install/ /usr/local/
 COPY . .
 

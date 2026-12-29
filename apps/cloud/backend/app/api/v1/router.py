@@ -39,6 +39,7 @@ from app.modules.scheduled_tasks.api import router as scheduled_tasks_router
 from app.modules.stats.api import router as stats_router
 from app.modules.sponsor.api import router as sponsor_router
 from app.modules.system.banner_api import router as banner_router
+from app.modules.system.backup_api import router as backup_router
 from app.modules.system.api import router as admin_router
 from app.modules.todos.api import router as todos_router
 from app.modules.users.api import router as users_router
@@ -77,6 +78,7 @@ def register_v1_routers(app: FastAPI, *, include_dev_auth: bool) -> None:
         media_router,
         stats_router,
         admin_router,
+        backup_router,
         widget_router,
         announcements_router,
         friend_links_router,
