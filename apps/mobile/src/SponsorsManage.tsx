@@ -487,6 +487,11 @@ export function SponsorsManage() {
         <Sheet
           title={methodDraft.index === null ? '新增赞赏方式' : '编辑赞赏方式'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : methodDraft.index === null ? '添加' : '保存',
+            onPress: submitMethod,
+            disabled: busy || !methodDraft.name.trim(),
+          }}
           close={() => {
             if (!busy) setMethodDraft(null)
           }}
@@ -576,17 +581,17 @@ export function SponsorsManage() {
               thumbColor={c.card}
             />
           </View>
-          <Button
-            label={busy ? '保存中…' : methodDraft.index === null ? '添加方式' : '保存修改'}
-            disabled={busy || !methodDraft.name.trim()}
-            onPress={submitMethod}
-          />
         </Sheet>
       ) : null}
       {recordDraft ? (
         <Sheet
           title={recordDraft.id ? '编辑打赏记录' : '添加打赏记录'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : recordDraft.id ? '保存' : '添加',
+            onPress: submitRecord,
+            disabled: busy || !recordDraft.name.trim(),
+          }}
           close={() => {
             if (!busy) setRecordDraft(null)
           }}
@@ -626,11 +631,6 @@ export function SponsorsManage() {
             maxLength={10}
             keyboardType="numeric"
             editable={!busy}
-          />
-          <Button
-            label={busy ? '保存中…' : recordDraft.id ? '保存修改' : '添加记录'}
-            disabled={busy || !recordDraft.name.trim()}
-            onPress={submitRecord}
           />
         </Sheet>
       ) : null}

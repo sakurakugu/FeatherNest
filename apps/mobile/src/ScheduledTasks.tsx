@@ -935,6 +935,11 @@ export function ScheduledTasks() {
         <Sheet
           title={taskDraft.id ? '编辑任务' : '新建任务'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveTaskDraft,
+            disabled: busy,
+          }}
           close={() => setTaskDraft(null)}
         >
           <Label>脚本、调度与通知配置</Label>
@@ -1194,7 +1199,6 @@ export function ScheduledTasks() {
             脚本文件、依赖缓存和运行日志保存在持久数据卷；任务不设执行超时，退出码 0
             表示成功。脚本具有后端进程的系统权限，请仅运行自己信任的脚本。
           </Label>
-          <Button label="保存任务" disabled={busy} onPress={saveTaskDraft} />
         </Sheet>
       )}
 
@@ -1202,6 +1206,15 @@ export function ScheduledTasks() {
         <Sheet
           title="脚本文件"
           busy={busy}
+          action={
+            fileDraft
+              ? {
+                  label: busy ? '保存中…' : '保存',
+                  onPress: saveScriptContent,
+                  disabled: busy,
+                }
+              : undefined
+          }
           close={() => {
             setScriptsOpen(false)
             setNewScriptPath(null)
@@ -1279,7 +1292,6 @@ export function ScheduledTasks() {
                   fontSize: 13,
                 }}
               />
-              <Button label="保存文件" disabled={busy} onPress={saveScriptContent} />
             </>
           )}
         </Sheet>

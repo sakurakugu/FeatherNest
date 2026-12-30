@@ -56,7 +56,20 @@ export function FolderPickerSheet({
   }
 
   return (
-    <Sheet title={title} busy={busy} close={onClose}>
+    <Sheet
+      title={title}
+      busy={busy}
+      action={{
+        label: '选择',
+        onPress: () => {
+          if (!current || !data) return
+          onPick({ folderId: current, path })
+          onClose()
+        },
+        disabled: loading || busy || !data || !current,
+      }}
+      close={onClose}
+    >
       <Label>当前目录：{path}</Label>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         {crumbs.map((item, index) => (
@@ -142,15 +155,6 @@ export function FolderPickerSheet({
           <Text style={{ color: c.text, fontSize: 16 }}>进入目录：{folder.name}</Text>
         </Pressable>
       ))}
-      <Button
-        disabled={loading || busy || !data || !current}
-        label={current ? '选择当前文件夹' : '请进入具体文件夹'}
-        onPress={() => {
-          if (!current || !data) return
-          onPick({ folderId: current, path })
-          onClose()
-        }}
-      />
       <Label>入口必须是具体文件夹，根目录不能作为入口。</Label>
       {!!error && (
         <Button plain label="回到根目录" onPress={() => go(null)} />

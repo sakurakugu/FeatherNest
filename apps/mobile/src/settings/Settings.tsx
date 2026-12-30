@@ -13,14 +13,13 @@ import { Accounts, AccountSessions } from '../Accounts'
 import { SettingsCard } from './ui'
 import { ToggleSwitch } from '../ToggleSwitch'
 import { MusicSettings } from '../MusicSettings'
-import { PushManage } from '../PushManage'
+import { useProfileLayout } from '../profileLayout'
 
 type SettingsScreen =
   | 'main'
   | 'theme'
   | 'tabs'
   | 'music'
-  | 'pushManage'
   | 'account'
   | 'accountSessions'
   | 'general'
@@ -70,6 +69,39 @@ function SettingsRow({ title, icon, last = false, onPress }: RowProps) {
   )
 }
 
+
+/** 「我的」页布局：开启后在列表模式与类似哔哩哔哩的图标模式间切换。 */
+function ProfileLayoutSwitch() {
+  const { colors: c, dark } = useTheme()
+  const { iconMode, setMode } = useProfileLayout()
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 13,
+        borderBottomWidth: 1,
+        borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
+      }}
+    >
+      <Ionicons
+        name={iconMode ? 'grid-outline' : 'list-outline'}
+        color={c.primary}
+        size={19}
+      />
+      <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>
+        「我的」页图标模式
+      </Text>
+      <ToggleSwitch
+        label="「我的」页图标模式"
+        value={iconMode}
+        onValueChange={(next) => setMode(next ? 'icon' : 'list')}
+      />
+    </View>
+  )
+}
 
 /** 消息推送：主页上直接一个开关，开启前检查系统通知权限。 */
 function PushSwitch({
@@ -171,7 +203,6 @@ export function Settings() {
     theme: '主题设置',
     tabs: '底部导航',
     music: '音乐播放器',
-    pushManage: '推送管理',
     account: '账号与安全',
     accountSessions: '登录会话',
     general: '全站与展示',
@@ -207,7 +238,6 @@ export function Settings() {
     if (screen === 'theme') content = <ThemeSettings />
     else if (screen === 'tabs') content = <TabBarSettings />
     else if (screen === 'music') content = <MusicSettings />
-    else if (screen === 'pushManage') content = <PushManage />
     else if (screen === 'account') content = <Accounts onOpenSessions={() => setScreen('accountSessions')} />
     else if (screen === 'accountSessions') content = <AccountSessions />
     else if (screen === 'general') content = <SystemSettings section="general" />
@@ -229,9 +259,10 @@ export function Settings() {
             icon="color-palette-outline"
             onPress={() => setScreen('theme')}
           />
+          <ProfileLayoutSwitch />
           <SettingsRow
             title="底部导航"
-            icon="grid-outline"
+            icon="navigate-outline"
             last
             onPress={() => setScreen('tabs')}
           />
@@ -241,11 +272,6 @@ export function Settings() {
           提醒与账号
         </Text>
         <SettingsCard padded={false}>
-          <SettingsRow
-            title="推送管理"
-            icon="paper-plane-outline"
-            onPress={() => setScreen('pushManage')}
-          />
           {signedIn && (
             <SettingsRow
               title="音乐播放器"
@@ -293,7 +319,7 @@ export function Settings() {
               />
               <SettingsRow
                 title="认证与登录"
-                icon="shield-checkmark-outline"
+                icon="key-outline"
                 last
                 onPress={() => setScreen('auth')}
               />

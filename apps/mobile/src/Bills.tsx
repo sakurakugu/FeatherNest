@@ -994,7 +994,12 @@ export function Bills() {
       )}
 
       {monthInput !== undefined && (
-        <Sheet title="选择月份" busy={busy} close={() => setMonthInput(undefined)}>
+        <Sheet
+          title="选择月份"
+          busy={busy}
+          action={{ label: '查看', onPress: applyMonthInput, disabled: busy }}
+          close={() => setMonthInput(undefined)}
+        >
           <Label>按 YYYY-MM 填写要查看的月份</Label>
           <Field
             placeholder="例如 2026-01"
@@ -1018,7 +1023,6 @@ export function Bills() {
               />
             </View>
           </View>
-          <Button label="查看该月" onPress={applyMonthInput} />
         </Sheet>
       )}
 
@@ -1026,6 +1030,11 @@ export function Bills() {
         <Sheet
           title={recordDraft.id ? '编辑流水' : '记一笔'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveRecord,
+            disabled: busy,
+          }}
           close={() => setRecordDraft(undefined)}
         >
           <Label bold>类型</Label>
@@ -1107,7 +1116,6 @@ export function Bills() {
               setRecordDraft({ ...recordDraft, occurred_at: dateTimeText(new Date()) })
             }
           />
-          <Button label="保存" disabled={busy} onPress={saveRecord} />
           {!!recordDraft.id && (
             <Button
               plain
@@ -1135,6 +1143,11 @@ export function Bills() {
         <Sheet
           title={accountDraft.id ? '编辑账户' : '新建账户'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveAccount,
+            disabled: busy,
+          }}
           close={() => setAccountDraft(undefined)}
         >
           <Label>账户名称</Label>
@@ -1166,7 +1179,6 @@ export function Bills() {
             value={accountDraft.note}
             onChangeText={(note) => setAccountDraft({ ...accountDraft, note })}
           />
-          <Button label="保存" disabled={busy} onPress={saveAccount} />
         </Sheet>
       )}
 
@@ -1174,6 +1186,11 @@ export function Bills() {
         <Sheet
           title={categoryDraft.id ? '编辑分类' : '新建分类'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveCategory,
+            disabled: busy,
+          }}
           close={() => setCategoryDraft(undefined)}
         >
           <Label>分类类型</Label>
@@ -1224,7 +1241,6 @@ export function Bills() {
             value={categoryDraft.sort_order}
             onChangeText={(sort_order) => setCategoryDraft({ ...categoryDraft, sort_order })}
           />
-          <Button label="保存" disabled={busy} onPress={saveCategory} />
         </Sheet>
       )}
 
@@ -1232,6 +1248,11 @@ export function Bills() {
         <Sheet
           title={templateDraft.id ? '编辑固定账单' : '新建固定账单'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveTemplate,
+            disabled: busy,
+          }}
           close={() => setTemplateDraft(undefined)}
         >
           <Label>模板标题</Label>
@@ -1333,7 +1354,6 @@ export function Bills() {
               setTemplateDraft({ ...templateDraft, is_active: value === '1' })
             }
           />
-          <Button label="保存" disabled={busy} onPress={saveTemplate} />
         </Sheet>
       )}
     </Page>

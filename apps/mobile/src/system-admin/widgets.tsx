@@ -109,7 +109,31 @@ export function Lockable({
   )
 }
 
-/** 带色调的状态标签。 */
+/** 将不透明颜色转为带透明度的 rgba，用于给状态标签填充浅色背景。 */
+function 透明色(color: string, alpha: number) {
+  if (color.startsWith('#')) {
+    const hex = color.slice(1)
+    const full =
+      hex.length === 3
+        ? hex
+            .split('')
+            .map((ch) => ch + ch)
+            .join('')
+        : hex
+    const r = parseInt(full.slice(0, 2), 16)
+    const g = parseInt(full.slice(2, 4), 16)
+    const b = parseInt(full.slice(4, 6), 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  const match = color.match(/rgba?\(([^)]+)\)/)
+  if (match) {
+    const [r, g, b] = match[1].split(',').map((v) => parseFloat(v))
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  return color
+}
+
+/** 带色调的状态标签，内部填充浅色背景。 */
 export function StatusTag({ text, tone }: { text: string; tone: SSGTone }) {
   const { colors: c, dark } = useTheme()
   const color =
@@ -121,7 +145,21 @@ export function StatusTag({ text, tone }: { text: string; tone: SSGTone }) {
           : '#b45309'
         : tone === 'danger'
           ? c.notification
-          : c.text
+          : dark
+            ? '#c2c2c2'
+            : '#6b7280'
+  const backgroundColor =
+    tone === 'info'
+      ? dark
+        ? 'rgba(160, 160, 160, 0.16)'
+        : 'rgba(120, 120, 120, 0.12)'
+      : 透明色(color, dark ? 0.18 : 0.12)
+  const borderColor =
+    tone === 'info'
+      ? dark
+        ? 'rgba(160, 160, 160, 0.32)'
+        : 'rgba(120, 120, 120, 0.24)'
+      : 透明色(color, dark ? 0.4 : 0.3)
   return (
     <Text
       style={{
@@ -131,7 +169,8 @@ export function StatusTag({ text, tone }: { text: string; tone: SSGTone }) {
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderWidth: 1,
-        borderColor: color,
+        borderColor,
+        backgroundColor,
         borderRadius: 8,
         color,
         overflow: 'hidden',

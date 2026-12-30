@@ -791,6 +791,11 @@ export function Materials() {
         <Sheet
           title={editingId ? '编辑资料' : '新增资料'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : editingId ? '保存' : '创建',
+            onPress: () => saveMaterial(),
+            disabled: busy,
+          }}
           close={() => setEditorOpen(false)}
         >
           <Label>类型</Label>
@@ -915,13 +920,8 @@ export function Materials() {
           ) : (
             <Label>当前平台不支持选择文件</Label>
           )}
-          {editingId ? (
-            <Button label="保存修改" disabled={busy} onPress={() => saveMaterial()} />
-          ) : (
-            <>
-              <Button label="创建资料" disabled={busy} onPress={() => saveMaterial()} />
-              <Button plain label="再创一条" disabled={busy} onPress={() => saveMaterial(true)} />
-            </>
+          {editingId ? null : (
+            <Button plain label="再创一条" disabled={busy} onPress={() => saveMaterial(true)} />
           )}
           <Label>标题、正文、备注或附件至少填写一项；图片、文件类型必须有附件。</Label>
         </Sheet>

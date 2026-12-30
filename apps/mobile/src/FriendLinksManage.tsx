@@ -496,6 +496,11 @@ export function FriendLinksManage() {
         <Sheet
           title={draft.id ? '编辑友链' : '添加友链'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveDraft,
+            disabled: busy,
+          }}
           close={() => {
             if (!busy) setDraft(null)
           }}
@@ -599,11 +604,6 @@ export function FriendLinksManage() {
             ]}
             value={draft.status}
             onChange={(status) => setDraft({ ...draft, status: status as FriendLinkStatus })}
-          />
-          <Button
-            label={busy ? '保存中…' : draft.id ? '保存修改' : '添加友链'}
-            disabled={busy}
-            onPress={saveDraft}
           />
         </Sheet>
       ) : null}

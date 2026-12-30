@@ -1,5 +1,6 @@
 import { useTheme } from '@react-navigation/native'
 import { Pressable, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native'
+import { useAppearance, withAlpha } from './appearance'
 
 export function Button({
   label,
@@ -52,12 +53,13 @@ export function Button({
   )
 }
 export function Field(props: TextInputProps) {
-  const { colors: c } = useTheme()
+  const { colors: c, dark } = useTheme()
+  const { hue } = useAppearance()
   const { style, multiline = false, textAlignVertical, scrollEnabled, ...rest } = props
   const align = multiline ? (textAlignVertical ?? 'top') : 'center'
   return (
     <TextInput
-      placeholderTextColor={c.text + '99'}
+      placeholderTextColor={withAlpha(hue, dark ? 15 : 25, dark ? 92 : 12, 0.42)}
       selectionColor={c.primary}
       {...rest}
       multiline={multiline}

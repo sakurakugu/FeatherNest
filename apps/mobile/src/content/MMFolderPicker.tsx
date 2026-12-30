@@ -50,7 +50,19 @@ export function FolderPicker({
   }
 
   return (
-    <Sheet title="选择上传目录" busy={busy} close={onClose}>
+    <Sheet
+      title="选择上传目录"
+      busy={busy}
+      action={{
+        label: '选择',
+        onPress: () => {
+          onPick(current, path)
+          onClose()
+        },
+        disabled: loading || busy || !data,
+      }}
+      close={onClose}
+    >
       <Label>当前目录：{path}</Label>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         {crumbs.map((item, index) => (
@@ -133,14 +145,6 @@ export function FolderPicker({
           <Text style={{ color: c.text, fontSize: 16 }}>进入目录：{folder.name}</Text>
         </Pressable>
       ))}
-      <Button
-        disabled={loading || busy || !data}
-        label={current ? '选择当前文件夹' : '选择根目录'}
-        onPress={() => {
-          onPick(current, path)
-          onClose()
-        }}
-      />
       {!loading && !!error && (
         <Button plain label="回到根目录" onPress={() => setCurrentId(null)} />
       )}

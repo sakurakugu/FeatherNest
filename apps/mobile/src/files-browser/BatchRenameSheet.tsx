@@ -80,7 +80,16 @@ export function BatchRenameSheet({
   }
 
   return (
-    <Sheet title={'批量重命名（' + count + ' 项）'} busy={busy} close={close}>
+    <Sheet
+      title={'批量重命名（' + count + ' 项）'}
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : '确认',
+        onPress: submit,
+        disabled: busy || !config,
+      }}
+      close={close}
+    >
       <Label>名称前缀</Label>
       <Field
         placeholder="例如：资源-"
@@ -128,7 +137,6 @@ export function BatchRenameSheet({
           ))}
         </View>
       )}
-      <Button label="确认重命名" disabled={busy || !config} onPress={submit} />
       <Label>重命名会逐项提交；若生成重名或非法名称，失败项会保留原名。</Label>
     </Sheet>
   )

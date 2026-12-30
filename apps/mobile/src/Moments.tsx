@@ -684,6 +684,11 @@ export function Moments() {
         <Sheet
           title={composer.kind === 'published' ? '编辑动态' : '写动态'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : composer.kind === 'published' ? '保存' : '发布',
+            onPress: submitMoment,
+            disabled: busy || (!composer.content.trim() && composer.images.length === 0),
+          }}
           close={() => setComposer(null)}
         >
           <Field
@@ -785,11 +790,6 @@ export function Moments() {
           ) : (
             <Button plain label="回到草稿" disabled={busy} onPress={backToDraft} />
           )}
-          <Button
-            label={composer.kind === 'published' ? '保存修改' : '发布动态'}
-            disabled={busy || (!composer.content.trim() && composer.images.length === 0)}
-            onPress={submitMoment}
-          />
           <Label>
             {composer.kind === 'published'
               ? '保存后立即更新已发布动态'

@@ -48,7 +48,16 @@ export function TodoFormSheet({
     set({ tags: next.join(',') })
   }
   return (
-    <Sheet title={editing ? '编辑待办' : '新建待办'} busy={busy} close={close}>
+    <Sheet
+      title={editing ? '编辑待办' : '新建待办'}
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : '保存',
+        onPress: () => submit(form),
+        disabled: busy,
+      }}
+      close={close}
+    >
       <Label>标题</Label>
       <Field
         maxLength={300}
@@ -198,11 +207,6 @@ export function TodoFormSheet({
           />
         </>
       )}
-      <Button
-        label={busy ? '正在保存…' : '保存'}
-        disabled={busy}
-        onPress={() => submit(form)}
-      />
     </Sheet>
   )
 }
@@ -222,7 +226,16 @@ export function ImportantDayFormSheet({
   const editing = !!initial.id
   const set = (patch: Partial<ImportantFormState>) => setForm((prev) => ({ ...prev, ...patch }))
   return (
-    <Sheet title={editing ? '编辑重要日' : '新建重要日'} busy={busy} close={close}>
+    <Sheet
+      title={editing ? '编辑重要日' : '新建重要日'}
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : editing ? '保存' : '创建',
+        onPress: () => submit(form),
+        disabled: busy,
+      }}
+      close={close}
+    >
       <Label>标题</Label>
       <Field
         placeholder="例如：结婚纪念日、家人生日"
@@ -267,11 +280,6 @@ export function ImportantDayFormSheet({
         value={form.description}
         onChangeText={(description) => set({ description })}
         style={{ minHeight: 96, textAlignVertical: 'top' }}
-      />
-      <Button
-        label={busy ? '正在保存…' : editing ? '保存' : '创建'}
-        disabled={busy}
-        onPress={() => submit(form)}
       />
     </Sheet>
   )

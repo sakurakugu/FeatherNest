@@ -949,6 +949,11 @@ export function PushManage() {
         <Sheet
           title={editingChannel ? '编辑推送渠道' : '添加推送渠道'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveChannel,
+            disabled: busy,
+          }}
           close={() => setChannelDraft(null)}
         >
           <Label bold>渠道名称（必填）</Label>
@@ -1119,11 +1124,6 @@ export function PushManage() {
           ) : null}
 
           <Label>配置会加密保存，编辑时仅更新填写的项目。</Label>
-          <Button
-            label={busy ? '保存中…' : '保存渠道'}
-            disabled={busy}
-            onPress={saveChannel}
-          />
         </Sheet>
       ) : null}
 
@@ -1131,6 +1131,11 @@ export function PushManage() {
         <Sheet
           title={editingToken ? '编辑调用令牌' : '创建调用令牌'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveToken,
+            disabled: busy,
+          }}
           close={() => setTokenDraft(null)}
         >
           <Label bold>令牌名称（必填）</Label>
@@ -1192,16 +1197,20 @@ export function PushManage() {
             调用方未指定渠道时使用默认渠道。传入 channel_ids 时按数组顺序使用指定的允许渠道。编辑后现有令牌继续有效。
           </Label>
           <Label>令牌只在创建或重置时显示一次。</Label>
-          <Button
-            label={busy ? '保存中…' : '保存令牌'}
-            disabled={busy}
-            onPress={saveToken}
-          />
         </Sheet>
       ) : null}
 
       {friendLinkDraft ? (
-        <Sheet title="编辑友链每日汇总" busy={busy} close={() => setFriendLinkDraft(null)}>
+        <Sheet
+          title="编辑友链每日汇总"
+          busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveFriendLink,
+            disabled: busy,
+          }}
+          close={() => setFriendLinkDraft(null)}
+        >
           <Label>令牌名称：友链每日汇总（内部令牌）</Label>
           <Label bold>允许渠道</Label>
           <ToggleChips
@@ -1247,11 +1256,6 @@ export function PushManage() {
             未选默认渠道时不发送。待补发消息沿用生成时的模式，仅尝试仍在默认列表中的可用渠道。
           </Label>
           <Label>每天 21 点汇总，失败后次日补发。</Label>
-          <Button
-            label={busy ? '保存中…' : '保存友链推送渠道'}
-            disabled={busy}
-            onPress={saveFriendLink}
-          />
         </Sheet>
       ) : null}
 

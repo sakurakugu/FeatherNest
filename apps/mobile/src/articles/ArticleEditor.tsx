@@ -350,7 +350,16 @@ export function ArticleEditor({
   }
 
   return (
-    <Sheet title={currentId ? '编辑文章' : '新建文章'} busy={busy} close={onClose}>
+    <Sheet
+      title={currentId ? '编辑文章' : '新建文章'}
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : '保存',
+        onPress: submit,
+        disabled: busy || !form,
+      }}
+      close={onClose}
+    >
       {loading && <Label>正在读取文章…</Label>}
       {!!loadError && (
         <View style={{ gap: 10 }}>
@@ -483,7 +492,6 @@ export function ArticleEditor({
             value={form.cover_url}
             onChangeText={(cover_url) => put('cover_url', cover_url)}
           />
-          <Button disabled={busy} label={currentId ? '保存修改' : '创建文章'} onPress={submit} />
         </>
       )}
     </Sheet>

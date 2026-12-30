@@ -448,6 +448,11 @@ export function AnnouncementsManage() {
         <Sheet
           title={editor.id ? '编辑公告' : '新建公告'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveEditor,
+            disabled: busy,
+          }}
           close={() => {
             if (!busy) setEditor(null)
           }}
@@ -487,11 +492,6 @@ export function AnnouncementsManage() {
               thumbColor={c.card}
             />
           </View>
-          <Button
-            label={busy ? '保存中…' : editor.id ? '保存修改' : '创建公告'}
-            disabled={busy}
-            onPress={saveEditor}
-          />
         </Sheet>
       ) : null}
     </Page>

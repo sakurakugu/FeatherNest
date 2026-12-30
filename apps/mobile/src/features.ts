@@ -48,7 +48,7 @@ export const featureGroups: readonly FeatureGroup[] = [
   },
   {
     title: '设备与系统',
-    items: ['数据统计', '手机使用'],
+    items: ['数据统计', '手机使用', '推送管理'],
   },
 ]
 export function client(session: Session) {

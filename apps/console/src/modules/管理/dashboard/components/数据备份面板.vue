@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import {
-  ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect,
-} from 'element-plus'
 import { Coin, Download, Setting, UploadFilled } from '@element-plus/icons-vue'
 import { BaseDialog, RefreshButton } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
+import {
+  ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect,
+} from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { 获取API错误消息 } from '../../../../shared/api'
 import {
   下载地址, 创建备份, 删除记录, 更新R2配置, 获取R2配置, 获取备份历史,
@@ -233,7 +233,6 @@ onBeforeUnmount(() => {
               v-model.trim="表单.secret_access_key" type="password" show-password autocomplete="new-password"
               :placeholder="配置?.has_secret ? '留空保留现有密钥' : '请填写 R2 秘密密钥'" />
           </ElFormItem>
-          <small>请使用仅能读写该桶对象的 R2 密钥。密钥加密保存，备份时检查连接。</small>
         </ElForm>
       </div>
       <template #footer>

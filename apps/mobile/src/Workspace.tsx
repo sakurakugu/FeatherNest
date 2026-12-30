@@ -1,45 +1,46 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
+import { useIsFocused, useTheme } from '@react-navigation/native'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Alert, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useIsFocused, useTheme } from '@react-navigation/native'
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
-import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { Unauthorized, type Session } from './cloud'
-import { Access, useService } from './parts'
-import { Button, styles as s } from './ui'
-import { featureGroups, type Feature } from './features'
-import { APP_TAB_DEFINITION_MAP, useTabConfig, type AppTabId } from './tabConfig'
+import { Accounts } from './Accounts'
+import { AIManage } from './AIManage'
+import { AnnouncementsManage } from './AnnouncementsManage'
 import { useAppearance, withAlpha } from './appearance'
-import { apiBase, defaultAvatarUrl } from './config'
-import { LoginModal } from './Login'
-import { Blog } from './blog'
-import { Todos } from './Todos'
-import { Moments } from './Moments'
-import { Materials } from './Materials'
 import { Articles } from './Articles'
 import { Bills } from './Bills'
-import { Stats } from './Stats'
-import { Accounts } from './Accounts'
-import { Usage } from './Usage'
+import { Blog } from './blog'
 import { BlogManage } from './BlogManage'
-import { Settings } from './settings/Settings'
+import { Unauthorized, type Session } from './cloud'
+import { CommentsManage } from './CommentsManage'
+import { apiBase, defaultAvatarUrl } from './config'
 import { usePush, useScanLogin } from './Devices'
+import { featureGroups, type Feature } from './features'
 import { Files } from './Files'
 import { FilesProtocols } from './FilesProtocols'
-import { MediaManage } from './MediaManage'
-import { MusicSettings } from './MusicSettings'
-import { AnnouncementsManage } from './AnnouncementsManage'
 import { FriendLinksManage } from './FriendLinksManage'
-import { SponsorsManage } from './SponsorsManage'
-import { CommentsManage } from './CommentsManage'
-import { VisitorRecords } from './VisitorRecords'
-import { SystemSettings } from './SystemSettings'
-import { ScheduledTasks } from './ScheduledTasks'
-import { AIManage } from './AIManage'
-import { PushManage } from './PushManage'
 import { GlobalSearch } from './GlobalSearch'
+import { LoginModal } from './Login'
+import { Materials } from './Materials'
+import { MediaManage } from './MediaManage'
+import { Moments } from './Moments'
+import { MusicSettings } from './MusicSettings'
+import { Access, useService } from './parts'
+import { useProfileLayout } from './profileLayout'
+import { PushManage } from './PushManage'
+import { ScheduledTasks } from './ScheduledTasks'
+import { Settings } from './settings/Settings'
+import { SponsorsManage } from './SponsorsManage'
+import { Stats } from './Stats'
+import { SystemSettings } from './SystemSettings'
+import { APP_TAB_DEFINITION_MAP, useTabConfig, type AppTabId } from './tabConfig'
+import { Todos } from './Todos'
 import { Tools } from './Tools'
+import { Button } from './ui'
+import { Usage } from './Usage'
+import { VisitorRecords } from './VisitorRecords'
 
 
 type Props = {
@@ -171,7 +172,7 @@ const tabComponents: Record<AppTabId, React.ComponentType> = {
   profile: withTopSafeArea(Profile),
 }
 
-// 底部导航完全由旧版的标签栏设置决定：可见 3~5 个，可以排序，“我的”必选。
+// 底部导航完全由标签栏设置决定：可见 3~5 个，可以排序，“我的”必选。
 function Tabs() {
   const { colors: c } = useTheme()
   const { visible } = useTabConfig()
@@ -188,6 +189,10 @@ function Tabs() {
           tabBarStyle: {
             backgroundColor: c.card,
             borderTopColor: c.border,
+          },
+          // 让文字距底部的间距与图标距顶部的间距一致
+          tabBarLabelStyle: {
+            marginTop: -4,
           },
           tabBarIcon: ({ color, size }) => (
             <Ionicons name={(def?.icon ?? 'ellipse-outline') as never} color={color} size={size} />
@@ -316,6 +321,42 @@ function EntryRow({
   )
 }
 
+/** 图标模式下的单个入口：上方图标、下方文字，四列排布，样式参考哔哩哔哩「我的」页。 */
+function EntryGridItem({
+  title,
+  icon,
+  onPress,
+}: {
+  title: string
+  icon: string
+  onPress: () => void
+}) {
+  const { colors: c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: '25%',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 4,
+        gap: 8,
+        opacity: pressed ? 0.55 : 1,
+      })}
+    >
+      <Ionicons name={icon as never} color={c.primary} size={28} />
+      <Text
+        numberOfLines={1}
+        style={{ color: c.text, fontSize: 13, fontWeight: '400', textAlign: 'center' }}
+      >
+        {title}
+      </Text>
+    </Pressable>
+  )
+}
+
 function EntryCard({ children }: { children: React.ReactNode }) {
   const { colors: c, dark } = useTheme()
   return (
@@ -410,6 +451,7 @@ function Profile() {
   const { scan: startScan } = useScanLogin()
   const open = useOpen()
   const { dark: isDark, hue, setMode } = useAppearance()
+  const { iconMode } = useProfileLayout()
   const signOut = useContext(SignOutContext)
   const [refreshing, setRefreshing] = useState(false)
   const [statsSignal, setStatsSignal] = useState(0)
@@ -448,16 +490,7 @@ function Profile() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={c.primary}
-          />
-        }
-      >
+      <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
         <View
           style={{
             flexDirection: 'row',
@@ -552,29 +585,53 @@ function Profile() {
           </View>
         )}
 
+      </View>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 28 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={c.primary}
+          />
+        }
+      >
         {featureGroups.map((group) => (
-          <View key={group.title} style={{ marginTop: 12 }}>
+          <View key={group.title} style={{ marginTop: 14 }}>
             <Text
               style={{
                 color: c.text,
-                fontSize: 19,
+                fontSize: 16,
                 fontWeight: '600',
-                marginBottom: 10,
+                marginBottom: 8,
               }}
             >
               {group.title}
             </Text>
-            <EntryCard>
-              {group.items.map((name, index) => (
-                <EntryRow
-                  key={name}
-                  title={name}
-                  icon={FEATURE_ICONS[name] ?? 'ellipse-outline'}
-                  last={index === group.items.length - 1}
-                  onPress={() => handleOpen(name)}
-                />
-              ))}
-            </EntryCard>
+            {iconMode ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
+                {group.items.map((name) => (
+                  <EntryGridItem
+                    key={name}
+                    title={name}
+                    icon={FEATURE_ICONS[name] ?? 'ellipse-outline'}
+                    onPress={() => handleOpen(name)}
+                  />
+                ))}
+              </View>
+            ) : (
+              <EntryCard>
+                {group.items.map((name, index) => (
+                  <EntryRow
+                    key={name}
+                    title={name}
+                    icon={FEATURE_ICONS[name] ?? 'ellipse-outline'}
+                    last={index === group.items.length - 1}
+                    onPress={() => handleOpen(name)}
+                  />
+                ))}
+              </EntryCard>
+            )}
           </View>
         ))}
 

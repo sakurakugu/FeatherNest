@@ -44,7 +44,16 @@ export function FolderPickerSheet({
   const folders = data?.folders ?? []
 
   return (
-    <Sheet title={title} busy={false} close={close}>
+    <Sheet
+      title={title}
+      busy={false}
+      action={{
+        label: '选择',
+        onPress: () => onConfirm(currentId, pathText),
+        disabled: loading || !data || currentBlocked,
+      }}
+      close={close}
+    >
       <Label>当前目录：{pathText}</Label>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         {crumbs.map((item, index) => (
@@ -118,11 +127,6 @@ export function FolderPickerSheet({
         )
       })}
       {currentBlocked && <Label>当前目录不能作为移动目标，请选择其他目录。</Label>}
-      <Button
-        label="选择当前目录"
-        disabled={loading || !data || currentBlocked}
-        onPress={() => onConfirm(currentId, pathText)}
-      />
       <Label>只显示文件夹；选择目标后才会提交移动。</Label>
     </Sheet>
   )

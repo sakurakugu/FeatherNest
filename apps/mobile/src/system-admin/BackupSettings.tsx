@@ -1,18 +1,18 @@
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
 import { Unauthorized } from '../cloud'
 import { Access, Sheet, confirm, useService } from '../parts'
-import { Button, Field } from '../ui'
 import {
   SettingsFieldRow,
   SettingsHint,
   SettingsPage,
   SettingsRow,
   SettingsSection,
-  SettingsSelect,
   SettingsSegmented,
+  SettingsSelect,
 } from '../settings/ui'
+import { Button, Field } from '../ui'
 import {
   BACKUP_TARGET_ITEMS,
   R2_JURISDICTION_ITEMS,
@@ -160,20 +160,21 @@ export function BackupSettings() {
 
   return (
     <SettingsPage source={{ loading, error, reload: () => void load() }}>
-      <SettingsHint>
-        将 PostgreSQL、MinIO 内容桶和定时任务文件打包为 ZIP。备份包未加密，建议在暂停写入时备份；离开页面后任务仍会继续。
-      </SettingsHint>
-
       <SettingsSection title="保存位置" padded={false}>
-        <SettingsFieldRow title="备份目标" description="服务器本地可下载到电脑，R2 会上传到独立的私有存储桶">
-          <SettingsSegmented
-            accessibilityLabel="备份目标"
-            items={BACKUP_TARGET_ITEMS}
-            value={target}
-            onChange={(value) => setTarget(value as BackupTarget)}
-            disabled={busyOrRunning}
-          />
-        </SettingsFieldRow>
+        <SettingsRow
+          title="备份目标"
+          description="服务器本地可下载到电脑，R2 会上传到独立的私有存储桶"
+          rightOnTitle
+          right={
+            <SettingsSegmented
+              accessibilityLabel="备份目标"
+              items={BACKUP_TARGET_ITEMS}
+              value={target}
+              onChange={(value) => setTarget(value as BackupTarget)}
+              disabled={busyOrRunning}
+            />
+          }
+        />
         <SettingsRow
           title="Cloudflare R2 设置"
           icon="cloud-outline"
@@ -221,48 +222,80 @@ export function BackupSettings() {
         ) : records && records.length ? (
           records.map((item) => {
             const hasLocalFile = item.target === 'local' && item.status === 'success'
+            const statusLabel = backupStatusLabel(item.status)
+            const detail =
+              item.message === statusLabel || item.message === '正在准备备份' ? '' : item.message
+            const summary = [formatBackupSize(item.size), item.object_count + ' 个对象']
+              .filter(Boolean)
+              .join(' · ')
             const statusColor =
               item.status === 'failed' ? c.notification : item.status === 'success' ? c.primary : c.text
             return (
               <View
                 key={item.id}
                 style={{
+                  paddingHorizontal: 16,
+                  paddingTop: 13,
+                  paddingBottom: 12,
+                  gap: 5,
                   borderBottomWidth: 1,
                   borderBottomColor: c.border,
                 }}
               >
-                <SettingsRow
-                  title={formatDateTime(item.started_at)}
-                  description={item.target === 'local' ? '服务器本地' : 'Cloudflare R2'}
-                  right={
-                    <Text style={{ color: statusColor, fontSize: 13, fontWeight: '600', opacity: item.status === 'running' ? 0.75 : 1 }}>
-                      {backupStatusLabel(item.status)}
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>
+                      {formatDateTime(item.started_at)}
                     </Text>
-                  }
-                  last
-                />
-                <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 5 }}>
-                  <Text style={{ color: item.status === 'failed' ? c.notification : c.text, fontSize: 13, lineHeight: 19, opacity: item.status === 'failed' ? 1 : 0.7 }}>
-                    {item.message}
+                    <Text style={{ color: c.text, fontSize: 13, lineHeight: 19, opacity: 0.6 }}>
+                      {item.target === 'local' ? '服务器本地' : 'Cloudflare R2'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: statusColor, fontSize: 13, lineHeight: 19, fontWeight: '600', opacity: item.status === 'running' ? 0.75 : 1 }}>
+                    {statusLabel}
                   </Text>
-                  {item.status === 'success' ? (
-                    <Text style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.5 }}>
-                      {formatBackupSize(item.size) +
-                        ' · ' +
-                        item.object_count +
-                        ' 个对象 · ' +
-                        item.location}
+                </View>
+                {item.status === 'success' ? (
+                  <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.5 }}>
+                    {summary}
+                  </Text>
+                ) : item.status === 'running' ? (
+                  detail ? (
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.6 }}>
+                      {detail}
                     </Text>
-                  ) : null}
+                  ) : (
+                    <View style={{ height: 18 }} />
+                  )
+                ) : (
+                  <Text numberOfLines={1} style={{ color: c.notification, fontSize: 12, lineHeight: 18 }}>
+                    {detail || statusLabel}
+                  </Text>
+                )}
+                {item.status === 'success' ? (
+                  item.location ? (
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.5 }}>
+                      {item.location}
+                    </Text>
+                  ) : (
+                    <View style={{ height: 18 }} />
+                  )
+                ) : item.status === 'running' ? (
+                  <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.5 }}>
+                    已打包 {item.object_count} 个对象
+                  </Text>
+                ) : (
+                  <View style={{ height: 18 }} />
+                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 14, height: 20 }}>
                   {item.status === 'running' ? (
-                    <Text style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.5 }}>
-                      已打包 {item.object_count} 个对象，离开页面后任务仍会继续
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.45 }}>
+                      离开页面后任务仍会继续
                     </Text>
-                  ) : null}
-                  {item.status !== 'running' ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 14, marginTop: 2 }}>
+                  ) : (
+                    <>
                       {hasLocalFile ? (
-                        <Text style={{ color: c.text, fontSize: 12, opacity: 0.45 }}>
+                        <Text numberOfLines={1} style={{ color: c.text, fontSize: 12, lineHeight: 18, opacity: 0.45 }}>
                           本地文件请在电脑端下载
                         </Text>
                       ) : null}
@@ -274,12 +307,12 @@ export function BackupSettings() {
                         hitSlop={8}
                         style={{ opacity: busy ? 0.4 : 1 }}
                       >
-                        <Text style={{ color: c.notification, fontSize: 14, fontWeight: '600' }}>
+                        <Text style={{ color: c.notification, fontSize: 14, lineHeight: 20, fontWeight: '600' }}>
                           {hasLocalFile ? '删除' : '移除记录'}
                         </Text>
                       </Pressable>
-                    </View>
-                  ) : null}
+                    </>
+                  )}
                 </View>
               </View>
             )
@@ -293,6 +326,11 @@ export function BackupSettings() {
         <Sheet
           title="Cloudflare R2 设置"
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveR2,
+            disabled: busy,
+          }}
           close={() => {
             if (busy) return
             setConfigOpen(false)
@@ -302,7 +340,7 @@ export function BackupSettings() {
           {r2Draft ? (
             <>
               <SettingsSection title="连接信息" padded={false}>
-                <SettingsFieldRow title="账户 ID" description="Cloudflare 账户的 32 位 ID">
+                <SettingsFieldRow title="账户 ID">
                   <Field
                     accessibilityLabel="Cloudflare 账户 ID"
                     autoCapitalize="none"
@@ -323,7 +361,7 @@ export function BackupSettings() {
                     disabled={busy}
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow title="私有存储桶名称" description="请使用与内容桶不同的独立备份桶">
+                <SettingsFieldRow title="私有存储桶名称">
                   <Field
                     accessibilityLabel="私有存储桶名称"
                     autoCapitalize="none"
@@ -335,14 +373,14 @@ export function BackupSettings() {
                     onChangeText={(value) => changeR2Draft({ bucket: value })}
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow title="对象前缀" description="留空保存到桶根目录">
+                <SettingsFieldRow title="对象前缀">
                   <Field
                     accessibilityLabel="对象前缀"
                     autoCapitalize="none"
                     autoCorrect={false}
                     editable={!busy}
                     maxLength={180}
-                    placeholder="feathernest"
+                    placeholder="留空保存到桶根目录"
                     value={r2Draft.prefix}
                     onChangeText={(value) => changeR2Draft({ prefix: value })}
                   />
@@ -377,15 +415,6 @@ export function BackupSettings() {
                 </SettingsFieldRow>
               </SettingsSection>
 
-              <SettingsHint>
-                请使用仅能读写该桶对象的 R2 密钥。密钥加密保存，备份时检查连接。
-              </SettingsHint>
-
-              <Button
-                label={busy ? '保存中…' : '保存配置'}
-                disabled={busy}
-                onPress={saveR2}
-              />
               {config ? (
                 <Button
                   plain

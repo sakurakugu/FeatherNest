@@ -264,7 +264,16 @@ export function WebDAVPanel({
       )}
 
       {!!editing && !picker && !created && (
-        <Sheet title="修改 WebDAV 凭证" busy={busy} close={() => setEditing(null)}>
+        <Sheet
+          title="修改 WebDAV 凭证"
+          busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: saveEdit,
+            disabled: busy,
+          }}
+          close={() => setEditing(null)}
+        >
           <Label bold>{'用户名：' + editing.credential.username}</Label>
           <Label>
             {'入口文件夹：' + (editing.folderPath || '未选择')}
@@ -283,7 +292,6 @@ export function WebDAVPanel({
               setEditing({ ...editing, exposed: value === '1' })
             }
           />
-          <Button label="保存" disabled={busy} onPress={saveEdit} />
         </Sheet>
       )}
 

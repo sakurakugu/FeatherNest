@@ -16,6 +16,7 @@ import {
   useAppearance,
 } from './src/appearance'
 import { loadTabConfig } from './src/tabConfig'
+import { loadProfileLayout } from './src/profileLayout'
 
 // 图标字体只需在启动时加载一次；加载成功前不渲染图标，避免每个图标各自请求字体并产生未处理的错误。
 function useIconFont() {
@@ -53,7 +54,7 @@ export default function App() {
   useEffect(() => {
     async function restore() {
       try {
-        await Promise.all([loadAppearance(), loadTabConfig()])
+        await Promise.all([loadAppearance(), loadTabConfig(), loadProfileLayout()])
         const raw = await Secure.getItemAsync(sessionKey)
         if (raw) {
           const user: Session = JSON.parse(raw)

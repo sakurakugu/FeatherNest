@@ -590,6 +590,7 @@ export function SettingsSegmented({
             disabled={disabled}
             onPress={() => onChange(id)}
             style={{
+              alignItems: 'center',
               paddingHorizontal: 8,
               paddingVertical: 6,
               backgroundColor: active ? c.primary : 'transparent',

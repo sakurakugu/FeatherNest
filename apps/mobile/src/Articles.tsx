@@ -881,6 +881,11 @@ export function Articles() {
         <Sheet
           title={convert.target === 'todo' ? '生成待办' : '生成资料'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '创建',
+            onPress: submitConvert,
+            disabled: busy || !convertTitle.trim(),
+          }}
           close={() => setConvert(null)}
         >
           <Field
@@ -909,7 +914,6 @@ export function Articles() {
           {convert.target === 'material' && (
             <Field placeholder="备注" value={convertNote} onChangeText={setConvertNote} />
           )}
-          <Button disabled={busy || !convertTitle.trim()} label="创建" onPress={submitConvert} />
         </Sheet>
       )}
       {transferOpen && (
@@ -973,20 +977,33 @@ export function Articles() {
         </Sheet>
       )}
       {bulk === 'organization' && (
-        <Sheet title="批量修改整理状态" busy={busy} close={() => setBulk(null)}>
+        <Sheet
+          title="批量修改整理状态"
+          busy={busy}
+          action={{
+            label: busy ? '保存中…' : '确认',
+            onPress: runBulkOrganization,
+            disabled: busy,
+          }}
+          close={() => setBulk(null)}
+        >
           <Label>将已选的 {selected.length} 篇文章设为：</Label>
           <Choices
             items={ARTICLE_ORG_OPTIONS}
             value={bulkOrg}
             onChange={(value) => setBulkOrg(value as ArticleOrganizationState)}
           />
-          <Button label="确认修改" disabled={busy} onPress={runBulkOrganization} />
         </Sheet>
       )}
       {bulk === 'tags' && (
         <Sheet
           title={bulkTagMode === 'add' ? '批量添加标签' : '批量移除标签'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '确认',
+            onPress: runBulkTags,
+            disabled: busy,
+          }}
           close={() => setBulk(null)}
         >
           <Label>选择要{bulkTagMode === 'add' ? '添加' : '移除'}的标签（可多选）</Label>
@@ -1007,11 +1024,19 @@ export function Articles() {
             ))}
             {tags.length === 0 && <Label>暂无标签</Label>}
           </View>
-          <Button label="确认修改标签" disabled={busy} onPress={runBulkTags} />
         </Sheet>
       )}
       {bulk === 'visibility' && (
-        <Sheet title="批量设置可见性" busy={busy} close={() => setBulk(null)}>
+        <Sheet
+          title="批量设置可见性"
+          busy={busy}
+          action={{
+            label: busy ? '保存中…' : '确认',
+            onPress: runBulkVisibility,
+            disabled: busy,
+          }}
+          close={() => setBulk(null)}
+        >
           <Label>将已选的 {selected.length} 篇文章设为：</Label>
           <Choices
             items={ARTICLE_VISIBILITY_OPTIONS}
@@ -1019,7 +1044,6 @@ export function Articles() {
             onChange={(value) => setBulkVisibility(value as ArticleStatus)}
           />
           <Label>公开或登录可见会以当前版本发布博客；私有会撤下已发布的博客。</Label>
-          <Button label="确认设置" disabled={busy} onPress={runBulkVisibility} />
         </Sheet>
       )}
     </Page>

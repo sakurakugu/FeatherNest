@@ -781,7 +781,16 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
         </Sheet>
       )}
       {回复目标 && (
-        <Sheet title="回复评论" busy={busy} close={关闭回复}>
+        <Sheet
+          title="回复评论"
+          busy={busy}
+          action={{
+            label: busy ? '发送中…' : '发送',
+            onPress: 提交回复,
+            disabled: busy || !回复内容.trim(),
+          }}
+          close={关闭回复}
+        >
           <Label>以站长身份回复，回复后直接显示在前台。</Label>
           <View style={[s.card, { backgroundColor: c.card }]}>
             <View style={[s.row, { flexWrap: 'wrap' }]}>
@@ -802,11 +811,6 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
             style={{ minHeight: 140, textAlignVertical: 'top' }}
           />
           <Label>{回复内容.length + ' / 2000'}</Label>
-          <Button
-            label={busy ? '发送中…' : '发送回复'}
-            disabled={busy || !回复内容.trim()}
-            onPress={提交回复}
-          />
         </Sheet>
       )}
     </>

@@ -527,7 +527,16 @@ export function MediaEditor({ record, onClose, onSaved }: MediaEditorProps) {
   }
 
   return (
-    <Sheet title={editingId ? '编辑作品' : '新增作品'} busy={busy} close={onClose}>
+    <Sheet
+      title={editingId ? '编辑作品' : '新增作品'}
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : editingId ? '保存' : '创建',
+        onPress: submit,
+        disabled: busy,
+      }}
+      close={onClose}
+    >
       <Label>{editingId ? '修改后立即同步到博客作品推荐' : '补全作品信息，保存后可在博客展示'}</Label>
       <Label bold>基本信息</Label>
       <Label>名称 *</Label>
@@ -727,11 +736,6 @@ export function MediaEditor({ record, onClose, onSaved }: MediaEditorProps) {
         onChangeText={(value) =>
           setDraft((prev) => ({ ...prev, external_cover_url: value }))
         }
-      />
-      <Button
-        label={busy ? '保存中…' : editingId ? '保存修改' : '创建作品'}
-        disabled={busy}
-        onPress={submit}
       />
       <Label>
         {editingId ? '保存后立即同步到博客作品推荐' : '名称和主分类为必填项'}

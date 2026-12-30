@@ -39,6 +39,11 @@ const phone = NativeModules.NestPhone
 const STORAGE_KEY = 'feathernest.phone-usage.v1'
 const TREND_GAP = 8
 const TREND_VISIBLE = 7
+/** 补采时向前重叠的时间范围，避免系统使用统计延迟写入导致漏掉刚发生的事件。 */
+const COLLECT_OVERLAP = 5 * 60 * 1000
+/** 解锁时间点网格的间距与单格最小宽度，列数按可用宽度自适应。 */
+const UNLOCK_GAP = 8
+const UNLOCK_MIN_CHIP_WIDTH = 56
 type PeriodMode = '使用' | '未用' | '占比'
 
 type StoredUsage = { events: ScreenEvent[]; lastCollected: number }
@@ -252,13 +257,14 @@ function UsageCircle({
     ratio,
   ])
   const innerSize = size * 0.74
-  const markSize = 24
+  const markWidth = 36
+  const markHeight = 24
   const markerLabels = showOnlyRatio ? ['0%', '25%', '50%', '75%'] : ['0', '6', '12', '18']
   const markers = [
-    { label: markerLabels[0], style: { top: 6, left: radius - markSize / 2 } },
-    { label: markerLabels[1], style: { top: radius - markSize / 2, right: 6 } },
-    { label: markerLabels[2], style: { bottom: 6, left: radius - markSize / 2 } },
-    { label: markerLabels[3], style: { top: radius - markSize / 2, left: 6 } },
+    { label: markerLabels[0], style: { top: 4, left: radius - markWidth / 2 } },
+    { label: markerLabels[1], style: { top: radius - markHeight / 2, right: 2 } },
+    { label: markerLabels[2], style: { bottom: 4, left: radius - markWidth / 2 } },
+    { label: markerLabels[3], style: { top: radius - markHeight / 2, left: 2 } },
   ] as const
   return (
     <View style={{ width: size, height: size }}>
@@ -314,17 +320,26 @@ function UsageCircle({
           style={[
             {
               position: 'absolute',
-              width: markSize,
-              height: markSize,
-              borderRadius: markSize / 2,
+              width: markWidth,
+              height: markHeight,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: withOpacity(c.card, 0.7),
             },
             marker.style,
           ]}
         >
-          <Text style={{ color: c.text, fontSize: 11, fontWeight: '700', opacity: 0.62 }}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={{
+              color: c.text,
+              fontSize: 11,
+              fontWeight: '700',
+              opacity: 0.62,
+              textAlign: 'center',
+            }}
+          >
             {marker.label}
           </Text>
         </View>
@@ -439,6 +454,7 @@ export function Usage() {
   const [highlightUnlock, setHighlightUnlock] = useState<number | null>(null)
   const [swapCircleBar, setSwapCircleBar] = useState(false)
   const [chartWidth, setChartWidth] = useState(0)
+  const [unlockGridWidth, setUnlockGridWidth] = useState(0)
   const [visibleStart, setVisibleStart] = useState(HISTORY_DAYS - TREND_VISIBLE)
   const [scrolledAway, setScrolledAway] = useState(false)
 
@@ -462,7 +478,9 @@ export function Usage() {
           const at = Date.now()
           const cutoff = at - HISTORY_DAYS * DAY_MS
           const previous = stateRef.current
-          const start = Math.max(previous.lastCollected || cutoff, cutoff)
+          // 重叠回采一段已采集过的范围，重复事件会在规范化阶段按时间 + 类型去重。
+          const base = previous.lastCollected || cutoff
+          const start = Math.max(base - COLLECT_OVERLAP, cutoff)
           let result: unknown
           try {
             result = await phone.usage(start)
@@ -559,7 +577,7 @@ export function Usage() {
         </Pressable>
       ),
     })
-  }, [navigation, busy, c.primary, collect])
+  }, [navigation, busy, c.text, collect])
 
   const analysis = useMemo(() => analyzeUsage(events, now), [events, now])
   const days = analysis.days
@@ -583,6 +601,16 @@ export function Usage() {
       ? '共 ' + unused.length + ' 段，' + formatDuration(Math.max(0, DAY_MS - used))
       : '共 ' + periods.length + ' 段，' + formatDuration(selected.usageMs)
   const unlockTitle = (isToday ? '今天' : selected.key.slice(5)) + ' 解锁时间点'
+  const unlockColumns = Math.max(
+    2,
+    unlockGridWidth > 0
+      ? Math.floor((unlockGridWidth + UNLOCK_GAP) / (UNLOCK_MIN_CHIP_WIDTH + UNLOCK_GAP))
+      : 4,
+  )
+  const unlockCellWidth =
+    unlockGridWidth > 0
+      ? (unlockGridWidth - UNLOCK_GAP * (unlockColumns - 1)) / unlockColumns
+      : null
   const periodType: '使用' | '未用' = mode === '未用' ? '未用' : '使用'
   const list = mode === '未用' ? unused : periods
   const highlightColor = adjustRgb(c.primary, dark ? 1.16 : 0.8)
@@ -1037,37 +1065,68 @@ export function Usage() {
               </Text>
             </View>
             {selected.unlockTimes.length > 0 ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {selected.unlockTimes.map((timestamp) => {
-                  const active = unlockHighlighted(timestamp)
-                  return (
-                    <Pressable
-                      key={timestamp}
-                      accessibilityRole="button"
-                      onPress={() => selectUnlock(timestamp)}
-                      style={{
-                        minHeight: 30,
-                        paddingHorizontal: 10,
-                        justifyContent: 'center',
-                        borderRadius: 10,
-                        borderWidth: 1,
-                        borderColor: active ? withOpacity(c.primary, 0.58) : 'transparent',
-                        backgroundColor: withOpacity(c.primary, active ? 0.16 : 0.12),
-                        transform: [{ translateY: active ? -1 : 0 }],
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: active ? highlightColor : c.primary,
-                          fontSize: 15,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {formatTimePoint(timestamp)}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
+              <View
+                style={{ gap: UNLOCK_GAP }}
+                onLayout={(event) => setUnlockGridWidth(event.nativeEvent.layout.width)}
+              >
+                {Array.from(
+                  { length: Math.ceil(selected.unlockTimes.length / unlockColumns) },
+                  (_, rowIndex) => (
+                    <View key={rowIndex} style={{ flexDirection: 'row', gap: UNLOCK_GAP }}>
+                      {Array.from({ length: unlockColumns }, (__, colIndex) => {
+                        const timestamp = selected.unlockTimes[rowIndex * unlockColumns + colIndex]
+                        if (timestamp === undefined) {
+                          return (
+                            <View
+                              key={colIndex}
+                              style={
+                                unlockCellWidth !== null
+                                  ? { width: unlockCellWidth }
+                                  : { flex: 1 }
+                              }
+                            />
+                          )
+                        }
+                        const active = unlockHighlighted(timestamp)
+                        return (
+                          <Pressable
+                            key={timestamp}
+                            accessibilityRole="button"
+                            onPress={() => selectUnlock(timestamp)}
+                            style={{
+                              ...(unlockCellWidth !== null
+                                ? { width: unlockCellWidth }
+                                : { flex: 1 }),
+                              minHeight: 30,
+                              paddingHorizontal: 4,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              borderRadius: 10,
+                              borderWidth: 1,
+                              borderColor: active ? withOpacity(c.primary, 0.58) : 'transparent',
+                              backgroundColor: withOpacity(c.primary, active ? 0.16 : 0.12),
+                              transform: [{ translateY: active ? -1 : 0 }],
+                            }}
+                          >
+                            <Text
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.8}
+                              style={{
+                                color: active ? highlightColor : c.primary,
+                                fontSize: 15,
+                                fontWeight: '600',
+                                textAlign: 'center',
+                              }}
+                            >
+                              {formatTimePoint(timestamp)}
+                            </Text>
+                          </Pressable>
+                        )
+                      })}
+                    </View>
+                  ),
+                )}
               </View>
             ) : (
               <Label>这天还没有采集到解锁事件</Label>

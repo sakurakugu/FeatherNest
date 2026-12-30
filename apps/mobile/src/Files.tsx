@@ -1399,6 +1399,14 @@ export function Files({ onOpenProtocols }: FilesProps) {
         <Sheet
           title={renameTarget.type === 'folder' ? '重命名文件夹' : '重命名文件'}
           busy={busy}
+          action={{
+            label: busy ? '保存中…' : '保存',
+            onPress: submitRename,
+            disabled:
+              busy ||
+              !renameValue.trim() ||
+              renameValue.trim() === renameTarget.name.trim(),
+          }}
           close={() => setRenameTarget(null)}
         >
           <Label>原名称：{renameTarget.name}</Label>
@@ -1411,21 +1419,21 @@ export function Files({ onOpenProtocols }: FilesProps) {
             onSubmitEditing={submitRename}
             returnKeyType="done"
           />
-          <Button
-            label="保存名称"
-            disabled={
-              busy ||
-              !renameValue.trim() ||
-              renameValue.trim() === renameTarget.name.trim()
-            }
-            onPress={submitRename}
-          />
           <Label>重命名会立即保存到云端；保存前请确认新名称。</Label>
         </Sheet>
       )}
 
       {newFolderOpen && (
-        <Sheet title="新建文件夹" busy={busy} close={() => setNewFolderOpen(false)}>
+        <Sheet
+          title="新建文件夹"
+          busy={busy}
+          action={{
+            label: busy ? '创建中…' : '创建',
+            onPress: submitNewFolder,
+            disabled: busy || !newFolderName.trim(),
+          }}
+          close={() => setNewFolderOpen(false)}
+        >
           <Label>创建位置：{view === 'files' ? pathText : '全部文件'}</Label>
           <Field
             autoFocus
@@ -1435,11 +1443,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
             onChangeText={setNewFolderName}
             onSubmitEditing={submitNewFolder}
             returnKeyType="done"
-          />
-          <Button
-            label="创建文件夹"
-            disabled={busy || !newFolderName.trim()}
-            onPress={submitNewFolder}
           />
           <Label>文件夹名称不能包含斜杠，同一目录下不能重名。</Label>
         </Sheet>

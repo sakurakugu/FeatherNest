@@ -92,7 +92,16 @@ export function PhonePushSettings({
   const enabledCount = draft ? draft.devices.filter((device) => device.enabled).length : 0
 
   return (
-    <Sheet title="手机推送设置 · 栖羽手机端" busy={busy} close={close}>
+    <Sheet
+      title="手机推送设置 · 栖羽手机端"
+      busy={busy}
+      action={{
+        label: busy ? '保存中…' : '保存',
+        onPress: save,
+        disabled: busy || !!error,
+      }}
+      close={close}
+    >
       <SettingsHint>内部渠道。此处只设置云端手机渠道的接收设备；本机是否开启接收仍在“消息推送”。</SettingsHint>
       {!!error ? (
         <View style={{ gap: 8 }}>
@@ -214,11 +223,6 @@ export function PhonePushSettings({
             </View>
           </View>
           <SettingsHint>在线表示手机已连接推送服务。设备顺序就是顺序发送时的尝试顺序。</SettingsHint>
-          <Button
-            label={busy ? '保存中…' : '保存手机推送设置'}
-            disabled={busy || !!error}
-            onPress={save}
-          />
           <Button
             plain
             label={loading ? '刷新中…' : '刷新设备'}
