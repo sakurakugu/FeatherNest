@@ -397,7 +397,6 @@ export function AIManage() {
 
   return (
     <Page source={pageSource}>
-      <Text style={[s.heading, { color: c.text }]}>AI 管理</Text>
       <Label>
         {settings?.updated_at
           ? '更新于 ' + formatDateTime(settings.updated_at)

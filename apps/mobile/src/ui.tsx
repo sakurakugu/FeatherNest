@@ -7,12 +7,18 @@ export function Button({
   onPress,
   disabled = false,
   plain = false,
+  outline = false,
+  compact = false,
   danger = false,
 }: {
   label: string
   onPress: () => void
   disabled?: boolean
   plain?: boolean
+  /** 仅描边的次级按钮，文字与边框使用主题色。 */
+  outline?: boolean
+  /** 紧凑尺寸，用于和分段切换器放在同一行。 */
+  compact?: boolean
   danger?: boolean
 }) {
   const { colors: c, dark } = useTheme()
@@ -22,12 +28,15 @@ export function Button({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 50,
-        paddingHorizontal: 16,
+        minHeight: compact ? 38 : 50,
+        paddingHorizontal: compact ? 10 : 16,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: plain ? 'transparent' : danger ? c.notification : c.primary,
-        borderRadius: 17,
+        backgroundColor:
+          plain || outline ? 'transparent' : danger ? c.notification : c.primary,
+        borderWidth: outline ? 1 : 0,
+        borderColor: outline ? c.primary : 'transparent',
+        borderRadius: compact ? 10 : 17,
         opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
         transform: [{ scale: pressed ? 0.98 : 1 }],
       })}
@@ -35,8 +44,8 @@ export function Button({
       <Text
         style={{
           fontWeight: '600',
-          fontSize: 16,
-          color: plain
+          fontSize: compact ? 13 : 16,
+          color: plain || outline
             ? danger
               ? c.notification
               : c.primary

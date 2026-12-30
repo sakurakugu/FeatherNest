@@ -131,7 +131,6 @@ export function FeedView(props: FeedViewProps) {
 
   return (
     <Page source={source}>
-      <Text style={[s.heading, { color: c.text }]}>公开博客</Text>
       <View style={s.row}>
         <View style={{ flex: 1 }}>
           <Button plain label="文章归档" onPress={props.onArchive} />

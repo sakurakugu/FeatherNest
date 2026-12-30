@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react'
-import { Alert, Clipboard, Platform, Text, View } from 'react-native'
-import { useTheme } from '@react-navigation/native'
-import { Button, Field, styles as s } from './ui'
-import { Choices, Label, Pager, Sheet, confirm, useData, useService } from './parts'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { useNavigation, useTheme } from '@react-navigation/native'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  SettingsCard,
-  SettingsHint,
-  SettingsPage,
-  SettingsRow,
-  SettingsSwitchRow,
-} from './settings/ui'
-import { ToggleSwitch } from './ToggleSwitch'
+  ActivityIndicator,
+  Alert,
+  Clipboard,
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native'
+import { Choices, confirm, Label, Pager, Sheet, useData, useService } from './parts'
 import {
   createChannel,
   createToken,
@@ -21,8 +24,8 @@ import {
   getHistory,
   getHistoryDetail,
   getTokens,
-  resetToken,
   resendHistory,
+  resetToken,
   saveFriendLinkChannels,
   testChannel,
   updateChannel,
@@ -42,8 +45,8 @@ import {
 import {
   buildChannelPayload,
   buildCurlExample,
-  channelName,
   changeChannelProvider,
+  channelName,
   contentTypeLabel,
   editChannelDraft,
   formatDateTime,
@@ -53,8 +56,8 @@ import {
   lastUsedLabel,
   newChannelDraft,
   newTokenDraft,
-  pruneIds,
   providerLabel,
+  pruneIds,
   recordOutcomes,
   recordStatus,
   recordStatusLabel,
@@ -66,6 +69,7 @@ import {
   visibleChannels,
   visibleTokenRows,
 } from './push-admin/helpers'
+import { PhonePushSettings } from './push-admin/PhonePushSettings'
 import type {
   ChannelDraft,
   ChannelSortField,
@@ -85,7 +89,18 @@ import type {
   TokenSortField,
 } from './push-admin/types'
 import { SendModeSetting, StatusTag, ToggleChips } from './push-admin/widgets'
-import { PhonePushSettings } from './push-admin/PhonePushSettings'
+import {
+  SettingsCard,
+  SettingsHint,
+  SettingsMultiSelect,
+  SettingsPage,
+  SettingsRow,
+  SettingsSegmented,
+  SettingsSelect,
+  SettingsSwitchRow,
+} from './settings/ui'
+import { ToggleSwitch } from './ToggleSwitch'
+import { Button, Field, styles as s } from './ui'
 
 type Tab = 'channels' | 'tokens' | 'history'
 type StatusFilter = 'all' | 'enabled' | 'disabled'
@@ -112,12 +127,20 @@ function sortChoices(
 export function PushManage() {
   const { colors: c, dark } = useTheme()
   const mono = Platform.select({ android: 'monospace', ios: 'Courier', default: 'Courier' })
+  const navigation = useNavigation()
   const { api, act, busy, session } = useService()
   const [tab, setTab] = useState<Tab>('channels')
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [platformFilter, setPlatformFilter] = useState<PushProvider[]>([])
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filterAnchor, setFilterAnchor] = useState<{
+    x: number
+    y: number
+    width: number
+    height: number
+  } | null>(null)
+  const filterTriggerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null)
   const [channelSort, setChannelSort] = useState<ChannelSortField | ''>('')
   const [channelSortOrder, setChannelSortOrder] = useState<'asc' | 'desc'>('desc')
   const [tokenSort, setTokenSort] = useState<TokenSortField | ''>('')
@@ -195,7 +218,8 @@ export function PushManage() {
   )
   const channelSortItems = sortChoices(CHANNEL_SORT_OPTIONS, channelSort, channelSortOrder)
   const tokenSortItems = sortChoices(TOKEN_SORT_OPTIONS, tokenSort, tokenSortOrder)
-  const filterCount = tab === 'channels' ? platformFilter.length : 0
+  const filterCount =
+    (tab === 'channels' ? platformFilter.length : 0) + (statusFilter !== 'all' ? 1 : 0)
   const activeSource = tab === 'history' ? historySource : mainSource
   const activeLoading = tab === 'history' ? historyLoading : loading
 
@@ -220,10 +244,34 @@ export function PushManage() {
     setFiltersOpen(false)
   }
 
-  function refreshActive() {
+  const refreshActive = useCallback(() => {
     if (tab === 'history') historyReload()
     else mainReload()
-  }
+  }, [tab, historyReload, mainReload])
+
+  const refreshing = activeLoading || busy
+
+  // 刷新按钮放在顶部标题栏右侧，样式与「手机使用」一致。
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={refreshing ? '刷新中' : '刷新'}
+          disabled={refreshing}
+          onPress={refreshActive}
+          hitSlop={10}
+          style={{ paddingHorizontal: 6, paddingVertical: 4, opacity: refreshing ? 0.6 : 1 }}
+        >
+          {refreshing ? (
+            <ActivityIndicator size="small" color={c.text} />
+          ) : (
+            <Ionicons name="refresh-outline" size={22} color={c.text} />
+          )}
+        </Pressable>
+      ),
+    })
+  }, [navigation, refreshing, refreshActive, c.text])
 
   function changeChannelSort(value: string) {
     const field = value as ChannelSortField | ''
@@ -251,6 +299,23 @@ export function PushManage() {
         setTokenSortOrder('desc')
       }
     }
+  }
+
+  // 筛选面板呈悬浮下拉，锚定在筛选按钮下方，不占用列表位置。
+  function toggleFilters() {
+    if (filtersOpen) {
+      setFiltersOpen(false)
+      return
+    }
+    const node = filterTriggerRef.current
+    if (!node) {
+      setFiltersOpen(true)
+      return
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setFilterAnchor({ x, y, width, height })
+      setFiltersOpen(true)
+    })
   }
 
   function openCreateChannel() {
@@ -531,21 +596,18 @@ export function PushManage() {
               onValueChange={() => toggleChannel(channel)}
             />
           }
+          last
         />
-        <SettingsRow
-          title="状态"
-          description={
-            (channel.enabled ? '启用' : '停用') +
-            ' · 创建于 ' +
-            formatDateTime(channel.created_at) +
-            (typeof channel.has_config === 'boolean'
-              ? ' · ' + (channel.has_config ? '配置已保存' : '尚未保存配置')
-              : '')
-          }
-        />
-        <View style={{ paddingHorizontal: 16, paddingBottom: 10 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 2, gap: 2 }}>
           <Text selectable style={{ color: c.text, fontSize: 13, opacity: 0.6 }}>
             {'ID：' + channel.id}
+          </Text>
+          <Text style={{ color: c.text, fontSize: 13, opacity: 0.6 }}>
+            {'创建于 ' +
+              formatDateTime(channel.created_at) +
+              (typeof channel.has_config === 'boolean'
+                ? ' · ' + (channel.has_config ? '配置已保存' : '尚未保存配置')
+                : '')}
           </Text>
         </View>
         <View
@@ -554,7 +616,8 @@ export function PushManage() {
             flexWrap: 'wrap',
             gap: 4,
             paddingHorizontal: 8,
-            paddingBottom: 8,
+            paddingTop: 2,
+            paddingBottom: 4,
           }}
         >
           <Button
@@ -607,8 +670,8 @@ export function PushManage() {
             (row.internal ? '' : ' · 最近调用 ' + lastUsedLabel(row.last_used_at))
           }
         />
-        <SettingsRow title="允许渠道" description={allowed} />
-        <SettingsRow title="默认渠道" description={defaults} />
+        <SettingsRow title="允许渠道" description={allowed} last />
+        <SettingsRow title="默认渠道" description={defaults} last />
         {row.internal ? (
           <SettingsRow
             title="友链汇总"
@@ -675,10 +738,12 @@ export function PushManage() {
           title={row.title}
           description={formatDateTime(row.created_at)}
           right={<StatusTag text={recordStatusLabel(status)} tone={historyTone(status)} />}
+          last
         />
         <SettingsRow
           title="来源"
           description={(row.source || '—') + (row.token_name ? ' · 令牌 ' + row.token_name : '')}
+          last
         />
         <SettingsRow
           title="渠道"
@@ -687,6 +752,7 @@ export function PushManage() {
             ' · ' +
             contentTypeLabel(row.content_type)
           }
+          last
         />
         <SettingsRow
           title={detailLoadingId === row.id ? '读取中…' : '查看详情'}
@@ -773,102 +839,218 @@ export function PushManage() {
   return (
     <>
       <SettingsPage source={activeSource}>
-        <SettingsHint>
-          {channels.length + ' 个渠道 · ' + tokenRows.length + ' 个调用令牌'}
-        </SettingsHint>
         {busy ? <SettingsHint>正在等待云端确认…</SettingsHint> : null}
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <Button plain label="调用示例" onPress={() => setSampleOpen(true)} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <SettingsSegmented
+              items={[
+                ['channels', '推送渠道'],
+                ['tokens', '调用令牌'],
+                ['history', '推送记录'],
+              ]}
+              value={tab}
+              onChange={changeTab}
+              accessibilityLabel="推送管理分类"
+              equal
+            />
+          </View>
+          <Button
+            outline
+            compact
+            label="调用示例"
+            onPress={() => setSampleOpen(true)}
+          />
           {tab === 'channels' ? (
-            <Button label="添加渠道" disabled={busy || loading} onPress={openCreateChannel} />
+            <Button
+              compact
+              label="添加渠道"
+              disabled={busy || loading}
+              onPress={openCreateChannel}
+            />
           ) : null}
           {tab === 'tokens' ? (
             <Button
+              compact
               label="创建令牌"
               disabled={busy || loading || channels.length === 0}
               onPress={openCreateToken}
             />
           ) : null}
-          <Button
-            plain
-            label={activeLoading ? '刷新中…' : '刷新'}
-            disabled={activeLoading || busy}
-            onPress={refreshActive}
-          />
         </View>
-        <Choices
-          items={[
-            ['channels', '推送渠道'],
-            ['tokens', '调用令牌'],
-            ['history', '推送记录'],
-          ]}
-          value={tab}
-          onChange={changeTab}
-        />
-
         {tab !== 'history' ? (
-          <>
-            <Choices items={quickFilters} value={statusFilter} onChange={(value) => setStatusFilter(value as StatusFilter)} />
-            <View style={s.row}>
-              <Field
-                style={{ flex: 1 }}
-                value={searchKeyword}
-                onChangeText={setSearchKeyword}
-                placeholder={tab === 'tokens' ? '搜索令牌名称' : '搜索渠道名称或 ID'}
-                maxLength={200}
-                returnKeyType="search"
+          <View style={s.row}>
+            <Field
+              style={{ flex: 1 }}
+              value={searchKeyword}
+              onChangeText={setSearchKeyword}
+              placeholder={tab === 'tokens' ? '搜索令牌名称' : '搜索渠道名称或 ID'}
+              maxLength={200}
+              returnKeyType="search"
+            />
+            <Pressable
+              ref={filterTriggerRef}
+              accessibilityRole="button"
+              accessibilityLabel={
+                '筛选' + (filterCount ? '（已选 ' + filterCount + ' 项）' : '')
+              }
+              accessibilityState={{ expanded: filtersOpen }}
+              onPress={toggleFilters}
+              style={{
+                width: 46,
+                height: 46,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: filtersOpen || filterCount ? c.primary : c.border,
+                backgroundColor: c.card,
+              }}
+            >
+              <Ionicons
+                name="funnel-outline"
+                size={20}
+                color={filtersOpen || filterCount ? c.primary : c.text}
               />
-            </View>
-            <View style={[s.row, { flexWrap: 'wrap' }]}>
-              <Button
-                plain
-                label={
-                  '筛选' +
-                  (filterCount ? '（' + filterCount + '）' : '') +
-                  (filtersOpen ? ' ▲' : ' ▼')
-                }
-                onPress={() => setFiltersOpen(!filtersOpen)}
-              />
-              {filterCount > 0 ? (
-                <Button plain label="清除筛选" onPress={() => setPlatformFilter([])} />
+              {filterCount ? (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    minWidth: 16,
+                    height: 16,
+                    paddingHorizontal: 3,
+                    borderRadius: 8,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: c.primary,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: '700',
+                      color: c.background,
+                    }}
+                  >
+                    {filterCount}
+                  </Text>
+                </View>
               ) : null}
-            </View>
-            {filtersOpen ? (
-              <SettingsCard>
-                {tab === 'channels' ? (
-                  <>
-                    <Label bold>推送平台（可多选）</Label>
-                    <ToggleChips
-                      items={PROVIDER_OPTIONS}
-                      values={platformFilter}
-                      onChange={(next) => setPlatformFilter(next as PushProvider[])}
-                    />
-                  </>
-                ) : null}
-                <Label bold>排序</Label>
-                <Choices
-                  items={tab === 'channels' ? channelSortItems : tokenSortItems}
-                  value={tab === 'channels' ? channelSort : tokenSort}
-                  onChange={tab === 'channels' ? changeChannelSort : changeTokenSort}
-                />
-                {(tab === 'channels' ? channelSort : tokenSort) ? (
-                  <>
-                    <Label bold>排序方向</Label>
-                    <Choices
-                      items={SORT_ORDER_OPTIONS}
-                      value={tab === 'channels' ? channelSortOrder : tokenSortOrder}
-                      onChange={(value) => {
-                        if (tab === 'channels') setChannelSortOrder(value === 'asc' ? 'asc' : 'desc')
-                        else setTokenSortOrder(value === 'asc' ? 'asc' : 'desc')
-                      }}
-                    />
-                  </>
-                ) : null}
-                <Label>点按已选排序字段可在升序、降序与取消之间切换；未选择时按云端默认顺序显示。</Label>
-              </SettingsCard>
-            ) : null}
-          </>
+            </Pressable>
+          </View>
         ) : null}
+        <Modal
+          transparent
+          visible={filtersOpen && tab !== 'history'}
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setFiltersOpen(false)}
+        >
+          <View style={{ flex: 1 }}>
+            <Pressable
+              accessibilityLabel="关闭筛选"
+              onPress={() => setFiltersOpen(false)}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: 'transparent',
+              }}
+            />
+            {filterAnchor &&
+              (() => {
+                const window = Dimensions.get('window')
+                const width = Math.min(Math.max(filterAnchor.width, 300), window.width - 16)
+                const left = Math.max(8, Math.min(window.width - width - 8, filterAnchor.x))
+                const top = filterAnchor.y + filterAnchor.height + 4
+                const maxHeight = Math.max(160, window.height - top - 16)
+                return (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left,
+                      top,
+                      width,
+                      maxWidth: '92%',
+                      maxHeight,
+                      borderWidth: 1,
+                      borderColor: c.border,
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      backgroundColor: c.card,
+                      elevation: 10,
+                      shadowColor: '#000',
+                      shadowOpacity: 0.22,
+                      shadowRadius: 8,
+                      shadowOffset: { width: 0, height: 3 },
+                    }}
+                  >
+                    <ScrollView
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={{ padding: 12, gap: 10 }}
+                    >
+                      <Label bold>状态</Label>
+                      <SettingsSegmented
+                        accessibilityLabel="状态筛选"
+                        items={quickFilters}
+                        value={statusFilter}
+                        onChange={(value) => setStatusFilter(value as StatusFilter)}
+                        equal
+                      />
+                      {tab === 'channels' ? (
+                        <>
+                          <Label bold>推送平台（可多选）</Label>
+                          <ToggleChips
+                            items={PROVIDER_OPTIONS}
+                            values={platformFilter}
+                            onChange={(next) => setPlatformFilter(next as PushProvider[])}
+                          />
+                        </>
+                      ) : null}
+                      <Label bold>排序</Label>
+                      <Choices
+                        items={tab === 'channels' ? channelSortItems : tokenSortItems}
+                        value={tab === 'channels' ? channelSort : tokenSort}
+                        onChange={tab === 'channels' ? changeChannelSort : changeTokenSort}
+                      />
+                      {(tab === 'channels' ? channelSort : tokenSort) ? (
+                        <>
+                          <Label bold>排序方向</Label>
+                          <SettingsSegmented
+                            accessibilityLabel="排序方向"
+                            items={SORT_ORDER_OPTIONS}
+                            value={tab === 'channels' ? channelSortOrder : tokenSortOrder}
+                            onChange={(value) => {
+                              if (tab === 'channels')
+                                setChannelSortOrder(value === 'asc' ? 'asc' : 'desc')
+                              else setTokenSortOrder(value === 'asc' ? 'asc' : 'desc')
+                            }}
+                            equal
+                          />
+                        </>
+                      ) : null}
+                      <Label>
+                        点按已选排序字段可在升序、降序与取消之间切换；未选择时按云端默认顺序显示。
+                      </Label>
+                      {filterCount > 0 ? (
+                        <Button
+                          plain
+                          label="清除筛选"
+                          onPress={() => {
+                            setPlatformFilter([])
+                            setStatusFilter('all')
+                          }}
+                        />
+                      ) : null}
+                    </ScrollView>
+                  </View>
+                )
+              })()}
+          </View>
+        </Modal>
 
         {tab === 'channels' ? (
           <>
@@ -921,7 +1103,8 @@ export function PushManage() {
               <Button plain label="清除搜索" onPress={clearHistorySearch} />
             ) : null}
             <Label bold>状态筛选（仅筛选当前页）</Label>
-            <Choices
+            <SettingsSelect
+              accessibilityLabel="状态筛选"
               items={HISTORY_STATUS_OPTIONS}
               value={historyStatus}
               onChange={(value) => setHistoryStatus(value as PushRecordStatus | 'all')}
@@ -967,18 +1150,29 @@ export function PushManage() {
           {editingChannel ? (
             <Label>{'推送平台：' + providerLabel(channelDraft.provider) + '（创建后不可修改）'}</Label>
           ) : (
-            <>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
               <Label bold>推送平台</Label>
-              <Choices
-                items={EXTERNAL_PROVIDER_OPTIONS}
-                value={channelDraft.provider}
-                onChange={(value) =>
-                  setChannelDraft(
-                    changeChannelProvider(channelDraft, value as ExternalPushProvider),
-                  )
-                }
-              />
-            </>
+              <View style={{ minWidth: 160 }}>
+                <SettingsSelect
+                  accessibilityLabel="推送平台"
+                  items={EXTERNAL_PROVIDER_OPTIONS}
+                  value={channelDraft.provider}
+                  onChange={(value) =>
+                    setChannelDraft(
+                      changeChannelProvider(channelDraft, value as ExternalPushProvider),
+                    )
+                  }
+                  disabled={busy}
+                />
+              </View>
+            </View>
           )}
 
           {channelDraft.provider === 'resend' ? (
@@ -1109,21 +1303,10 @@ export function PushManage() {
                   })
                 }
               />
-              <Label>
-                {editingChannel
-                  ? '填写后将整体替换该渠道的原配置，留空则保留原配置。'
-                  : '配置以 JSON 字符串键值保存并加密。'}
-              </Label>
-              {channelDraft.provider === 'webhook' ||
-              channelDraft.provider === 'ntfy' ||
-              channelDraft.provider === 'feishu' ||
-              channelDraft.provider === 'dingtalk' ? (
-                <Label>Webhook 地址必须使用 HTTPS 且不能指向内网。</Label>
-              ) : null}
             </>
           ) : null}
 
-          <Label>配置会加密保存，编辑时仅更新填写的项目。</Label>
+          <Label>编辑时仅更新填写的项目。</Label>
         </Sheet>
       ) : null}
 
@@ -1147,11 +1330,13 @@ export function PushManage() {
             editable={!busy}
           />
           <Label bold>允许渠道（必选，可多选）</Label>
-          <ToggleChips
+          <SettingsMultiSelect
+            accessibilityLabel="允许渠道"
             items={channelChoicesForToken}
             values={tokenDraft.channel_ids}
             disabled={busy}
             disabledValues={tokenDisabledChannels}
+            placeholder="选择令牌可以使用的渠道"
             onChange={(channel_ids) =>
               setTokenDraft({
                 ...tokenDraft,
@@ -1162,11 +1347,13 @@ export function PushManage() {
           />
           <Label bold>默认渠道（必选，只能从允许渠道中选择）</Label>
           {defaultChannelChoices.length ? (
-            <ToggleChips
+            <SettingsMultiSelect
+              accessibilityLabel="默认渠道"
               items={defaultChannelChoices}
               values={tokenDraft.default_channel_ids}
               disabled={busy}
               disabledValues={tokenDefaultDisabled}
+              placeholder="从允许渠道中选择默认发送渠道"
               onChange={(default_channel_ids) =>
                 setTokenDraft({ ...tokenDraft, default_channel_ids })
               }
@@ -1186,12 +1373,15 @@ export function PushManage() {
             disabled={busy}
           />
           <Label bold>默认文本类型（必选）</Label>
-          <Choices
+          <SettingsSegmented
+            accessibilityLabel="默认文本类型"
             items={CONTENT_TYPE_OPTIONS}
             value={tokenDraft.default_content_type}
             onChange={(value) =>
               setTokenDraft({ ...tokenDraft, default_content_type: value as PushContentType })
             }
+            disabled={busy}
+            equal
           />
           <Label>
             调用方未指定渠道时使用默认渠道。传入 channel_ids 时按数组顺序使用指定的允许渠道。编辑后现有令牌继续有效。
@@ -1213,11 +1403,13 @@ export function PushManage() {
         >
           <Label>令牌名称：友链每日汇总（内部令牌）</Label>
           <Label bold>允许渠道</Label>
-          <ToggleChips
+          <SettingsMultiSelect
+            accessibilityLabel="允许渠道"
             items={friendChannelChoices}
             values={friendLinkDraft.channel_ids}
             disabled={busy}
             disabledValues={friendDisabledChannels}
+            placeholder="选择允许渠道"
             onChange={(channel_ids) =>
               setFriendLinkDraft({
                 ...friendLinkDraft,
@@ -1228,11 +1420,13 @@ export function PushManage() {
           />
           <Label bold>默认渠道</Label>
           {friendDefaultChoices.length ? (
-            <ToggleChips
+            <SettingsMultiSelect
+              accessibilityLabel="默认渠道"
               items={friendDefaultChoices}
               values={friendLinkDraft.default_channel_ids}
               disabled={busy}
               disabledValues={friendDefaultDisabled}
+              placeholder="从允许渠道中选择默认渠道"
               onChange={(default_channel_ids) =>
                 setFriendLinkDraft({ ...friendLinkDraft, default_channel_ids })
               }

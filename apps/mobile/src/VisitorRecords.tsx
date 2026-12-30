@@ -77,7 +77,6 @@ export function VisitorRecords() {
   return (
     <>
       <Page source={source}>
-        <Text style={[s.heading, { color: c.text }]}>访问记录</Text>
         <Label>
           {data
             ? '共 ' +

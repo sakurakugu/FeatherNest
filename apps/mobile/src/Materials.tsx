@@ -642,7 +642,7 @@ export function Materials() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={listSource}>
-        <Text style={[s.heading, { color: c.text }]}>{trash ? '资料回收站' : '资料库'}</Text>
+        {trash && <Text style={[s.heading, { color: c.text }]}>资料回收站</Text>}
         <Label>
           {trash
             ? '共 ' + counts.deleted + ' 条已删除资料'

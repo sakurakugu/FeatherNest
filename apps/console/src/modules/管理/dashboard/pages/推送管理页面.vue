@@ -13,30 +13,30 @@ import {
   ElMessage,
   ElMessageBox,
   ElOption,
-  ElSelect,
   ElPopover,
+  ElSelect,
   ElSwitch,
 } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { 获取API错误消息 } from '../../../../shared/api'
+import {
+  保存友链推送渠道,
+  创建推送令牌,
+  创建推送渠道,
+  删除推送令牌,
+  删除推送渠道,
+  更新推送令牌,
+  更新推送渠道,
+  测试推送渠道,
+  获取友链推送渠道,
+  获取推送令牌,
+  获取推送渠道,
+  重置推送令牌,
+} from '../../api'
+import type { PushChannel, PushContentType, PushProvider, PushSendMode, PushToken, PushTokenCreated } from '../../types'
 import SendMode from '../components/发送模式设置.vue'
 import PhonePushDialog from '../components/手机推送设置弹窗.vue'
 import PushHistory from '../components/推送记录.vue'
-import { 获取API错误消息 } from '../../../../shared/api'
-import {
-  创建推送渠道,
-  创建推送令牌,
-  删除推送渠道,
-  删除推送令牌,
-  获取推送渠道,
-  获取友链推送渠道,
-  保存友链推送渠道,
-  获取推送令牌,
-  重置推送令牌,
-  测试推送渠道,
-  更新推送渠道,
-  更新推送令牌,
-} from '../../api'
-import type { PushChannel, PushContentType, PushProvider, PushSendMode, PushToken, PushTokenCreated } from '../../types'
 
 const channels = ref<PushChannel[]>([])
 const phoneDialog = ref(false)
@@ -1282,16 +1282,6 @@ onMounted(reload)
           >
             <ElInput v-model="channelForm.configJson" :placeholder="configExamples[channelForm.provider]" />
           </ElFormItem>
-          <p class="form-hint">
-            配置以 JSON 字符串键值保存并加密。{{
-              channelForm.provider === 'webhook' ||
-              channelForm.provider === 'ntfy' ||
-              channelForm.provider === 'feishu' ||
-              channelForm.provider === 'dingtalk'
-                ? 'Webhook 地址必须使用 HTTPS 且不能指向内网。'
-                : ''
-            }}
-          </p>
         </template>
         </ElForm>
       </div>

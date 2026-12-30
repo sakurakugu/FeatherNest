@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '@react-navigation/native'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { Unauthorized, type Session } from './cloud'
 import { client } from './features'
 import { Button, styles as s } from './ui'
@@ -351,15 +352,13 @@ export function Sheet({
                   ) : (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="取消"
+                      accessibilityLabel="关闭"
                       disabled={busy}
                       onPress={() => dismissRef.current()}
                       hitSlop={8}
                       style={{ paddingHorizontal: 4, paddingVertical: 2, opacity: busy ? 0.4 : 1 }}
                     >
-                      <Text style={{ color: c.primary, fontSize: 16, fontWeight: '600' }}>
-                        取消
-                      </Text>
+                      <Ionicons name="close" size={22} color={c.text} />
                     </Pressable>
                   )}
                 </View>

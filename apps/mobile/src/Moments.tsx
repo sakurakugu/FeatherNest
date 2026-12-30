@@ -609,7 +609,7 @@ export function Moments() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={listSource}>
-        <Text style={[s.heading, { color: c.text }]}>{trash ? '动态回收站' : '动态'}</Text>
+        {trash && <Text style={[s.heading, { color: c.text }]}>动态回收站</Text>}
         <Label>
           {trash
             ? '共 ' + stats.trash + ' 条已删除动态 · 删除后保留 30 天'

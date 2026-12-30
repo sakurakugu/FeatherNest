@@ -350,7 +350,7 @@ export function AnnouncementsManage() {
 
   return (
     <Page source={list}>
-      <Text style={[s.heading, { color: c.text }]}>{trash ? '回收站' : '公告管理'}</Text>
+      {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash
           ? '共 ' + (data?.trash_total ?? 0) + ' 条已删除公告 · 删除后保留 30 天'

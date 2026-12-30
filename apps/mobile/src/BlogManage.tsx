@@ -242,7 +242,6 @@ export function BlogManage() {
 
   return (
     <Page source={list}>
-      <Text style={[s.heading, { color: c.text }]}>博客管理</Text>
       <Label>
         共 {stats.data?.state.all ?? list.data?.total ?? 0} 篇文章 ·{' '}
         {stats.data?.state.published ?? 0} 篇已发布

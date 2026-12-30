@@ -449,7 +449,7 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={pageSource}>
-        <Text style={[s.heading, { color: c.text }]}>{trash ? '回收站' : '作品推荐'}</Text>
+        {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
         <Label>{headerStats}</Label>
         {!!statsSource.error && <Label>{'统计读取失败：' + statsSource.error}</Label>}
         {!!optionsSource.error && (

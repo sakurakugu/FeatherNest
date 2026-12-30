@@ -273,7 +273,6 @@ export function GlobalSearch({
 
   return (
     <Page source={source}>
-      <Text style={[s.heading, { color: c.text }]}>全站搜索</Text>
       <Label>
         同时搜索后台管理与公开内容，共 {SEARCH_SOURCE_COUNT} 个来源；单个来源失败不影响其他结果。
       </Label>

@@ -1,6 +1,8 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
-import { useTheme } from '@react-navigation/native'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { useNavigation, useTheme } from '@react-navigation/native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Access, Choices, Label, Page, confirm, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
 import { useTodos } from './useTodos'
@@ -73,16 +75,18 @@ function ToggleChip({
   )
 }
 
-export function Todos() {
-  return <TodoPage />
+export function Todos({ inStack = false }: { inStack?: boolean }) {
+  return <TodoPage inStack={inStack} />
 }
 
-function TodoPage() {
+function TodoPage({ inStack }: { inStack: boolean }) {
   const service = useService()
   const access = useContext(Access)!
   const state = useTodos(service.session, access.expired)
   const api = useMemo(() => client(service.session), [service.session])
-  const { colors: c } = useTheme()
+  const { colors: c, dark } = useTheme()
+  const navigation = useNavigation()
+  const insets = useSafeAreaInsets()
 
   const [view, setView] = useState<ViewMode>('list')
   const [recycle, setRecycle] = useState(false)
@@ -229,7 +233,7 @@ function TodoPage() {
     }
   }
 
-  function startCreate() {
+  const startCreate = useCallback(() => {
     if (important) {
       setEditForm(undefined)
       setImportantForm(newImportantForm())
@@ -237,7 +241,39 @@ function TodoPage() {
       setImportantForm(undefined)
       setEditForm(newTodoForm())
     }
-  }
+  }, [important])
+
+  const showCreate = !recycle
+  const showFab = showCreate && !inStack
+
+  // 从“我的-常用”进入时页面带返回栏，把新建按钮放到标题栏右侧。
+  useLayoutEffect(() => {
+    if (!inStack) return
+    navigation.setOptions({
+      headerRight: () =>
+        showCreate ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={important ? '新建重要日' : '新建待办'}
+            disabled={isBusy}
+            onPress={startCreate}
+            hitSlop={8}
+            style={{
+              width: 36,
+              height: 36,
+              marginRight: 4,
+              borderRadius: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: c.primary,
+              opacity: isBusy ? 0.45 : 1,
+            }}
+          >
+            <Ionicons name="add" size={24} color={dark ? '#10332c' : '#fff'} />
+          </Pressable>
+        ) : null,
+    })
+  }, [inStack, navigation, showCreate, isBusy, important, startCreate, c.primary, dark])
 
   function submitTodoForm(form: TodoFormState) {
     if (!form.title.trim()) {
@@ -502,7 +538,7 @@ function TodoPage() {
       : '待办回收站'
     : important
       ? '重要日'
-      : '待办事项'
+      : ''
 
   const totalForExport = state.items.length + (includeDeleted ? state.deleted.length : 0)
   const extraFilterCount =
@@ -520,16 +556,11 @@ function TodoPage() {
         reload,
       }}
     >
-      <View style={[s.row, { justifyContent: 'space-between' }]}>
-        <Text style={[s.heading, { color: c.text }]}>{title}</Text>
-        {!recycle && (
-          <Button
-            label={important ? '新建重要日' : '新建'}
-            disabled={isBusy}
-            onPress={startCreate}
-          />
-        )}
-      </View>
+      {!!title && (
+        <View style={[s.row, { justifyContent: 'space-between' }]}>
+          <Text style={[s.heading, { color: c.text }]}>{title}</Text>
+        </View>
+      )}
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         {recycle ? (
           <Button label="返回列表" plain disabled={isBusy} onPress={() => setRecycle(false)} />
@@ -711,7 +742,36 @@ function TodoPage() {
           onImport={importJson}
         />
       )}
+      {showFab && <View style={{ height: 76 }} />}
     </Page>
+    {showFab && (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={important ? '新建重要日' : '新建待办'}
+        disabled={isBusy}
+        onPress={startCreate}
+        style={({ pressed }) => ({
+          position: 'absolute',
+          right: 20,
+          bottom: insets.bottom + 20,
+          width: 56,
+          height: 56,
+          borderRadius: 28,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: c.primary,
+          opacity: isBusy ? 0.45 : pressed ? 0.75 : 1,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+          elevation: 4,
+          shadowColor: '#000',
+          shadowOpacity: 0.18,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 3 },
+        })}
+      >
+        <Ionicons name="add" size={30} color={dark ? '#10332c' : '#fff'} />
+      </Pressable>
+    )}
     </View>
   )
 }

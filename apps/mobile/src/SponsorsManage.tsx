@@ -372,7 +372,6 @@ export function SponsorsManage() {
 
   return (
     <Page source={list}>
-      <Text style={[s.heading, { color: c.text }]}>赞赏管理</Text>
       <Label>
         共 {methods.length} 种赞赏方式（已启用 {enabledCount} 种）、{sponsors.length} 条打赏记录
       </Label>

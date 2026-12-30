@@ -94,7 +94,7 @@ function Module({ name, open }: { name: Feature; open: (name: Feature) => void }
     case '博客':
       return <Blog />
     case '待办':
-      return <Todos />
+      return <Todos inStack />
     case '动态':
       return <Moments />
     case '文章':

@@ -962,7 +962,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page key={view + ':' + (folderId ?? '')} source={listSource}>
-        <Text style={[s.heading, { color: c.text }]}>文件管理</Text>
         <Label>云端资源管理器 · 当前视图：{VIEW_LABELS[view]}</Label>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>

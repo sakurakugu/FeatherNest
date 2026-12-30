@@ -3,8 +3,8 @@ import React from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, styles as s } from '../ui'
-import { Choices, Label } from '../parts'
-import { SettingsSwitchRow } from '../settings/ui'
+import { Label } from '../parts'
+import { SettingsSegmented, SettingsSwitchRow } from '../settings/ui'
 import { SEND_MODE_OPTIONS } from './constants'
 import { channelName, moveInList } from './helpers'
 import type { PushChannel, PushSendMode } from './types'
@@ -144,13 +144,14 @@ export function SendModeSetting({
       : '从上到下依次尝试，失败或不可用时切换到下一项，首次成功后停止。'
   return (
     <View style={{ gap: 8 }}>
-      <View pointerEvents={disabled ? 'none' : 'auto'} style={{ opacity: disabled ? 0.55 : 1 }}>
-        <Choices
-          items={SEND_MODE_OPTIONS}
-          value={mode}
-          onChange={(value) => onChangeMode(value as PushSendMode)}
-        />
-      </View>
+      <SettingsSegmented
+        accessibilityLabel="发送模式"
+        items={SEND_MODE_OPTIONS}
+        value={mode}
+        onChange={(value) => onChangeMode(value as PushSendMode)}
+        disabled={disabled}
+        equal
+      />
       <Label>{hint}</Label>
       {!phone && mode === 'sequential' && order.length > 1 && onChangeOrder ? (
         <View style={{ gap: 4 }}>

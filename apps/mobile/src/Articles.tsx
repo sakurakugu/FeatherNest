@@ -662,7 +662,7 @@ export function Articles() {
 
   return (
     <Page source={list}>
-      <Text style={[s.heading, { color: c.text }]}>{trash ? '回收站' : '文章管理'}</Text>
+      {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash ? '回收站' : '文章列表'} · {list.data ? list.data.total + ' 篇' : '读取中…'}
       </Label>

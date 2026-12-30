@@ -3,18 +3,24 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field } from '../ui'
-import { Choices, Sheet, useData } from '../parts'
+import { Sheet, useData } from '../parts'
 import {
   SettingsCard,
-  SettingsFieldRow,
   SettingsHint,
   SettingsRow,
   SettingsSection,
+  SettingsSegmented,
+  SettingsSelect,
   SettingsSwitchRow,
   SettingsTitle,
 } from '../settings/ui'
+import { ToggleSwitch } from '../ToggleSwitch'
 import { getPhoneSettings, savePhoneSettings } from './api'
-import { PHONE_AUTO_REFRESH_MS, PHONE_ICON_OPTIONS } from './constants'
+import {
+  PHONE_AUTO_REFRESH_MS,
+  PHONE_ICON_OPTIONS,
+  SEND_MODE_OPTIONS,
+} from './constants'
 import {
   formatDateTime,
   mergePhoneDraft,
@@ -22,8 +28,7 @@ import {
   phoneDraftFromConfig,
   phoneUpdateFromDraft,
 } from './helpers'
-import type { PhonePushDraft, PhonePushIcon } from './types'
-import { SendModeSetting, SwitchRow } from './widgets'
+import type { PhonePushDraft, PhonePushIcon, PushSendMode } from './types'
 
 export function PhonePushSettings({
   close,
@@ -116,13 +121,23 @@ export function PhonePushSettings({
       {draft ? (
         <>
           <SettingsSection title="基础设置" padded={false}>
-            <SettingsFieldRow title="默认通知图标">
-              <Choices
-                items={PHONE_ICON_OPTIONS}
-                value={draft.icon}
-                onChange={(value) => setDraft({ ...draft, icon: value as PhonePushIcon })}
-              />
-            </SettingsFieldRow>
+            <SettingsRow
+              title="默认通知图标"
+              right={
+                <View style={{ minWidth: 130 }}>
+                  <SettingsSelect
+                    accessibilityLabel="默认通知图标"
+                    items={PHONE_ICON_OPTIONS}
+                    value={draft.icon}
+                    onChange={(value) =>
+                      setDraft({ ...draft, icon: value as PhonePushIcon })
+                    }
+                    disabled={busy}
+                  />
+                </View>
+              }
+              last
+            />
             <SettingsSwitchRow
               title="新登录设备默认接收推送"
               description="仅对之后登录的手机生效"
@@ -133,16 +148,30 @@ export function PhonePushSettings({
             />
           </SettingsSection>
           <SettingsSection title="发送模式" padded={false}>
-            <SettingsFieldRow title="模式与顺序" last>
-              <SendModeSetting
-                mode={draft.send_mode}
-                onChangeMode={(mode) => setDraft({ ...draft, send_mode: mode })}
-                order={[]}
-                channels={[]}
-                phone
-                disabled={busy}
-              />
-            </SettingsFieldRow>
+            <SettingsRow
+              title="模式与顺序"
+              description={
+                draft.send_mode === 'parallel'
+                  ? '同时推送给所有已开启接收的手机，断线后可续收。'
+                  : '按顺序尝试已开启接收的在线手机。每台最多等待 5 秒，首台确认后停止。需要支持接收确认的客户端。'
+              }
+              rightOnTitle
+              right={
+                <View style={{ minWidth: 152 }}>
+                  <SettingsSegmented
+                    accessibilityLabel="发送模式"
+                    items={SEND_MODE_OPTIONS}
+                    value={draft.send_mode}
+                    onChange={(value) =>
+                      setDraft({ ...draft, send_mode: value as PushSendMode })
+                    }
+                    disabled={busy}
+                    equal
+                  />
+                </View>
+              }
+              last
+            />
           </SettingsSection>
           <View style={{ gap: 10 }}>
             <SettingsTitle>
@@ -162,19 +191,28 @@ export function PhonePushSettings({
                     device.device_name
                   }
                   description={formatDateTime(device.created_at) + ' 登录'}
-                  right={
-                    <Text
+                  leading={
+                    <View
+                      accessibilityLabel={device.online ? '在线' : '离线'}
                       style={{
-                        color: device.online ? c.primary : c.text,
-                        fontSize: 14,
-                        opacity: device.online ? 1 : 0.6,
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: device.online ? '#22c55e' : c.notification,
                       }}
-                    >
-                      {device.online ? '在线' : '离线'}
-                    </Text>
+                    />
                   }
+                  right={
+                    <ToggleSwitch
+                      label={device.device_name + ' 接收推送'}
+                      value={device.enabled}
+                      disabled={busy}
+                      onValueChange={(enabled) => updateDevice(index, { enabled })}
+                    />
+                  }
+                  last
                 />
-                <SettingsFieldRow title="设备备注">
+                <View style={{ paddingHorizontal: 16, paddingBottom: 13 }}>
                   <Field
                     accessibilityLabel={device.device_name + ' 备注'}
                     placeholder="设备备注"
@@ -183,14 +221,7 @@ export function PhonePushSettings({
                     editable={!busy}
                     onChangeText={(note) => updateDevice(index, { note })}
                   />
-                </SettingsFieldRow>
-                <SettingsSwitchRow
-                  title="接收推送"
-                  value={device.enabled}
-                  onValueChange={(enabled) => updateDevice(index, { enabled })}
-                  disabled={busy}
-                  last={draft.send_mode !== 'sequential'}
-                />
+                </View>
                 {draft.send_mode === 'sequential' ? (
                   <View
                     style={{

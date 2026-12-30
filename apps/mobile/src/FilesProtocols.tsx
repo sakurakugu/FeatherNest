@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { Text } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { styles as s } from './ui'
 import { Choices, Label } from './parts'
@@ -24,7 +23,6 @@ export function FilesProtocols({ folderId = null }: FilesProtocolsProps = {}) {
   const [tab, setTab] = useState<FileProtocolTab>('overview')
   const header = (
     <>
-      <Text style={[s.heading, { color: c.text }]}>文件协议设置</Text>
       <Label>管理 WebDAV 同步、S3 连接与 Git 版本管理的入口和访问凭证。</Label>
       <Choices items={tabs} value={tab} onChange={(value) => setTab(value as FileProtocolTab)} />
     </>

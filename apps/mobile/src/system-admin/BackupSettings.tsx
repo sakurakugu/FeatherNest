@@ -339,7 +339,7 @@ export function BackupSettings() {
         >
           {r2Draft ? (
             <>
-              <SettingsSection title="连接信息" padded={false}>
+              <View style={{ marginHorizontal: -18, marginTop: -8, backgroundColor: c.card }}>
                 <SettingsFieldRow title="账户 ID">
                   <Field
                     accessibilityLabel="Cloudflare 账户 ID"
@@ -413,7 +413,7 @@ export function BackupSettings() {
                     onChangeText={(value) => changeR2Draft({ secret_access_key: value })}
                   />
                 </SettingsFieldRow>
-              </SettingsSection>
+              </View>
 
               {config ? (
                 <Button

@@ -140,6 +140,7 @@ export function SettingsRow({
   title,
   description,
   icon,
+  leading,
   right,
   onPress,
   disabled = false,
@@ -149,6 +150,8 @@ export function SettingsRow({
   title: string
   description?: string
   icon?: string
+  /** 标题左侧的自定义标记，例如在线状态圆点。 */
+  leading?: React.ReactNode
   right?: React.ReactNode
   onPress?: () => void
   disabled?: boolean
@@ -217,6 +220,7 @@ export function SettingsRow({
   const content = onTitleRow ? (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {leading}
         {icon ? <Ionicons name={icon as never} color={c.primary} size={19} /> : null}
         {titleText}
         {rightNode}
@@ -228,6 +232,7 @@ export function SettingsRow({
     </>
   ) : (
     <>
+      {leading}
       {icon ? <Ionicons name={icon as never} color={c.primary} size={19} /> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         {titleText}
@@ -551,6 +556,199 @@ export function SettingsSelect({
   )
 }
 
+/** 设置页统一下拉选择框（多选）：点按弹出悬浮选项列表，可逐个勾选。 */
+export function SettingsMultiSelect({
+  values,
+  items,
+  onChange,
+  disabled = false,
+  disabledValues = [],
+  accessibilityLabel,
+  placeholder = '请选择',
+}: {
+  values: string[]
+  items: string[][]
+  onChange: (values: string[]) => void
+  disabled?: boolean
+  disabledValues?: string[]
+  accessibilityLabel?: string
+  placeholder?: string
+}) {
+  const { colors: c, dark } = useTheme()
+  const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const triggerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null)
+  const selectedLabels = items
+    .filter(([id]) => values.includes(id))
+    .map(([, label]) => label)
+  const summary = selectedLabels.length ? selectedLabels.join('、') : placeholder
+
+  function toggle() {
+    if (disabled) return
+    if (open) {
+      setOpen(false)
+      return
+    }
+    const node = triggerRef.current
+    if (!node) {
+      setOpen(true)
+      return
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height })
+      setOpen(true)
+    })
+  }
+
+  return (
+    <>
+      <Pressable
+        ref={triggerRef}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ expanded: open, disabled }}
+        disabled={disabled}
+        onPress={toggle}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: open ? c.primary : c.border,
+          backgroundColor: c.card,
+          opacity: disabled ? 0.45 : 1,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            color: c.text,
+            fontSize: 14,
+            opacity: selectedLabels.length ? 1 : 0.55,
+          }}
+        >
+          {summary}
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.text} />
+      </Pressable>
+      <Modal
+        transparent
+        visible={open}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setOpen(false)}
+      >
+        <View style={{ flex: 1 }}>
+          <Pressable
+            accessibilityLabel="关闭选项列表"
+            onPress={() => setOpen(false)}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'transparent',
+            }}
+          />
+          {anchor &&
+            (() => {
+              const screenHeight = Dimensions.get('window').height
+              const screenWidth = Dimensions.get('window').width
+              const width = Math.min(Math.max(anchor.width, 200), screenWidth - 16)
+              // 选项较多时限制高度，避免弹出到屏幕外。
+              const spaceBelow = screenHeight - anchor.y - anchor.height - 16
+              const showAbove = spaceBelow < 220 && anchor.y > spaceBelow
+              const maxHeight = Math.max(160, Math.min(320, showAbove ? anchor.y - 16 : spaceBelow))
+              const left = Math.max(8, Math.min(anchor.x, screenWidth - width - 8))
+              return (
+                <View
+                  style={{
+                    position: 'absolute',
+                    left,
+                    ...(showAbove
+                      ? { bottom: screenHeight - anchor.y + 4 }
+                      : { top: anchor.y + anchor.height + 4 }),
+                    width,
+                    maxWidth: '92%',
+                    maxHeight,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    backgroundColor: c.card,
+                    elevation: 10,
+                    shadowColor: '#000',
+                    shadowOpacity: 0.22,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                  }}
+                >
+                  <ScrollView keyboardShouldPersistTaps="handled">
+                    {items.map(([id, label], index) => {
+                      const active = values.includes(id)
+                      const off = disabledValues.includes(id)
+                      return (
+                        <Pressable
+                          key={id}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: active, disabled: off }}
+                          disabled={off}
+                          onPress={() =>
+                            onChange(
+                              active
+                                ? values.filter((value) => value !== id)
+                                : [...values, id],
+                            )
+                          }
+                          style={({ pressed }) => ({
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            paddingHorizontal: 12,
+                            paddingVertical: 10,
+                            borderTopWidth: index === 0 ? 0 : 1,
+                            borderTopColor: dark
+                              ? 'rgba(255,255,255,0.08)'
+                              : 'rgba(0,0,0,0.07)',
+                            backgroundColor: pressed
+                              ? dark
+                                ? 'rgba(255,255,255,0.05)'
+                                : 'rgba(0,0,0,0.03)'
+                              : 'transparent',
+                            opacity: off ? 0.45 : 1,
+                          })}
+                        >
+                          <Text
+                            style={{
+                              flex: 1,
+                              color: active ? c.primary : c.text,
+                              fontSize: 15,
+                              fontWeight: active ? '600' : '400',
+                            }}
+                          >
+                            {label}
+                          </Text>
+                          {active ? <Ionicons name="checkmark" size={18} color={c.primary} /> : null}
+                        </Pressable>
+                      )
+                    })}
+                  </ScrollView>
+                </View>
+              )
+            })()}
+        </View>
+      </Modal>
+    </>
+  )
+}
+
 /** 设置页统一下拉框旁的分段选择器：样式与静态生成的「更新方式」保持一致。 */
 export function SettingsSegmented({
   value,
@@ -558,12 +756,15 @@ export function SettingsSegmented({
   onChange,
   disabled = false,
   accessibilityLabel,
+  equal = false,
 }: {
   value: string
   items: string[][]
   onChange: (value: string) => void
   disabled?: boolean
   accessibilityLabel?: string
+  /** 等分整行宽度，用于页面顶部的主要分类切换。 */
+  equal?: boolean
 }) {
   const { colors: c } = useTheme()
   return (
@@ -590,7 +791,9 @@ export function SettingsSegmented({
             disabled={disabled}
             onPress={() => onChange(id)}
             style={{
+              ...(equal ? { flex: 1 } : null),
               alignItems: 'center',
+              justifyContent: 'center',
               paddingHorizontal: 8,
               paddingVertical: 6,
               backgroundColor: active ? c.primary : 'transparent',
@@ -599,10 +802,13 @@ export function SettingsSegmented({
             }}
           >
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
                 color: active ? c.background : c.text,
                 fontSize: 13,
                 fontWeight: active ? '600' : '400',
+                textAlign: 'center',
               }}
             >
               {label}

@@ -390,7 +390,7 @@ export function FriendLinksManage() {
 
   return (
     <Page source={list}>
-      <Text style={[s.heading, { color: c.text }]}>{trash ? '回收站' : '友链管理'}</Text>
+      {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash
           ? '共 ' + (counts?.recycle_bin ?? 0) + ' 个友链'

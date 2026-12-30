@@ -493,9 +493,9 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   return (
     <>
       <Page source={source}>
-        <Text style={[s.heading, { color: c.text }]}>
-          {回收站 ? '评论回收站' : '评论管理'}
-        </Text>
+        {回收站 && (
+          <Text style={[s.heading, { color: c.text }]}>评论回收站</Text>
+        )}
         <Label>
           {data
             ? 回收站
