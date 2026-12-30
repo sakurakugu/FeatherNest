@@ -13,6 +13,7 @@ import {
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button, Field, styles as s } from './ui'
+import { useHeaderRefresh } from './headerRefresh'
 import { Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { AuthImage, errorText, formatTime, resolveFileUrl } from './content/mmShared'
 import { Unauthorized } from './cloud'
@@ -149,6 +150,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
   }, queryKey)
 
   const { data, loading, error, api, act, busy, session, reload } = listSource
+  useHeaderRefresh(loading || busy, reload)
   const queryKeyRef = useRef(queryKey)
   queryKeyRef.current = queryKey
   const dataRef = useRef<BrowseData | undefined>(data)
@@ -964,22 +966,22 @@ export function Files({ onOpenProtocols }: FilesProps) {
       <Page key={view + ':' + (folderId ?? '')} source={listSource}>
         <Label>云端资源管理器 · 当前视图：{VIEW_LABELS[view]}</Label>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
             <Button
               label={uploading ? '正在上传…' : '上传文件'}
               disabled={busy || uploading || !canUpload}
               onPress={() => pickAndUpload('file')}
             />
           </View>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
+          <View style={{ flex: 1 }}>
             <Button
               label={uploading ? '正在上传…' : '上传图片'}
               disabled={busy || uploading || !canUpload}
               onPress={() => pickAndUpload('image')}
             />
           </View>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
+          <View style={{ flex: 1 }}>
             <Button
               label="新建文件夹"
               disabled={busy || !canCreateFolder}
@@ -990,9 +992,8 @@ export function Files({ onOpenProtocols }: FilesProps) {
               }}
             />
           </View>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button plain label="刷新" disabled={loading || busy} onPress={reload} />
-          </View>
+        </View>
+        <View style={[s.row, { flexWrap: 'wrap' }]}>
           <View style={{ flexGrow: 1, flexBasis: 140 }}>
             <Button
               plain
@@ -1008,10 +1009,12 @@ export function Files({ onOpenProtocols }: FilesProps) {
               }}
             />
           </View>
+          {onOpenProtocols && (
+            <View style={{ flexGrow: 2, flexBasis: 220 }}>
+              <Button plain label="协议与凭证（WebDAV / S3 / Git）" onPress={onOpenProtocols} />
+            </View>
+          )}
         </View>
-        {onOpenProtocols && (
-          <Button plain label="协议与凭证（WebDAV / S3 / Git）" onPress={onOpenProtocols} />
-        )}
         {!canUpload && view === 'files' && globalSearch && (
           <Label>跨目录搜索时不能上传或新建文件夹，请将搜索范围切回当前目录。</Label>
         )}

@@ -29,6 +29,7 @@ export function Blog() {
   const [stack, setStack] = useState<BlogRoute[]>([{ name: 'feed' }])
   const [filters, setFilters] = useState<FeedFilters>(INITIAL_FILTERS)
   const [queryInput, setQueryInput] = useState('')
+  const [searchMode, setSearchMode] = useState<'feed' | 'global'>('feed')
   const view = stack[stack.length - 1]
 
   const categories = useData(
@@ -81,6 +82,7 @@ export function Blog() {
 
   // 标签点击回到信息流搜索。
   function searchTag(name: string) {
+    setSearchMode('feed')
     setQueryInput(name)
     setFilters((prev) => ({
       ...prev,
@@ -153,6 +155,8 @@ export function Blog() {
       onMoment={openMoment}
       onArchive={() => push({ name: 'archive' })}
       onAnnouncements={() => push({ name: 'announcements' })}
+      searchMode={searchMode}
+      onSearchModeChange={setSearchMode}
       categories={categories.data ?? []}
       categoriesError={categories.error || undefined}
       announcements={announcements.data ?? []}

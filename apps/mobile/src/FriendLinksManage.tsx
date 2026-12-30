@@ -10,6 +10,7 @@ import type {
 } from '../../../packages/modules/博客/src/friend-links/types'
 import { Button, Field, styles as s } from './ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
+import { useHeaderRefresh } from './headerRefresh'
 import {
   UNCATEGORIZED_CATEGORY,
   categoryFilterChoice,
@@ -85,6 +86,7 @@ export function FriendLinksManage() {
     queryKey,
   )
   const { data, loading, error, reload } = list
+  useHeaderRefresh(loading, reload)
   const categoriesSource = useData(
     (request) => request<string[]>('/friend-links/categories'),
     'friend-link-categories',
@@ -396,10 +398,11 @@ export function FriendLinksManage() {
           ? '共 ' + (counts?.recycle_bin ?? 0) + ' 个友链'
           : '共 ' + (counts?.active_total ?? 0) + ' 个友链'}
       </Label>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        {!trash ? <Button label="添加友链" disabled={busy || loading} onPress={openCreate} /> : null}
-        <Button plain label="刷新" disabled={busy || loading} onPress={reload} />
-      </View>
+      {!trash ? (
+        <View style={[s.row, { flexWrap: 'wrap' }]}>
+          <Button label="添加友链" disabled={busy || loading} onPress={openCreate} />
+        </View>
+      ) : null}
       <Choices
         items={[
           ['status', '状态'],

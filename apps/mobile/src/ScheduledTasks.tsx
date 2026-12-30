@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Alert, AppState, NativeModules, Platform, Pressable, Text, View } from 'react-native'
+import { Alert, AppState, Dimensions, Modal, NativeModules, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button, Field, styles as s } from './ui'
+import { useHeaderRefresh } from './headerRefresh'
+import { SettingsSegmented, SettingsSelect } from './settings/ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData } from './parts'
 import {
   EXAMPLES,
@@ -118,6 +121,13 @@ function Chip({
   )
 }
 
+function sortChoices(base: string[][], field: string, order: 'asc' | 'desc'): string[][] {
+  return base.map(([id, label]) => [
+    id,
+    id && field === id ? label + (order === 'asc' ? ' ↑' : ' ↓') : label,
+  ])
+}
+
 export function ScheduledTasks() {
   const { colors: c } = useTheme()
   const mono = Platform.select({ android: 'monospace', ios: 'Courier', default: 'Courier' })
@@ -137,7 +147,14 @@ export function ScheduledTasks() {
   const [historySort, setHistorySort] = useState<HistorySortField | ''>('')
   const [historySortOrder, setHistorySortOrder] = useState<'asc' | 'desc'>('desc')
   const [page, setPage] = useState(1)
-  const [taskPickerOpen, setTaskPickerOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filterAnchor, setFilterAnchor] = useState<{
+    x: number
+    y: number
+    width: number
+    height: number
+  } | null>(null)
+  const filterTriggerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null)
 
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null)
   const [pythonDeps, setPythonDeps] = useState('')
@@ -187,6 +204,7 @@ export function ScheduledTasks() {
     }
   }, queryKey)
   const { api, act, busy, data, error, loading, reload } = source
+  useHeaderRefresh(loading, refreshAll)
 
   const apiRef = useRef(api)
   apiRef.current = api
@@ -217,9 +235,6 @@ export function ScheduledTasks() {
     ['manual', triggerCounts ? '手动 ' + triggerCounts.manual : '手动'],
     ['schedule', triggerCounts ? '定时 ' + triggerCounts.schedule : '定时'],
   ]
-  const selectedHistoryTaskName = historyTaskId
-    ? (tasks.find((task) => task.id === historyTaskId)?.name ?? '未知任务')
-    : '全部任务'
   const fullOutput = logRun?.output ?? ''
   const longOutput = fullOutput.length > 200000
   const shownOutput =
@@ -239,6 +254,11 @@ export function ScheduledTasks() {
     historyTrigger !== '' ||
     historyStatus !== '' ||
     historyKeyword !== ''
+  const taskFilterCount = (taskStatus !== 'all' ? 1 : 0) + (taskRuntime !== 'all' ? 1 : 0)
+  const historyFilterCount =
+    (historyTaskId ? 1 : 0) + (historyTrigger ? 1 : 0) + (historyStatus ? 1 : 0)
+  const taskSortItems = sortChoices(TASK_SORT_ITEMS, taskSort, taskSortOrder)
+  const historySortItems = sortChoices(HISTORY_SORT_ITEMS, historySort, historySortOrder)
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -324,8 +344,16 @@ export function ScheduledTasks() {
 
   function changeTaskSort(value: string) {
     const field = value as TaskSortField | ''
-    setTaskSort(field)
-    if (field && field !== taskSort) setTaskSortOrder('asc')
+    if (field !== taskSort) {
+      setTaskSort(field)
+      if (field) setTaskSortOrder('asc')
+    } else if (field) {
+      if (taskSortOrder === 'asc') setTaskSortOrder('desc')
+      else {
+        setTaskSort('')
+        setTaskSortOrder('asc')
+      }
+    }
   }
   function changeTaskSortOrder(value: string) {
     setTaskSortOrder(value as 'asc' | 'desc')
@@ -342,10 +370,17 @@ export function ScheduledTasks() {
 
   function changeHistorySort(value: string) {
     const field = value as HistorySortField | ''
-    setHistorySort(field)
     setPage(1)
-    if (field && field !== historySort)
-      setHistorySortOrder(field === 'started_at' ? 'desc' : 'asc')
+    if (field !== historySort) {
+      setHistorySort(field)
+      if (field) setHistorySortOrder(field === 'started_at' ? 'desc' : 'asc')
+    } else if (field) {
+      if (historySortOrder === 'asc') setHistorySortOrder('desc')
+      else {
+        setHistorySort('')
+        setHistorySortOrder('desc')
+      }
+    }
   }
   function changeHistorySortOrder(value: string) {
     setHistorySortOrder(value as 'asc' | 'desc')
@@ -371,7 +406,6 @@ export function ScheduledTasks() {
   function selectHistoryTask(value: string) {
     setHistoryTaskId(value)
     setPage(1)
-    setTaskPickerOpen(false)
   }
   function clearHistoryFilters() {
     setHistoryKeywordInput('')
@@ -380,6 +414,29 @@ export function ScheduledTasks() {
     setHistoryTrigger('')
     setHistoryStatus('')
     setPage(1)
+  }
+
+  function changeTab(value: string) {
+    const next = value as 'tasks' | 'history'
+    if (next === tab) return
+    setTab(next)
+    setFiltersOpen(false)
+  }
+
+  function toggleFilters() {
+    if (filtersOpen) {
+      setFiltersOpen(false)
+      return
+    }
+    const node = filterTriggerRef.current
+    if (!node) {
+      setFiltersOpen(true)
+      return
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setFilterAnchor({ x, y, width, height })
+      setFiltersOpen(true)
+    })
   }
 
   function updateDraft(patch: Partial<TaskDraft>) {
@@ -678,9 +735,6 @@ export function ScheduledTasks() {
             </Label>
             <View style={s.row}>
               <View style={{ flex: 1 }}>
-                <Button plain label="刷新" disabled={loading} onPress={refreshAll} />
-              </View>
-              <View style={{ flex: 1 }}>
                 <Button
                   plain
                   label={'脚本文件 ' + fileCount}
@@ -688,57 +742,79 @@ export function ScheduledTasks() {
                   onPress={openScripts}
                 />
               </View>
+              <View style={{ flex: 1 }}>
+                <Button label="新建任务" disabled={busy} onPress={openNewTask} />
+              </View>
             </View>
-            <Button label="新建任务" disabled={busy} onPress={openNewTask} />
-            <Choices
+            <SettingsSegmented
+              accessibilityLabel="定时任务分类"
               items={[
                 ['tasks', '任务'],
                 ['history', '运行历史'],
               ]}
               value={tab}
-              onChange={(value) => setTab(value as 'tasks' | 'history')}
+              onChange={changeTab}
+              equal
             />
 
             {tab === 'tasks' && (
               <>
-                <Label bold>任务状态</Label>
-                <Choices
-                  items={[
-                    ['all', '全部 ' + taskCounts.all],
-                    ['enabled', '启用 ' + taskCounts.enabled],
-                    ['disabled', '停用 ' + taskCounts.disabled],
-                  ]}
-                  value={taskStatus}
-                  onChange={(value) =>
-                    setTaskStatus(value as 'all' | 'enabled' | 'disabled')
-                  }
-                />
-                <Label bold>运行时筛选</Label>
-                <Choices
-                  items={RUNTIME_FILTER_ITEMS}
-                  value={taskRuntime}
-                  onChange={(value) => setTaskRuntime(value as 'all' | ScriptRuntime)}
-                />
-                <Field
-                  placeholder="搜索任务名称、脚本、Cron 或运行时"
-                  value={taskKeyword}
-                  onChangeText={setTaskKeyword}
-                  returnKeyType="search"
-                />
+                <View style={[s.row, { alignItems: 'center' }]}>
+                  <Field
+                    style={{ flex: 1 }}
+                    placeholder="搜索任务名称、脚本、Cron 或运行时"
+                    value={taskKeyword}
+                    onChangeText={setTaskKeyword}
+                    returnKeyType="search"
+                  />
+                  <Pressable
+                    ref={filterTriggerRef}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      '筛选' + (taskFilterCount ? '（已选 ' + taskFilterCount + ' 项）' : '')
+                    }
+                    accessibilityState={{ expanded: filtersOpen }}
+                    onPress={toggleFilters}
+                    style={{
+                      width: 46,
+                      height: 46,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: filtersOpen || taskFilterCount ? c.primary : c.border,
+                      backgroundColor: c.card,
+                    }}
+                  >
+                    <Ionicons
+                      name="funnel-outline"
+                      size={20}
+                      color={filtersOpen || taskFilterCount ? c.primary : c.text}
+                    />
+                    {taskFilterCount ? (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          top: 4,
+                          right: 4,
+                          minWidth: 16,
+                          height: 16,
+                          paddingHorizontal: 3,
+                          borderRadius: 8,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: c.primary,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: c.background }}>
+                          {taskFilterCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                </View>
                 {hasTaskFilters && (
                   <Button plain label="清除筛选" onPress={clearTaskFilters} />
-                )}
-                <Label bold>排序</Label>
-                <Choices items={TASK_SORT_ITEMS} value={taskSort} onChange={changeTaskSort} />
-                {!!taskSort && (
-                  <>
-                    <Choices
-                      items={ORDER_CHOICES}
-                      value={taskSortOrder}
-                      onChange={changeTaskSortOrder}
-                    />
-                    <Button plain label="恢复默认排序" onPress={resetTaskSort} />
-                  </>
                 )}
                 <Label>
                   {'显示 ' + visibleTasks.length + ' / ' + tasks.length + ' 个任务'}
@@ -819,53 +895,68 @@ export function ScheduledTasks() {
 
             {tab === 'history' && (
               <>
-                <Choices
-                  items={triggerChoices}
-                  value={historyTrigger}
-                  onChange={changeHistoryTrigger}
-                />
-                <Label bold>筛选</Label>
-                <Button
-                  plain
-                  label={'任务：' + selectedHistoryTaskName}
-                  onPress={() => setTaskPickerOpen(true)}
-                />
-                <Label>运行状态</Label>
-                <Choices
-                  items={HISTORY_STATUS_ITEMS}
-                  value={historyStatus}
-                  onChange={changeHistoryStatus}
-                />
-                <Field
-                  placeholder="搜索任务名称，回车确认"
-                  value={historyKeywordInput}
-                  returnKeyType="search"
-                  onChangeText={(value) => {
-                    setHistoryKeywordInput(value)
-                    if (!value && historyKeyword) {
-                      setHistoryKeyword('')
-                      setPage(1)
+                <View style={[s.row, { alignItems: 'center' }]}>
+                  <Field
+                    style={{ flex: 1 }}
+                    placeholder="搜索任务名称，回车确认"
+                    value={historyKeywordInput}
+                    returnKeyType="search"
+                    onChangeText={(value) => {
+                      setHistoryKeywordInput(value)
+                      if (!value && historyKeyword) {
+                        setHistoryKeyword('')
+                        setPage(1)
+                      }
+                    }}
+                    onSubmitEditing={applyHistoryKeyword}
+                  />
+                  <Button compact label="搜索" onPress={applyHistoryKeyword} />
+                  <Pressable
+                    ref={filterTriggerRef}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      '筛选' + (historyFilterCount ? '（已选 ' + historyFilterCount + ' 项）' : '')
                     }
-                  }}
-                  onSubmitEditing={applyHistoryKeyword}
-                />
-                <Button plain label="搜索" onPress={applyHistoryKeyword} />
-                <Label bold>排序</Label>
-                <Choices
-                  items={HISTORY_SORT_ITEMS}
-                  value={historySort}
-                  onChange={changeHistorySort}
-                />
-                {!!historySort && (
-                  <>
-                    <Choices
-                      items={ORDER_CHOICES}
-                      value={historySortOrder}
-                      onChange={changeHistorySortOrder}
+                    accessibilityState={{ expanded: filtersOpen }}
+                    onPress={toggleFilters}
+                    style={{
+                      width: 46,
+                      height: 46,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: filtersOpen || historyFilterCount ? c.primary : c.border,
+                      backgroundColor: c.card,
+                    }}
+                  >
+                    <Ionicons
+                      name="funnel-outline"
+                      size={20}
+                      color={filtersOpen || historyFilterCount ? c.primary : c.text}
                     />
-                    <Button plain label="恢复默认排序" onPress={resetHistorySort} />
-                  </>
-                )}
+                    {historyFilterCount ? (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          top: 4,
+                          right: 4,
+                          minWidth: 16,
+                          height: 16,
+                          paddingHorizontal: 3,
+                          borderRadius: 8,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: c.primary,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: c.background }}>
+                          {historyFilterCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                </View>
                 {hasHistoryFilters && (
                   <Button plain label="清除筛选" onPress={clearHistoryFilters} />
                 )}
@@ -930,6 +1021,166 @@ export function ScheduledTasks() {
           </>
         )}
       </Page>
+
+      <Modal
+        transparent
+        visible={filtersOpen}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setFiltersOpen(false)}
+      >
+        <View style={{ flex: 1 }}>
+          <Pressable
+            accessibilityLabel="关闭筛选"
+            onPress={() => setFiltersOpen(false)}
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'transparent',
+            }}
+          />
+          {filterAnchor &&
+            (() => {
+              const window = Dimensions.get('window')
+              const width = Math.min(Math.max(filterAnchor.width, 300), window.width - 16)
+              const left = Math.max(8, Math.min(window.width - width - 8, filterAnchor.x))
+              const top = filterAnchor.y + filterAnchor.height + 4
+              const maxHeight = Math.max(160, window.height - top - 16)
+              return (
+                <View
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top,
+                    width,
+                    maxWidth: '92%',
+                    maxHeight,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    backgroundColor: c.card,
+                    elevation: 10,
+                    shadowColor: '#000',
+                    shadowOpacity: 0.22,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                  }}
+                >
+                  <ScrollView
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={{ padding: 12, gap: 10 }}
+                  >
+                    {tab === 'tasks' ? (
+                      <>
+                        <Label bold>状态</Label>
+                        <SettingsSegmented
+                          accessibilityLabel="任务状态"
+                          items={[
+                            ['all', '全部 ' + taskCounts.all],
+                            ['enabled', '启用 ' + taskCounts.enabled],
+                            ['disabled', '停用 ' + taskCounts.disabled],
+                          ]}
+                          value={taskStatus}
+                          onChange={(value) =>
+                            setTaskStatus(value as 'all' | 'enabled' | 'disabled')
+                          }
+                          equal
+                        />
+                        <Label bold>运行时</Label>
+                        <Choices
+                          items={RUNTIME_FILTER_ITEMS}
+                          value={taskRuntime}
+                          onChange={(value) =>
+                            setTaskRuntime(value as 'all' | ScriptRuntime)
+                          }
+                        />
+                        <Label bold>排序</Label>
+                        <Choices
+                          items={taskSortItems}
+                          value={taskSort}
+                          onChange={changeTaskSort}
+                        />
+                        {!!taskSort && (
+                          <>
+                            <Label bold>排序方向</Label>
+                            <SettingsSegmented
+                              accessibilityLabel="排序方向"
+                              items={ORDER_CHOICES}
+                              value={taskSortOrder}
+                              onChange={changeTaskSortOrder}
+                              equal
+                            />
+                            <Button plain label="恢复默认排序" onPress={resetTaskSort} />
+                          </>
+                        )}
+                        <Label>
+                          点按已选排序字段可在升序、降序与取消之间切换；未选择时按默认顺序显示。
+                        </Label>
+                        {taskFilterCount > 0 ? (
+                          <Button plain label="清除筛选" onPress={clearTaskFilters} />
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <Label bold>触发方式</Label>
+                        <Choices
+                          items={triggerChoices}
+                          value={historyTrigger}
+                          onChange={changeHistoryTrigger}
+                        />
+                        <Label bold>任务</Label>
+                        <SettingsSelect
+                          accessibilityLabel="运行任务"
+                          items={[
+                            ['', '全部任务'],
+                            ...tasks.map((task) => [task.id, task.name] as [string, string]),
+                          ]}
+                          value={historyTaskId}
+                          onChange={selectHistoryTask}
+                        />
+                        <Label bold>运行状态</Label>
+                        <Choices
+                          items={HISTORY_STATUS_ITEMS}
+                          value={historyStatus}
+                          onChange={changeHistoryStatus}
+                        />
+                        <Label bold>排序</Label>
+                        <Choices
+                          items={historySortItems}
+                          value={historySort}
+                          onChange={changeHistorySort}
+                        />
+                        {!!historySort && (
+                          <>
+                            <Label bold>排序方向</Label>
+                            <SettingsSegmented
+                              accessibilityLabel="排序方向"
+                              items={ORDER_CHOICES}
+                              value={historySortOrder}
+                              onChange={changeHistorySortOrder}
+                              equal
+                            />
+                            <Button plain label="恢复默认排序" onPress={resetHistorySort} />
+                          </>
+                        )}
+                        <Label>
+                          点按已选排序字段可在升序、降序与取消之间切换；未选择时按默认顺序显示。
+                        </Label>
+                        {historyFilterCount > 0 ? (
+                          <Button plain label="清除筛选" onPress={clearHistoryFilters} />
+                        ) : null}
+                      </>
+                    )}
+                  </ScrollView>
+                </View>
+              )
+            })()}
+        </View>
+      </Modal>
 
       {taskDraft && (
         <Sheet
@@ -1362,20 +1613,6 @@ export function ScheduledTasks() {
                 (result.success ? '发送成功' : result.error || '发送失败')}
             </Label>
           ))}
-        </Sheet>
-      )}
-
-      {taskPickerOpen && (
-        <Sheet title="筛选运行任务" busy={busy} close={() => setTaskPickerOpen(false)}>
-          <Label>选择要查看运行历史的定时任务。</Label>
-          <Choices
-            items={[
-              ['', '全部任务'],
-              ...tasks.map((task) => [task.id, task.name] as [string, string]),
-            ]}
-            value={historyTaskId}
-            onChange={selectHistoryTask}
-          />
         </Sheet>
       )}
     </>

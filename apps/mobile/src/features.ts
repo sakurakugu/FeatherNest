@@ -14,7 +14,6 @@ export const modules = [
   '评论管理',
   '文娱',
   '音乐播放器',
-  '全站搜索',
   '文件管理',
   '文件协议',
   '定时任务',
@@ -39,7 +38,7 @@ export const featureGroups: readonly FeatureGroup[] = [
     title: '博客管理',
     items: [
       '博客管理', '公告管理', '友链管理', '赞赏管理', '评论管理',
-      '文娱', '全站搜索',
+      '文娱',
     ],
   },
   {

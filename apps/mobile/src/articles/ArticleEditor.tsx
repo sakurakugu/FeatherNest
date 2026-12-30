@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, NativeModules, Switch, Text, View } from 'react-native'
+import { Alert, NativeModules, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Choices, Label, Sheet, useData, useService } from '../parts'
 import { Button, Field, styles as s } from '../ui'
+import { ToggleSwitch } from '../ToggleSwitch'
 import type {
   ArticleDraftPayload,
   ArticleImageRecord,
@@ -398,11 +399,10 @@ export function ArticleEditor({
           <Label>公开或登录可见会把当前版本发布为博客快照；私有会撤下已发布的博客。</Label>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <Label>置顶</Label>
-            <Switch
+            <ToggleSwitch
+              label="置顶"
               value={form.pinned}
               onValueChange={(pinned) => put('pinned', pinned)}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={c.card}
             />
           </View>
           <Text style={[s.section, { color: c.text }]}>分类</Text>

@@ -48,4 +48,9 @@ export type GlobalSearchProps = {
   initialKeyword?: string
   /** 初次打开时的范围筛选，默认全部。 */
   initialScope?: SearchScope | 'all'
+  /** 嵌入首页时不再渲染外层滚动容器与搜索框。 */
+  embedded?: boolean
+  /** 复用首页的文章与动态详情跳转。 */
+  onArticle?: (slug: string) => void
+  onMoment?: (id: string) => void
 }

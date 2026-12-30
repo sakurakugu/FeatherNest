@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, NativeModules, Switch, Text, View } from 'react-native'
+import { Alert, NativeModules, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import type {
   赞赏公开数据,
@@ -8,7 +8,9 @@ import type {
   赞赏设置,
 } from '../../../packages/modules/博客/src/sponsor/types'
 import { Button, Field, styles as s } from './ui'
+import { ToggleSwitch } from './ToggleSwitch'
 import { Card, Choices, Label, Page, Sheet, confirm, useData, useService } from './parts'
+import { useHeaderRefresh } from './headerRefresh'
 import { RemoteImage } from './content-admin/RemoteImage'
 import { formatDateTime, formatRelativeTime, isValidDateOnly, openExternalUrl } from './content-admin/common'
 import {
@@ -46,6 +48,7 @@ export function SponsorsManage() {
 
   const list = useData((request) => request<赞赏公开数据>('/sponsor'), 'sponsor-manage')
   const { data, loading, error, reload } = list
+  useHeaderRefresh(loading, reload)
 
   // 云端保存成功后会重新读取公开数据；本地表单、方式和记录随之同步。
   useEffect(() => {
@@ -307,12 +310,11 @@ export function SponsorsManage() {
         </View>
         <View style={[s.row, { justifyContent: 'space-between' }]}>
           <Label>启用这个方式</Label>
-          <Switch
+          <ToggleSwitch
+            label="启用这个方式"
             value={method.enabled}
             disabled={busy || loading}
             onValueChange={(enabled) => toggleMethod(index, enabled)}
-            trackColor={{ false: c.border, true: c.primary }}
-            thumbColor={c.card}
           />
         </View>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
@@ -376,7 +378,6 @@ export function SponsorsManage() {
         共 {methods.length} 种赞赏方式（已启用 {enabledCount} 种）、{sponsors.length} 条打赏记录
       </Label>
       <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Button plain label="刷新" disabled={busy || loading} onPress={reload} />
         {tab === 'methods' ? (
           <Button label="新增赞赏方式" disabled={busy || loading} onPress={openNewMethod} />
         ) : null}
@@ -454,12 +455,11 @@ export function SponsorsManage() {
               <Label bold>显示赞助者列表</Label>
               <Label>在博客赞赏页展示打赏记录名单</Label>
             </View>
-            <Switch
+            <ToggleSwitch
+              label="显示赞助者列表"
               value={form.show_sponsors_list}
               disabled={busy || loading}
               onValueChange={(value) => setSetting('show_sponsors_list', value)}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={c.card}
             />
           </View>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -467,12 +467,11 @@ export function SponsorsManage() {
               <Label bold>文章页显示赞赏按钮</Label>
               <Label>在文章末尾展示赞助入口按钮</Label>
             </View>
-            <Switch
+            <ToggleSwitch
+              label="文章页显示赞赏按钮"
               value={form.show_button_in_post}
               disabled={busy || loading}
               onValueChange={(value) => setSetting('show_button_in_post', value)}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={c.card}
             />
           </View>
           <Button
@@ -572,12 +571,11 @@ export function SponsorsManage() {
           />
           <View style={[s.row, { justifyContent: 'space-between' }]}>
             <Label bold>启用这个方式</Label>
-            <Switch
+            <ToggleSwitch
+              label="启用这个方式"
               value={methodDraft.enabled}
               disabled={busy}
               onValueChange={(enabled) => setMethodDraft({ ...methodDraft, enabled })}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={c.card}
             />
           </View>
         </Sheet>

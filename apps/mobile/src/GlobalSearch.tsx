@@ -120,6 +120,9 @@ function ResultCard({
 export function GlobalSearch({
   initialKeyword = '',
   initialScope = 'all',
+  embedded = false,
+  onArticle,
+  onMoment,
 }: GlobalSearchProps = {}) {
   const { colors: c } = useTheme()
   const { session } = useService()
@@ -201,13 +204,15 @@ export function GlobalSearch({
     if (item.target?.type === 'article') {
       setDetail(null)
       setDetailGroup(null)
-      setArticleSlug(item.target.slug)
+      if (onArticle) onArticle(item.target.slug)
+      else setArticleSlug(item.target.slug)
       return
     }
     if (item.target?.type === 'moment') {
       setDetail(null)
       setDetailGroup(null)
-      setMomentId(item.target.id)
+      if (onMoment) onMoment(item.target.id)
+      else setMomentId(item.target.id)
       return
     }
     setDetail(item)
@@ -271,32 +276,36 @@ export function GlobalSearch({
         : label + (data ? ' ' + publicTotal : ''),
   ])
 
-  return (
-    <Page source={source}>
+  const content = (
+    <>
       <Label>
         同时搜索后台管理与公开内容，共 {SEARCH_SOURCE_COUNT} 个来源；单个来源失败不影响其他结果。
       </Label>
-      <Field
-        placeholder="输入关键词，回车确认（最多 100 字）"
-        value={input}
-        maxLength={MAX_KEYWORD_LENGTH}
-        onChangeText={setInput}
-        onSubmitEditing={submitSearch}
-        returnKeyType="search"
-        autoCapitalize="none"
-        autoCorrect={false}
-        accessibilityLabel="全站搜索关键词"
-      />
-      <View style={s.row}>
-        <View style={{ flex: 1 }}>
-          <Button label={loading && !!keyword ? '搜索中…' : '搜索'} onPress={submitSearch} />
-        </View>
-        {!!keyword && (
-          <View style={{ flex: 1 }}>
-            <Button plain label="清空" onPress={clearSearch} />
+      {!embedded && (
+        <>
+          <Field
+            placeholder="输入关键词，回车确认（最多 100 字）"
+            value={input}
+            maxLength={MAX_KEYWORD_LENGTH}
+            onChangeText={setInput}
+            onSubmitEditing={submitSearch}
+            returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="全站搜索关键词"
+          />
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Button label={loading && !!keyword ? '搜索中…' : '搜索'} onPress={submitSearch} />
+            </View>
+            {!!keyword && (
+              <View style={{ flex: 1 }}>
+                <Button plain label="清空" onPress={clearSearch} />
+              </View>
+            )}
           </View>
-        )}
-      </View>
+        </>
+      )}
 
       {!keyword && (
         <Card>
@@ -449,6 +458,8 @@ export function GlobalSearch({
           <Button label="关闭" onPress={closeDetail} />
         </Sheet>
       )}
-    </Page>
+    </>
   )
+  if (embedded) return <View style={{ gap: 14 }}>{content}</View>
+  return <Page source={source}>{content}</Page>
 }

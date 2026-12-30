@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   AppState,
   Pressable,
-  Switch,
   Text,
   TextInput,
   View,
@@ -11,6 +10,7 @@ import {
 import { useTheme } from '@react-navigation/native'
 import { Button } from '../ui'
 import { Card, Label, useService } from '../parts'
+import { ToggleSwitch } from '../ToggleSwitch'
 import { Unauthorized } from '../cloud'
 import type {
   HealthComponentStatus,
@@ -725,13 +725,10 @@ export function SystemStatusPanel({ refreshSignal }: { refreshSignal: number }) 
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Switch
+          <ToggleSwitch
             value={autoRefresh}
             onValueChange={setAutoRefresh}
-            trackColor={{ false: c.border, true: c.primary }}
-            thumbColor={c.background}
-            ios_backgroundColor={c.border}
-            accessibilityLabel="自动刷新系统状态"
+            label="自动刷新系统状态"
           />
           <Text style={{ fontSize: 13, color: c.text }}>自动刷新</Text>
         </View>

@@ -4,6 +4,8 @@ import { Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
 import { Card, Choices, Label, Page, useData, useService } from '../parts'
+import { GlobalSearch } from '../GlobalSearch'
+import { SettingsSegmented } from '../settings/ui'
 import type {
   ArticleListResponse,
   ArticleLikeResult,
@@ -85,6 +87,8 @@ export type FeedViewProps = {
   onTag: (name: string) => void
   onArchive: () => void
   onAnnouncements: () => void
+  searchMode: 'feed' | 'global'
+  onSearchModeChange: (mode: 'feed' | 'global') => void
   categories: CategoryRecord[]
   categoriesError?: string
   announcements: AnnouncementRecord[]
@@ -144,13 +148,37 @@ export function FeedView(props: FeedViewProps) {
         </View>
       </View>
       <Field
-        placeholder="搜索文章或动态，回车确认"
+        placeholder={
+          props.searchMode === 'global'
+            ? '搜索全站内容，回车确认（最多 100 字）'
+            : '搜索文章或动态，回车确认'
+        }
+        maxLength={props.searchMode === 'global' ? 100 : undefined}
         returnKeyType="search"
         value={props.queryInput}
         onChangeText={props.onQueryInput}
         onSubmitEditing={props.onSubmitSearch}
       />
       <Button label="搜索" onPress={props.onSubmitSearch} />
+      <SettingsSegmented
+        accessibilityLabel="首页搜索范围"
+        items={[
+          ['feed', '内容'],
+          ['global', '全站'],
+        ]}
+        value={props.searchMode}
+        onChange={(value) => props.onSearchModeChange(value as 'feed' | 'global')}
+        equal
+      />
+      {props.searchMode === 'global' ? (
+        <GlobalSearch
+          embedded
+          initialKeyword={filters.search}
+          onArticle={props.onArticle}
+          onMoment={props.onMoment}
+        />
+      ) : (
+        <>
       <Choices
         items={[
           ['all', '全部'],
@@ -232,6 +260,8 @@ export function FeedView(props: FeedViewProps) {
         ) : (
           <Label>已加载全部 {cards.length} 条</Label>
         ))}
+        </>
+      )}
     </Page>
   )
 }

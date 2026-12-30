@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Switch, Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
+import { useHeaderRefresh } from './headerRefresh'
+import { ToggleSwitch } from './ToggleSwitch'
 import {
   announcementListPath,
   announcementSortOptions,
@@ -46,6 +48,7 @@ export function AnnouncementsManage() {
     queryKey,
   )
   const { data, loading, error, reload } = list
+  useHeaderRefresh(loading, reload)
 
   // 当前页因删除或筛选变少时回到最后一页，避免停在空页。
   useEffect(() => {
@@ -367,7 +370,6 @@ export function AnnouncementsManage() {
         ) : (
           <Button label="新建公告" disabled={busy || loading} onPress={openCreate} />
         )}
-        <Button plain label="刷新" disabled={loading || busy} onPress={reload} />
       </View>
       <Choices
         items={[
@@ -484,12 +486,11 @@ export function AnnouncementsManage() {
               <Label bold>立即生效</Label>
               <Label>关闭后公告会保存为「已下架」，之后可以在列表里重新上架。</Label>
             </View>
-            <Switch
+            <ToggleSwitch
+              label="立即生效"
               value={editor.is_active}
               disabled={busy}
               onValueChange={(is_active) => setEditor({ ...editor, is_active })}
-              trackColor={{ false: c.border, true: c.primary }}
-              thumbColor={c.card}
             />
           </View>
         </Sheet>

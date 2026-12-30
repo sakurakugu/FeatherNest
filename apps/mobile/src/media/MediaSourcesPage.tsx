@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Alert, Switch, Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
+import { ToggleSwitch } from '../ToggleSwitch'
 import { Label, Page, useData } from '../parts'
 import { formatDateTime } from './shared'
 import type {
@@ -257,7 +258,8 @@ export function MediaSources({ onBack }: MediaSourcesProps = {}) {
                   </Text>
                   <Label>{provider.subtitle}</Label>
                 </View>
-                <Switch
+                <ToggleSwitch
+                  label={provider.name + ' 启用'}
                   value={enabledOf(provider.key)}
                   onValueChange={(value) => setEnabled(provider.key, value)}
                 />

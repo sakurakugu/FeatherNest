@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { useHeaderRefresh } from './headerRefresh'
 import { Card, Choices, Label, Page, Pager, Sheet, useData } from './parts'
 import {
   访客列表地址,
@@ -39,6 +40,7 @@ export function VisitorRecords() {
     查询键,
   )
   const { data, loading, error, reload } = source
+  useHeaderRefresh(loading, reload)
   const 列表 = data?.items ?? []
   const 总页数 = data?.pages ?? 0
   const 排序标签 = 排序选项.find(([值]) => 值 === 排序字段)?.[1] ?? '最近访问'
@@ -88,9 +90,6 @@ export function VisitorRecords() {
               ' 个独立访客'
             : '正在读取访问记录…'}
         </Label>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <Button plain label={loading ? '刷新中…' : '刷新'} disabled={loading} onPress={reload} />
-        </View>
         <View style={[s.row, { alignItems: 'center' }]}>
           <Field
             style={{ flex: 1 }}

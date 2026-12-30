@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
 import { Card, Choices, Label, Page, Sheet, confirm, useData } from '../parts'
+import { SettingsSelect } from '../settings/ui'
 import { FolderPickerSheet } from './FolderPickerSheet'
 import { MonoText, Notice, copyText } from './parts'
 import {
@@ -334,13 +335,15 @@ export function GitPanel({
         {repositories.length > 0 && (
           <>
             <Label bold>选择仓库</Label>
-            <Choices
+            <SettingsSelect
+              accessibilityLabel="选择仓库"
               items={repositories.map((repo) => [
                 repo.id,
                 repo.name + (repo.enabled ? '' : '（已停用）'),
               ])}
               value={selectedId}
               onChange={chooseRepo}
+              disabled={busy}
             />
           </>
         )}

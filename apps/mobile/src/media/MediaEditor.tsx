@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Alert, NativeModules, Pressable, Switch, Text, View } from 'react-native'
+import { Alert, NativeModules, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
+import { ToggleSwitch } from '../ToggleSwitch'
 import { Choices, Label, Sheet, useService } from '../parts'
 import {
   appendTextItem,
@@ -620,7 +621,8 @@ export function MediaEditor({ record, onClose, onSaved }: MediaEditorProps) {
           <Label>公开展示</Label>
           <Label>{draft.is_visible ? '公开展示，关闭后不会出现在博客作品推荐里。' : '仅自己可见，关闭后不会出现在博客作品推荐里。'}</Label>
         </View>
-        <Switch
+        <ToggleSwitch
+          label="公开展示"
           value={draft.is_visible}
           onValueChange={(value) => setField('is_visible', value)}
         />

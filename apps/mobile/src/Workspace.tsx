@@ -21,7 +21,6 @@ import { featureGroups, type Feature } from './features'
 import { Files } from './Files'
 import { FilesProtocols } from './FilesProtocols'
 import { FriendLinksManage } from './FriendLinksManage'
-import { GlobalSearch } from './GlobalSearch'
 import { LoginModal } from './Login'
 import { Materials } from './Materials'
 import { MediaManage } from './MediaManage'
@@ -73,7 +72,6 @@ const FEATURE_ICONS: Record<Feature, string> = {
   评论管理: 'chatbox-ellipses-outline',
   文娱: 'film-outline',
   音乐播放器: 'musical-notes-outline',
-  全站搜索: 'search-outline',
   文件管理: 'folder-open-outline',
   文件协议: 'git-network-outline',
   定时任务: 'time-outline',
@@ -117,8 +115,6 @@ function Module({ name, open }: { name: Feature; open: (name: Feature) => void }
       return <MediaManage />
     case '音乐播放器':
       return <MusicSettings />
-    case '全站搜索':
-      return <GlobalSearch />
     case '文件管理':
       return <Files onOpenProtocols={() => open('文件协议')} />
     case '文件协议':

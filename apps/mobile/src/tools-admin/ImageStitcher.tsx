@@ -6,12 +6,12 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   View,
 } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Field } from '../ui'
+import { ToggleSwitch } from '../ToggleSwitch'
 import { ActionButton, ChipGroup, EmptyHint, KeyValueRows, Notice, ToolCard, ValueSlider } from './controls'
 import { encodeImage, formatBytes, mimeExtension, type ExportMime } from './imageCodec'
 import {
@@ -391,7 +391,8 @@ export function ImageStitcher() {
         />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: c.text, fontSize: 14 }}>透明背景</Text>
-          <Switch
+          <ToggleSwitch
+            label="透明背景"
             value={options.transparentBackground}
             onValueChange={(value) => patchOptions({ transparentBackground: value })}
             disabled={!items.length || busy}

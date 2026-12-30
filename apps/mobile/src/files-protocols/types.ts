@@ -9,8 +9,8 @@ export type FileExplorer = components['schemas']['FileExplorerRead']
 
 export type WebDAVCredential = WebDAVCredentialInfo
 
-/** 页面四个分区，对应云端「文件协议设置」里的标签。 */
-export type FileProtocolTab = 'overview' | 'webdav' | 's3' | 'git'
+/** 页面三个分区，对应云端「文件协议设置」里的标签。 */
+export type FileProtocolTab = 'webdav' | 's3' | 'git'
 
 /** 明确选中的文件夹，根目录不能作为协议入口。 */
 export type FolderPick = { folderId: string; path: string }

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Alert, Clipboard, Linking, Platform, Switch, Text, View } from 'react-native'
+import { Alert, Clipboard, Linking, Platform, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Unauthorized } from './cloud'
 import { Button, Field, styles as s } from './ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
+import { ToggleSwitch } from './ToggleSwitch'
+import { SettingsSegmented, SettingsSelect } from './settings/ui'
 import { ErrorNote, Metrics, MultiChoices } from './ai-admin/widgets'
 import {
   MCP_CLIENT_OPTIONS,
@@ -422,7 +424,13 @@ export function AIManage() {
       </View>
       {!!settings && <Label>{dirty ? '有未保存的修改' : '已保存'}</Label>}
 
-      <Choices items={TABS} value={tab} onChange={(value) => setTab(value as AdminTab)} />
+      <SettingsSegmented
+        accessibilityLabel="AI 管理分类"
+        items={TABS}
+        value={tab}
+        onChange={(value) => setTab(value as AdminTab)}
+        equal
+      />
 
       {tab === 'config' && (
         <>
@@ -437,18 +445,17 @@ export function AIManage() {
                   <Label bold>模型连接</Label>
                   <View style={s.row}>
                     <Label>启用 AI</Label>
-                    <Switch
-                      accessibilityLabel="启用 AI"
+                    <ToggleSwitch
+                      label="启用 AI"
                       value={draft.enabled}
                       onValueChange={(enabled) => setDraft({ ...draft, enabled })}
-                      trackColor={{ false: c.border, true: c.primary }}
-                      thumbColor={draft.enabled ? c.background : c.card}
                     />
                   </View>
                 </View>
 
                 <Label>接口协议</Label>
-                <Choices
+                <SettingsSelect
+                  accessibilityLabel="接口协议"
                   items={PROTOCOL_OPTIONS}
                   value={draft.api_format}
                   onChange={(value) =>
@@ -499,12 +506,10 @@ export function AIManage() {
                 {settings?.has_secret && (
                   <View style={[s.row, { justifyContent: 'space-between' }]}>
                     <Label>清除已保存密钥</Label>
-                    <Switch
-                      accessibilityLabel="清除已保存密钥"
+                    <ToggleSwitch
+                      label="清除已保存密钥"
                       value={clearSecret}
                       onValueChange={setClearSecret}
-                      trackColor={{ false: c.border, true: c.primary }}
-                      thumbColor={clearSecret ? c.background : c.card}
                     />
                   </View>
                 )}
@@ -576,7 +581,8 @@ export function AIManage() {
                 <Label bold>推理与工具</Label>
 
                 <Label>推理等级</Label>
-                <Choices
+                <SettingsSelect
+                  accessibilityLabel="推理等级"
                   items={[['', '模型默认'], ...levels.map((level) => [level, level])]}
                   value={draft.reasoning_effort}
                   onChange={(value) => setDraft({ ...draft, reasoning_effort: value })}
@@ -592,7 +598,8 @@ export function AIManage() {
                 />
 
                 <Label>内置 MCP 工具权限</Label>
-                <Choices
+                <SettingsSelect
+                  accessibilityLabel="内置 MCP 工具权限"
                   items={TOOL_SCOPE_OPTIONS}
                   value={draft.tool_scope}
                   onChange={(value) =>
@@ -692,13 +699,11 @@ export function AIManage() {
                 />
                 <View style={[s.row, { justifyContent: 'space-between' }]}>
                   <Label>启用工具测试</Label>
-                  <Switch
-                    accessibilityLabel="启用工具测试"
+                  <ToggleSwitch
+                    label="启用工具测试"
                     value={testUseTools}
                     disabled={testing || draft.tool_scope === 'off'}
                     onValueChange={setTestUseTools}
-                    trackColor={{ false: c.border, true: c.primary }}
-                    thumbColor={testUseTools ? c.background : c.card}
                   />
                 </View>
                 {testUseTools && draft.tool_scope === 'full' && (

@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
-import { Card, Choices, Label, Page, Sheet, confirm, useData } from '../parts'
+import { Card, Label, Page, Sheet, confirm, useData } from '../parts'
+import { SettingsSelect } from '../settings/ui'
 import { FolderPickerSheet } from './FolderPickerSheet'
 import { MonoText, Notice, copyText } from './parts'
 import {
@@ -175,10 +176,12 @@ export function WebDAVPanel({
           />
           {!!entry && <Label>{'入口：' + entry.path}</Label>}
           <Label>路径方式</Label>
-          <Choices
+          <SettingsSelect
+            accessibilityLabel="路径方式"
             items={modeChoices}
             value={exposed ? '1' : '0'}
             onChange={(value) => setExposed(value === '1')}
+            disabled={busy}
           />
           <Button label="生成访问密码" disabled={busy} onPress={createCredential} />
         </Card>
@@ -206,10 +209,11 @@ export function WebDAVPanel({
                 formatDateTime(item.last_used_at)}
             </Label>
             <Label>{'有效期至 ' + formatDateTime(item.expires_at)}</Label>
-            <View style={[s.row, { flexWrap: 'wrap' }]}>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
                 <Button
                   plain
+                  compact
                   label="复制地址"
                   onPress={() =>
                     copyText(
@@ -219,17 +223,19 @@ export function WebDAVPanel({
                   }
                 />
               </View>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flex: 1 }}>
                 <Button
                   plain
+                  compact
                   label="编辑"
                   disabled={busy}
                   onPress={() => openEdit(item)}
                 />
               </View>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flex: 1 }}>
                 <Button
                   plain
+                  compact
                   label={revokingId === item.id ? '吊销中…' : '吊销'}
                   disabled={busy}
                   onPress={() => revokeCredential(item)}
@@ -285,12 +291,14 @@ export function WebDAVPanel({
             onPress={() => setPicker('edit')}
           />
           <Label>路径方式</Label>
-          <Choices
+          <SettingsSelect
+            accessibilityLabel="路径方式"
             items={modeChoices}
             value={editing.exposed ? '1' : '0'}
             onChange={(value) =>
               setEditing({ ...editing, exposed: value === '1' })
             }
+            disabled={busy}
           />
         </Sheet>
       )}

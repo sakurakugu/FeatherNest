@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
 import { Card, Choices, Label, Page, Sheet, confirm, useData } from '../parts'
+import { SettingsSegmented } from '../settings/ui'
 import { FolderPickerSheet } from './FolderPickerSheet'
 import { MonoText, Notice, copyText } from './parts'
 import { formatDateTime, validateBucketName } from './helpers'
@@ -206,7 +207,7 @@ export function S3Panel({
                   <Label bold>{space.name + (space.available ? '' : '（不可用）')}</Label>
                   <Label>{space.root_folder_path}</Label>
                   {space.credentials.length === 0 && <Label>暂无访问密钥</Label>}
-                  {space.credentials.map((credential) => (
+                  {space.credentials.map((credential, credentialIndex) => (
                     <View
                       key={credential.id}
                       style={{
@@ -225,20 +226,43 @@ export function S3Panel({
                           ' · 最近使用 ' +
                           formatDateTime(credential.last_used_at, '未使用')}
                       </Label>
-                      <Button
-                        plain
-                        label={revokingId === credential.id ? '吊销中…' : '吊销'}
-                        disabled={busy}
-                        onPress={() => revokeCredential(credential)}
-                      />
+                      <View style={s.row}>
+                        <View style={{ flex: 1 }}>
+                          <Button
+                            plain
+                            compact
+                            label={revokingId === credential.id ? '吊销中…' : '吊销'}
+                            disabled={busy}
+                            onPress={() => revokeCredential(credential)}
+                          />
+                        </View>
+                        {credentialIndex === space.credentials.length - 1 ? (
+                          <View style={{ flex: 1 }}>
+                            <Button
+                              plain
+                              compact
+                              label={removingSpaceId === space.id ? '移除中…' : '移除映射'}
+                              disabled={busy}
+                              onPress={() => removeSpace(space)}
+                            />
+                          </View>
+                        ) : null}
+                      </View>
                     </View>
                   ))}
-                  <Button
-                    plain
-                    label={removingSpaceId === space.id ? '移除中…' : '移除映射'}
-                    disabled={busy}
-                    onPress={() => removeSpace(space)}
-                  />
+                  {space.credentials.length === 0 && (
+                    <View style={s.row}>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          plain
+                          compact
+                          label={removingSpaceId === space.id ? '移除中…' : '移除映射'}
+                          disabled={busy}
+                          onPress={() => removeSpace(space)}
+                        />
+                      </View>
+                    </View>
+                  )}
                 </Card>
               ))
             )}
@@ -263,15 +287,22 @@ export function S3Panel({
                   editable={!busy}
                   onChangeText={setCredentialName}
                 />
-                <Label>权限</Label>
-                <Choices
-                  items={[
-                    ['0', '读写'],
-                    ['1', '只读'],
-                  ]}
-                  value={readOnly ? '1' : '0'}
-                  onChange={(value) => setReadOnly(value === '1')}
-                />
+                <View style={[s.row, { justifyContent: 'space-between' }]}>
+                  <Label>权限</Label>
+                  <View style={{ width: 150 }}>
+                    <SettingsSegmented
+                      accessibilityLabel="密钥权限"
+                      items={[
+                        ['0', '读写'],
+                        ['1', '只读'],
+                      ]}
+                      value={readOnly ? '1' : '0'}
+                      onChange={(value) => setReadOnly(value === '1')}
+                      disabled={busy}
+                      equal
+                    />
+                  </View>
+                </View>
                 <Button
                   label="生成密钥"
                   disabled={busy || !spaceId}

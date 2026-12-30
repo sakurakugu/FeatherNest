@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { useHeaderRefresh } from './headerRefresh'
 import { Choices, Label, Page, Pager, Sheet, confirm, useData } from './parts'
 import {
   评论列表地址,
@@ -120,6 +121,7 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
     查询键,
   )
   const { data, loading, error, reload, api, act, busy, session } = source
+  useHeaderRefresh(loading, reload)
   const 统计 = 归一化评论统计(data?.counts)
   const 条目 = data?.items ?? []
   const 线程 = 生成评论线程(条目)
@@ -503,16 +505,15 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
               : '共 ' + 统计.total + ' 条评论 · ' + 统计.pending + ' 条待审核'
             : '正在读取评论…'}
         </Label>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          {!回收站 && (
+        {!回收站 && (
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
             <Button
               plain
               label={多选 ? '退出多选' : '多选'}
               onPress={() => (多选 ? 退出多选() : 进入多选())}
             />
-          )}
-          <Button plain label={loading ? '刷新中…' : '刷新'} disabled={loading} onPress={reload} />
-        </View>
+          </View>
+        )}
         {!!提示 && <Label>{提示}</Label>}
         <View style={[s.row, { alignItems: 'center' }]}>
           <Field
