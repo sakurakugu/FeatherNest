@@ -69,6 +69,7 @@ public final class PhonePushService extends Service {
         progress = getSharedPreferences("phone_push_progress", MODE_PRIVATE);
         notifications = new PhoneNotifications(this);
         startForeground(PhoneNotifications.SERVICE_ID, notifications.status(status));
+        Log.i(TAG, "推送前台服务已启动，已请求立即显示连接状态");
         connectivity = getSystemService(ConnectivityManager.class);
         connectivity.registerDefaultNetworkCallback(networkCallback);
         network = connectivity.getActiveNetwork();

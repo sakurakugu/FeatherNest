@@ -40,6 +40,8 @@ final class PhoneNotifications {
 
     Notification status(String text) {
         return new NotificationCompat.Builder(context, SERVICE)
+            // Android 12 起可能延迟显示前台服务通知，首次连接和后续状态更新都要求立即显示。
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setSmallIcon(R.drawable.ic_push_bell)
             .setContentTitle("栖羽")
             .setContentText(text)
