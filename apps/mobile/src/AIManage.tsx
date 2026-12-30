@@ -3,6 +3,7 @@ import { Alert, Clipboard, Linking, Platform, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Unauthorized } from './cloud'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
 import { ToggleSwitch } from './ToggleSwitch'
 import { SettingsSegmented, SettingsSelect } from './settings/ui'
@@ -185,6 +186,11 @@ export function AIManage() {
   const logItems = logsData?.items ?? []
   const visibleLogs = filterLogs(logItems, logKeyword)
   const logPages = Math.max(1, logsData?.pages ?? 1)
+  const logFilterCount =
+    (logStatus ? 1 : 0) +
+    (logSource ? 1 : 0) +
+    (logSortField !== 'created_at' ? 1 : 0) +
+    (logSortOrder !== 'desc' ? 1 : 0)
 
   const modelQueryText = modelQuery.trim().toLowerCase()
   const modelOptions = activeModels.filter(
@@ -399,6 +405,64 @@ export function AIManage() {
 
   return (
     <Page source={pageSource}>
+      {tab === 'logs' ? (
+          <SearchFilterRow
+            filter={{
+              count: logFilterCount,
+              children: (
+                <>
+                  <Label bold>状态筛选</Label>
+                  <Choices
+                    items={STATUS_FILTERS}
+                    value={logStatus}
+                    onChange={(value) => {
+                      setLogStatus(value)
+                      setLogPage(1)
+                    }}
+                  />
+                  <Label bold>来源筛选</Label>
+                  <Choices
+                    items={SOURCE_FILTERS}
+                    value={logSource}
+                    onChange={(value) => {
+                      setLogSource(value)
+                      setLogPage(1)
+                    }}
+                  />
+                  <Label bold>排序字段</Label>
+                  <Choices
+                    items={SORT_OPTIONS}
+                    value={logSortField}
+                    onChange={(value) => {
+                      setLogSortField(value as AILogSortField)
+                      setLogPage(1)
+                    }}
+                  />
+                  <Choices
+                    items={SORT_ORDER_OPTIONS}
+                    value={logSortOrder}
+                    onChange={(value) => {
+                      setLogSortOrder(value as 'asc' | 'desc')
+                      setLogPage(1)
+                    }}
+                  />
+                </>
+              ),
+            }}
+          >
+            <SearchInput
+                accessibilityLabel="搜索当前页调用日志"
+                value={logKeywordInput}
+                placeholder="模型、来源、状态或错误信息"
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={100}
+                onChangeText={setLogKeywordInput}
+              
+            onSubmit={() => setLogKeyword(logKeywordInput.trim())}
+          />
+          </SearchFilterRow>
+      ) : null}
       <Label>
         {settings?.updated_at
           ? '更新于 ' + formatDateTime(settings.updated_at)
@@ -755,84 +819,18 @@ export function AIManage() {
 
       {tab === 'logs' && (
         <>
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <Label bold>调用日志</Label>
+          {!!logKeyword && (
             <Button
               plain
-              label={logsLoading ? '刷新中…' : '刷新日志'}
-              disabled={logsLoading}
-              onPress={() => logsSource.reload()}
+              label="清空搜索"
+              onPress={() => {
+                setLogKeywordInput('')
+                setLogKeyword('')
+              }}
             />
-          </View>
-
-          <Label>状态筛选</Label>
-          <Choices
-            items={STATUS_FILTERS}
-            value={logStatus}
-            onChange={(value) => {
-              setLogStatus(value)
-              setLogPage(1)
-            }}
-          />
-
-          <Label>来源筛选</Label>
-          <Choices
-            items={SOURCE_FILTERS}
-            value={logSource}
-            onChange={(value) => {
-              setLogSource(value)
-              setLogPage(1)
-            }}
-          />
-
-          <Label>搜索当前页</Label>
-          <Field
-            accessibilityLabel="搜索当前页调用日志"
-            value={logKeywordInput}
-            placeholder="模型、来源、状态或错误信息"
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={100}
-            onChangeText={setLogKeywordInput}
-            onSubmitEditing={() => setLogKeyword(logKeywordInput.trim())}
-          />
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Button plain label="搜索" onPress={() => setLogKeyword(logKeywordInput.trim())} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                plain
-                label="清空搜索"
-                disabled={!logKeyword && !logKeywordInput}
-                onPress={() => {
-                  setLogKeywordInput('')
-                  setLogKeyword('')
-                }}
-              />
-            </View>
-          </View>
+          )}
           <Label>搜索仅筛选当前页已加载的记录；状态、来源筛选与排序由云端执行。</Label>
-
-          <Label>排序字段</Label>
-          <Choices
-            items={SORT_OPTIONS}
-            value={logSortField}
-            onChange={(value) => {
-              setLogSortField(value as AILogSortField)
-              setLogPage(1)
-            }}
-          />
-          <Choices
-            items={SORT_ORDER_OPTIONS}
-            value={logSortOrder}
-            onChange={(value) => {
-              setLogSortOrder(value as 'asc' | 'desc')
-              setLogPage(1)
-            }}
-          />
-
+          <Label bold>调用日志</Label>
           {!!logsData && (
             <Label>
               {'共 ' +

@@ -1,7 +1,8 @@
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Alert, Keyboard, Pressable, Text, View } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useNavigation, useTheme } from '@react-navigation/native'
+import { useTheme } from '@react-navigation/native'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Access, Choices, Label, Page, confirm, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
@@ -85,7 +86,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   const state = useTodos(service.session, access.expired)
   const api = useMemo(() => client(service.session), [service.session])
   const { colors: c, dark } = useTheme()
-  const navigation = useNavigation()
   const insets = useSafeAreaInsets()
 
   const [view, setView] = useState<ViewMode>('list')
@@ -95,7 +95,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   const [pinFilter, setPinFilter] = useState<TodoPinFilter>('all')
   const [recurrenceFilter, setRecurrenceFilter] = useState<TodoRecurrenceFilter>('all')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [filterOpen, setFilterOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [editForm, setEditForm] = useState<TodoFormState>()
@@ -245,35 +244,11 @@ function TodoPage({ inStack }: { inStack: boolean }) {
 
   const showCreate = !recycle
   const showFab = showCreate && !inStack
-
-  // 从“我的-常用”进入时页面带返回栏，把新建按钮放到标题栏右侧。
-  useLayoutEffect(() => {
-    if (!inStack) return
-    navigation.setOptions({
-      headerRight: () =>
-        showCreate ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={important ? '新建重要日' : '新建待办'}
-            disabled={isBusy}
-            onPress={startCreate}
-            hitSlop={8}
-            style={{
-              width: 36,
-              height: 36,
-              marginRight: 4,
-              borderRadius: 18,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: c.primary,
-              opacity: isBusy ? 0.45 : 1,
-            }}
-          >
-            <Ionicons name="add" size={24} color={dark ? '#10332c' : '#fff'} />
-          </Pressable>
-        ) : null,
-    })
-  }, [inStack, navigation, showCreate, isBusy, important, startCreate, c.primary, dark])
+  const extraFilterCount =
+    (pinFilter !== 'all' ? 1 : 0) +
+    (recurrenceFilter !== 'all' ? 1 : 0) +
+    (selectedTags.length ? 1 : 0) +
+    (!important && statuses.length !== 2 ? 1 : 0)
 
   function submitTodoForm(form: TodoFormState) {
     if (!form.title.trim()) {
@@ -541,11 +516,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
       : ''
 
   const totalForExport = state.items.length + (includeDeleted ? state.deleted.length : 0)
-  const extraFilterCount =
-    (pinFilter !== 'all' ? 1 : 0) +
-    (recurrenceFilter !== 'all' ? 1 : 0) +
-    (selectedTags.length ? 1 : 0) +
-    (!important && statuses.length !== 2 ? 1 : 0)
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -556,6 +526,70 @@ function TodoPage({ inStack }: { inStack: boolean }) {
         reload,
       }}
     >
+      <SearchFilterRow
+        filter={{
+          count: extraFilterCount,
+          children: (
+            <>
+              {!important && (
+                <>
+                  <Label bold>状态</Label>
+                  <View style={[s.row, { flexWrap: 'wrap' }]}>
+                    {(['todo', 'done'] as TodoStatus[]).map((value) => (
+                      <ToggleChip
+                        key={value}
+                        label={value === 'todo' ? '待办' : '已完成'}
+                        active={statuses.includes(value)}
+                        onPress={() => toggleStatus(value)}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+              <Label bold>置顶筛选</Label>
+              <Choices
+                items={[
+                  ['all', '全部'],
+                  ['pinned', '仅置顶'],
+                  ['unpinned', '未置顶'],
+                ]}
+                value={pinFilter}
+                onChange={(value) => setPinFilter(value as TodoPinFilter)}
+              />
+              <Label bold>循环筛选</Label>
+              <Choices
+                items={[
+                  ['all', '全部'],
+                  ['recurring', '仅循环'],
+                  ...recurrenceOptions.map((item): string[] => [item.value, item.label]),
+                ]}
+                value={recurrenceFilter}
+                onChange={(value) => setRecurrenceFilter(value as TodoRecurrenceFilter)}
+              />
+              <Label bold>标签多选筛选（命中任一标签即保留）</Label>
+              <View style={[s.row, { flexWrap: 'wrap' }]}>
+                {!tags.length && <Label>暂无标签</Label>}
+                {tags.map((tag) => (
+                  <ToggleChip
+                    key={tag}
+                    label={tag}
+                    active={selectedTags.includes(tag)}
+                    onPress={() => toggleTag(tag)}
+                  />
+                ))}
+              </View>
+              <Button label="清空全部筛选" plain onPress={resetAllFilters} />
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+          placeholder="搜索标题、描述、标签"
+          value={search}
+          onChangeText={setSearch}
+          onSubmit={() => Keyboard.dismiss()}
+        />
+      </SearchFilterRow>
       {!!title && (
         <View style={[s.row, { justifyContent: 'space-between' }]}>
           <Text style={[s.heading, { color: c.text }]}>{title}</Text>
@@ -585,67 +619,15 @@ function TodoPage({ inStack }: { inStack: boolean }) {
             onPress={() => setSelectMode(true)}
           />
         )}
-      </View>
-      <Field
-        placeholder="搜索标题、描述、标签"
-        value={search}
-        onChangeText={setSearch}
-        returnKeyType="search"
-      />
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        {!important &&
-          (['todo', 'done'] as TodoStatus[]).map((value) => (
-            <ToggleChip
-              key={value}
-              label={value === 'todo' ? '待办' : '已完成'}
-              active={statuses.includes(value)}
-              onPress={() => toggleStatus(value)}
-            />
-          ))}
-        <ToggleChip
-          label={extraFilterCount > 0 ? '更多筛选(' + extraFilterCount + ')' : '更多筛选'}
-          active={filterOpen}
-          onPress={() => setFilterOpen((prev) => !prev)}
-        />
-        <Label>当前显示 {filtered.length} 项</Label>
-      </View>
-      {filterOpen && (
-        <View style={[s.card, { backgroundColor: c.card }]}>
-          <Label>置顶筛选</Label>
-          <Choices
-            items={[
-              ['all', '全部'],
-              ['pinned', '仅置顶'],
-              ['unpinned', '未置顶'],
-            ]}
-            value={pinFilter}
-            onChange={(value) => setPinFilter(value as TodoPinFilter)}
+        {inStack && showCreate && (
+          <Button
+            label={important ? '新建重要日' : '新建待办'}
+            disabled={isBusy}
+            onPress={startCreate}
           />
-          <Label>循环筛选</Label>
-          <Choices
-            items={[
-              ['all', '全部'],
-              ['recurring', '仅循环'],
-              ...recurrenceOptions.map((item): string[] => [item.value, item.label]),
-            ]}
-            value={recurrenceFilter}
-            onChange={(value) => setRecurrenceFilter(value as TodoRecurrenceFilter)}
-          />
-          <Label>标签多选筛选（命中任一标签即保留）</Label>
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            {!tags.length && <Label>暂无标签</Label>}
-            {tags.map((tag) => (
-              <ToggleChip
-                key={tag}
-                label={tag}
-                active={selectedTags.includes(tag)}
-                onPress={() => toggleTag(tag)}
-              />
-            ))}
-          </View>
-          <Button label="清空全部筛选" plain onPress={resetAllFilters} />
-        </View>
-      )}
+        )}
+      </View>
+      <Label>当前显示 {filtered.length} 项</Label>
       <Choices
         items={recycle ? RECYCLE_VIEW_ITEMS : VIEW_ITEMS}
         value={view}

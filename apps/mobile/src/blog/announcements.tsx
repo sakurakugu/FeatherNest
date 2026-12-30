@@ -1,9 +1,10 @@
 // 首页公告轮播栏与公告列表页。
 import React, { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Keyboard, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { Button, Field, styles as s } from '../ui'
+import { Button, styles as s } from '../ui'
+import { SearchInput } from '../searchFilter'
 import { Card, Label, Page } from '../parts'
 import type { AnnouncementRecord } from '../../../../packages/domain/src/system/types'
 import { formatDate, formatDateTime, type LoadSource } from './helpers'
@@ -120,13 +121,16 @@ export function AnnouncementsView({
 
   return (
     <Page source={source}>
-      <Button plain label="‹ 返回" onPress={onBack} />
+      <View style={[s.row, { alignItems: 'center' }]}>
+        <Button plain label="‹ 返回" onPress={onBack} />
+        <SearchInput
+          placeholder="搜索公告，输入关键词"
+          value={query}
+          onChangeText={setQuery}
+          onSubmit={() => Keyboard.dismiss()}
+        />
+      </View>
       <Text style={[s.heading, { color: c.text }]}>公告</Text>
-      <Field
-        placeholder="搜索公告，输入关键词"
-        value={query}
-        onChangeText={setQuery}
-      />
       {!source.loading && filtered.length === 0 && (
         <Label>{keyword ? '没有找到相关公告' : '暂无通知'}</Label>
       )}

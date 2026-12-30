@@ -10,7 +10,6 @@ import type {
 import { Button, Field, styles as s } from './ui'
 import { ToggleSwitch } from './ToggleSwitch'
 import { Card, Choices, Label, Page, Sheet, confirm, useData, useService } from './parts'
-import { useHeaderRefresh } from './headerRefresh'
 import { RemoteImage } from './content-admin/RemoteImage'
 import { formatDateTime, formatRelativeTime, isValidDateOnly, openExternalUrl } from './content-admin/common'
 import {
@@ -48,7 +47,6 @@ export function SponsorsManage() {
 
   const list = useData((request) => request<赞赏公开数据>('/sponsor'), 'sponsor-manage')
   const { data, loading, error, reload } = list
-  useHeaderRefresh(loading, reload)
 
   // 云端保存成功后会重新读取公开数据；本地表单、方式和记录随之同步。
   useEffect(() => {

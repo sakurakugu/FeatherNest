@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
-import { useHeaderRefresh } from './headerRefresh'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Choices, Label, Page, Pager, Sheet, confirm, useData } from './parts'
 import {
   评论列表地址,
@@ -83,7 +83,6 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   const [搜索, set搜索] = useState(initialSearch.trim())
   const [排序字段, set排序字段] = useState<评论排序字段 | ''>('')
   const [排序方向, set排序方向] = useState<'asc' | 'desc'>('desc')
-  const [显示筛选, set显示筛选] = useState(false)
   const [多选, set多选] = useState(false)
   const [选中, set选中] = useState<string[]>([])
   const [展开回复, set展开回复] = useState<Record<string, boolean>>({})
@@ -121,7 +120,6 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
     查询键,
   )
   const { data, loading, error, reload, api, act, busy, session } = source
-  useHeaderRefresh(loading, reload)
   const 统计 = 归一化评论统计(data?.counts)
   const 条目 = data?.items ?? []
   const 线程 = 生成评论线程(条目)
@@ -490,11 +488,121 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   }
 
   const 排序字段名 = 排序项.find(([值]) => 值 === 排序字段)?.[1] ?? ''
-  const 筛选数 = 路径 ? 1 : 0
+  const 筛选数 = (状态 ? 1 : 0) + (路径 ? 1 : 0) + (排序字段 ? 1 : 0)
 
   return (
     <>
       <Page source={source}>
+        <SearchFilterRow
+          filter={{
+            count: 筛选数,
+            children: (
+              <>
+                <Label bold>状态</Label>
+                <Choices
+                  items={状态页签.map(([值, 标签]) => [
+                    值 || 'all',
+                    标签 + ' ' + 页签计数(值),
+                  ])}
+                  value={状态 || 'all'}
+                  onChange={(值) => 切换状态((值 === 'all' ? '' : 值) as 评论筛选状态)}
+                />
+                <Label bold>来源页面</Label>
+                {统计.paths.length === 0 ? (
+                  <Label>暂无可筛选页面</Label>
+                ) : (
+                  <View style={[s.row, { flexWrap: 'wrap' }]}>
+                    {统计.paths.map((项) => {
+                      const 被选 = 路径 === 项.path
+                      return (
+                        <Pressable
+                          key={项.path}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: 被选 }}
+                          accessibilityLabel={
+                            (项.title?.trim() || 项.path) + '，' + 项.count + ' 条评论'
+                          }
+                          onPress={() => 切换路径(项.path)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 6,
+                            maxWidth: '100%',
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderRadius: 16,
+                            backgroundColor: 被选 ? c.primary : c.background,
+                          }}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              color: 被选 ? c.background : c.text,
+                              flexShrink: 1,
+                            }}
+                          >
+                            {项.title?.trim() || 项.path}
+                          </Text>
+                          <Text
+                            style={{
+                              color: 被选 ? c.background : c.text,
+                              opacity: 0.7,
+                              fontSize: 12,
+                            }}
+                          >
+                            {项.count}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                )}
+                <Label bold>排序</Label>
+                <Choices
+                  items={排序项.map(([值, 标签]) => [
+                    值,
+                    标签 + (排序字段 === 值 ? (排序方向 === 'asc' ? ' ↑' : ' ↓') : ''),
+                  ])}
+                  value={排序字段}
+                  onChange={(值) => 切换排序(值 as 评论排序字段)}
+                />
+                <Label>
+                  {排序字段
+                    ? '当前排序：' + 排序字段名 + (排序方向 === 'asc' ? ' · 升序' : ' · 降序')
+                    : '默认排序：评论时间 · 降序'}
+                </Label>
+                {!!排序字段 && (
+                  <Button
+                    plain
+                    label="清除排序"
+                    onPress={() => {
+                      set排序字段('')
+                      set排序方向('desc')
+                      set页(1)
+                    }}
+                  />
+                )}
+                {筛选数 > 0 && <Button plain label="清除筛选" onPress={清除筛选} />}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+            placeholder="搜索昵称、内容或邮箱，回车确认"
+            maxLength={200}
+            value={搜索输入}
+            onChangeText={(值) => {
+              set搜索输入(值)
+              if (!值.trim() && 搜索) {
+                set搜索('')
+                set页(1)
+                退出多选()
+              }
+            }}
+            onSubmit={提交搜索}
+          />
+        </SearchFilterRow>
+        {!!搜索输入 && <Button plain label="清除搜索" onPress={清空搜索} />}
         {回收站 && (
           <Text style={[s.heading, { color: c.text }]}>评论回收站</Text>
         )}
@@ -515,122 +623,6 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
           </View>
         )}
         {!!提示 && <Label>{提示}</Label>}
-        <View style={[s.row, { alignItems: 'center' }]}>
-          <Field
-            style={{ flex: 1 }}
-            placeholder="搜索昵称、内容或邮箱，回车确认"
-            maxLength={200}
-            returnKeyType="search"
-            value={搜索输入}
-            onChangeText={(值) => {
-              set搜索输入(值)
-              if (!值.trim() && 搜索) {
-                set搜索('')
-                set页(1)
-                退出多选()
-              }
-            }}
-            onSubmitEditing={提交搜索}
-          />
-          <Button label="搜索" onPress={提交搜索} />
-        </View>
-        {!!搜索输入 && <Button plain label="清除搜索" onPress={清空搜索} />}
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <Button
-            plain
-            label={'筛选' + (筛选数 ? '（' + 筛选数 + '）' : '') + (显示筛选 ? ' ▲' : ' ▼')}
-            onPress={() => set显示筛选((旧) => !旧)}
-          />
-          {筛选数 > 0 && <Button plain label="清除筛选" onPress={清除筛选} />}
-        </View>
-        <Choices
-          items={状态页签.map(([值, 标签]) => [
-            值 || 'all',
-            标签 + ' ' + 页签计数(值),
-          ])}
-          value={状态 || 'all'}
-          onChange={(值) => 切换状态((值 === 'all' ? '' : 值) as 评论筛选状态)}
-        />
-        {显示筛选 && (
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>来源页面</Label>
-            {统计.paths.length === 0 ? (
-              <Label>暂无可筛选页面</Label>
-            ) : (
-              <View style={[s.row, { flexWrap: 'wrap' }]}>
-                {统计.paths.map((项) => {
-                  const 被选 = 路径 === 项.path
-                  return (
-                    <Pressable
-                      key={项.path}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: 被选 }}
-                      accessibilityLabel={
-                        (项.title?.trim() || 项.path) + '，' + 项.count + ' 条评论'
-                      }
-                      onPress={() => 切换路径(项.path)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        maxWidth: '100%',
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        borderRadius: 16,
-                        backgroundColor: 被选 ? c.primary : c.background,
-                      }}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={{
-                          color: 被选 ? c.background : c.text,
-                          flexShrink: 1,
-                        }}
-                      >
-                        {项.title?.trim() || 项.path}
-                      </Text>
-                      <Text
-                        style={{
-                          color: 被选 ? c.background : c.text,
-                          opacity: 0.7,
-                          fontSize: 12,
-                        }}
-                      >
-                        {项.count}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-            )}
-            <Label bold>排序</Label>
-            <Choices
-              items={排序项.map(([值, 标签]) => [
-                值,
-                标签 + (排序字段 === 值 ? (排序方向 === 'asc' ? ' ↑' : ' ↓') : ''),
-              ])}
-              value={排序字段}
-              onChange={(值) => 切换排序(值 as 评论排序字段)}
-            />
-            <Label>
-              {排序字段
-                ? '当前排序：' + 排序字段名 + (排序方向 === 'asc' ? ' · 升序' : ' · 降序')
-                : '默认排序：评论时间 · 降序'}
-            </Label>
-            {!!排序字段 && (
-              <Button
-                plain
-                label="清除排序"
-                onPress={() => {
-                  set排序字段('')
-                  set排序方向('desc')
-                  set页(1)
-                }}
-              />
-            )}
-            <Label>{'已选 ' + 筛选数 + ' 个筛选条件'}</Label>
-          </View>
-        )}
         {多选 && !回收站 && (
           <View style={[s.card, { backgroundColor: c.card }]}>
             <Label bold>{'已选 ' + 选中.length + ' 项'}</Label>

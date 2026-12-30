@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
+import { SearchFilterRow, SearchInput } from '../searchFilter'
 import { Card, Choices, Label, Page, useData, useService } from '../parts'
 import { GlobalSearch } from '../GlobalSearch'
 import { SettingsSegmented } from '../settings/ui'
@@ -102,6 +103,7 @@ export function FeedView(props: FeedViewProps) {
   const key = [filters.feedType, filters.search, filters.category ?? '', filters.sort].join('|')
   const source = useData((api) => fetchFeedPage(api, filters, 1), key)
   const { data, loading, error, reload, api, act, busy } = source
+  const [globalScope, setGlobalScope] = useState<'all' | 'admin' | 'public'>('all')
   const [more, setMore] = useState<{ owner: FeedPage | null; cards: FeedCard[]; page: number }>({
     owner: null,
     cards: [],
@@ -135,6 +137,104 @@ export function FeedView(props: FeedViewProps) {
 
   return (
     <Page source={source}>
+      <SearchFilterRow
+        filter={{
+          count:
+            (filters.feedType !== 'all' ? 1 : 0) +
+            (filters.category ? 1 : 0) +
+            (filters.sort !== 'comprehensive' ? 1 : 0),
+          children: (
+            <>
+              <Label bold>搜索范围</Label>
+              <SettingsSegmented
+                accessibilityLabel="首页搜索范围"
+                items={[
+                  ['feed', '内容'],
+                  ['global', '全站'],
+                ]}
+                value={props.searchMode}
+                onChange={(value) => props.onSearchModeChange(value as 'feed' | 'global')}
+                equal
+              />
+              {props.searchMode === 'global' && (
+                <>
+                  <Label bold>结果范围</Label>
+                  <Choices
+                    items={[
+                      ['all', '全部'],
+                      ['admin', '后台管理'],
+                      ['public', '公开内容'],
+                    ]}
+                    value={globalScope}
+                    onChange={(value) => setGlobalScope(value as 'all' | 'admin' | 'public')}
+                  />
+                </>
+              )}
+              <Label bold>内容类型</Label>
+              <Choices
+                items={[
+                  ['all', '全部'],
+                  ['article', '文章'],
+                  ['moment', '动态'],
+                ]}
+                value={filters.feedType}
+                onChange={(value) => {
+                  const next = value as FeedType
+                  props.onChange(
+                    next === 'moment'
+                      ? { feedType: next, category: null, sort: 'comprehensive' }
+                      : { feedType: next },
+                  )
+                }}
+              />
+              {filters.feedType !== 'moment' && (
+                <>
+                  <Label bold>分类</Label>
+                  <Choices
+                    items={categoryItems}
+                    value={filters.category ?? ''}
+                    onChange={(value) => {
+                      const category = value || null
+                      const patch: Partial<FeedFilters> = { category }
+                      if (category && filters.feedType === 'moment') patch.feedType = 'article'
+                      props.onChange(patch)
+                    }}
+                  />
+                  {!!props.categoriesError && (
+                    <Label>分类读取失败：{props.categoriesError}</Label>
+                  )}
+                  <Label bold>排序</Label>
+                  <Choices
+                    items={[
+                      ['comprehensive', '综合'],
+                      ['latest', '最新'],
+                      ['hot', '最热'],
+                    ]}
+                    value={filters.sort}
+                    onChange={(value) => props.onChange({ sort: value as SortMode })}
+                  />
+                </>
+              )}
+              {(!!filters.search || !!filters.category || filters.sort !== 'comprehensive') && (
+                <Button plain label="清除筛选" onPress={props.onClearFilters} />
+              )}
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+            placeholder={
+              props.searchMode === 'global'
+                ? '搜索全站内容，回车确认（最多 100 字）'
+                : '搜索文章或动态，回车确认'
+            }
+            maxLength={props.searchMode === 'global' ? 100 : undefined}
+            value={props.queryInput}
+            onChangeText={props.onQueryInput}
+          
+            onSubmit={props.onSubmitSearch}
+          />
+      </SearchFilterRow>
       <View style={s.row}>
         <View style={{ flex: 1 }}>
           <Button plain label="文章归档" onPress={props.onArchive} />
@@ -147,81 +247,16 @@ export function FeedView(props: FeedViewProps) {
           />
         </View>
       </View>
-      <Field
-        placeholder={
-          props.searchMode === 'global'
-            ? '搜索全站内容，回车确认（最多 100 字）'
-            : '搜索文章或动态，回车确认'
-        }
-        maxLength={props.searchMode === 'global' ? 100 : undefined}
-        returnKeyType="search"
-        value={props.queryInput}
-        onChangeText={props.onQueryInput}
-        onSubmitEditing={props.onSubmitSearch}
-      />
-      <Button label="搜索" onPress={props.onSubmitSearch} />
-      <SettingsSegmented
-        accessibilityLabel="首页搜索范围"
-        items={[
-          ['feed', '内容'],
-          ['global', '全站'],
-        ]}
-        value={props.searchMode}
-        onChange={(value) => props.onSearchModeChange(value as 'feed' | 'global')}
-        equal
-      />
       {props.searchMode === 'global' ? (
         <GlobalSearch
           embedded
           initialKeyword={filters.search}
+          scope={globalScope}
+          onScopeChange={setGlobalScope}
           onArticle={props.onArticle}
           onMoment={props.onMoment}
         />
-      ) : (
-        <>
-      <Choices
-        items={[
-          ['all', '全部'],
-          ['article', '文章'],
-          ['moment', '动态'],
-        ]}
-        value={filters.feedType}
-        onChange={(value) => {
-          const next = value as FeedType
-          props.onChange(
-            next === 'moment' ? { feedType: next, category: null, sort: 'comprehensive' } : { feedType: next },
-          )
-        }}
-      />
-      {filters.feedType !== 'moment' && (
-        <>
-          <Label>分类</Label>
-          <Choices
-            items={categoryItems}
-            value={filters.category ?? ''}
-            onChange={(value) => {
-              const category = value || null
-              const patch: Partial<FeedFilters> = { category }
-              if (category && filters.feedType === 'moment') patch.feedType = 'article'
-              props.onChange(patch)
-            }}
-          />
-          {!!props.categoriesError && <Label>分类读取失败：{props.categoriesError}</Label>}
-          <Label>排序</Label>
-          <Choices
-            items={[
-              ['comprehensive', '综合'],
-              ['latest', '最新'],
-              ['hot', '最热'],
-            ]}
-            value={filters.sort}
-            onChange={(value) => props.onChange({ sort: value as SortMode })}
-          />
-        </>
-      )}
-      {(!!filters.search || !!filters.category || filters.sort !== 'comprehensive') && (
-        <Button plain label="清除筛选" onPress={props.onClearFilters} />
-      )}
+      ) : null}
       {searchMode && data && <Label>共 {data.total} 个结果</Label>}
       {!searchMode && (
         <AnnouncementCarousel
@@ -260,8 +295,6 @@ export function FeedView(props: FeedViewProps) {
         ) : (
           <Label>已加载全部 {cards.length} 条</Label>
         ))}
-        </>
-      )}
     </Page>
   )
 }

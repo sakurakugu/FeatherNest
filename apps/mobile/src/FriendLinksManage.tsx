@@ -10,7 +10,7 @@ import type {
 } from '../../../packages/modules/博客/src/friend-links/types'
 import { Button, Field, styles as s } from './ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
-import { useHeaderRefresh } from './headerRefresh'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import {
   UNCATEGORIZED_CATEGORY,
   categoryFilterChoice,
@@ -56,7 +56,6 @@ export function FriendLinksManage() {
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState<'' | FriendLinkSortField>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [draft, setDraft] = useState<FriendLinkDraft | null>(null)
 
   const queryKey = JSON.stringify([
@@ -86,7 +85,6 @@ export function FriendLinksManage() {
     queryKey,
   )
   const { data, loading, error, reload } = list
-  useHeaderRefresh(loading, reload)
   const categoriesSource = useData(
     (request) => request<string[]>('/friend-links/categories'),
     'friend-link-categories',
@@ -100,7 +98,11 @@ export function FriendLinksManage() {
 
   const counts = data?.counts
   const filterCount =
-    (statusFilter ? 1 : 0) + (categoryFilter !== '' ? 1 : 0) + (exchangeFilter ? 1 : 0)
+    (trash ? 1 : 0) +
+    (statusFilter ? 1 : 0) +
+    (categoryFilter !== '' ? 1 : 0) +
+    (exchangeFilter ? 1 : 0) +
+    (sortBy ? 1 : 0)
 
   function toggleTrash() {
     setTrash(!trash)
@@ -392,6 +394,79 @@ export function FriendLinksManage() {
 
   return (
     <Page source={list}>
+      <SearchFilterRow
+        filter={{
+          count: filterCount,
+          children: (
+            <>
+              <Label bold>列表范围</Label>
+              <Choices
+                items={[
+                  ['active', '正常' + (trash ? '' : '（当前）')],
+                  ['trash', '回收站 ' + (counts?.recycle_bin ?? 0)],
+                ]}
+                value={trash ? 'trash' : 'active'}
+                onChange={(value) => {
+                  if ((value === 'trash') !== trash) toggleTrash()
+                }}
+              />
+              <Label bold>状态</Label>
+              <Choices items={statusChoices} value={statusFilter} onChange={chooseStatus} />
+              <Label bold>分类</Label>
+              <Choices
+                items={categoryChoices}
+                value={categoryFilter}
+                onChange={(value) => chooseCategory(value === categoryFilter ? '' : value)}
+              />
+              <Label bold>来源</Label>
+              <Choices
+                items={[
+                  ['', '全部'],
+                  ['manual', '手动添加'],
+                  ['auto', '自动交换'],
+                ]}
+                value={exchangeFilter}
+                onChange={chooseExchange}
+              />
+              <Label bold>排序字段</Label>
+              <Choices items={sortChoices} value={sortBy} onChange={changeSortBy} />
+              {sortBy ? (
+                <>
+                  <Label bold>排序方向</Label>
+                  <Choices
+                    items={[
+                      ['asc', '升序'],
+                      ['desc', '降序'],
+                    ]}
+                    value={sortOrder}
+                    onChange={changeSortOrder}
+                  />
+                </>
+              ) : null}
+              <Label>{filterCount ? '已选 ' + filterCount + ' 个条件' : '未设置筛选条件'}</Label>
+              {filterCount > 0 ? (
+                <Button plain label="清除筛选" disabled={loading} onPress={clearFilters} />
+              ) : null}
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+            placeholder="搜索网站、链接、描述或联系人"
+            maxLength={200}
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value)
+              if (!value && search) {
+                setSearch('')
+                setPage(1)
+              }
+            }}
+          
+            onSubmit={applySearch}
+            disabled={loading}
+          />
+      </SearchFilterRow>
       {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash
@@ -402,93 +477,6 @@ export function FriendLinksManage() {
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           <Button label="添加友链" disabled={busy || loading} onPress={openCreate} />
         </View>
-      ) : null}
-      <Choices
-        items={[
-          ['status', '状态'],
-          ['category', '分类'],
-        ]}
-        value={navMode}
-        onChange={chooseNavigation}
-      />
-      {navMode === 'status' ? (
-        <Choices items={statusChoices} value={statusFilter} onChange={chooseStatus} />
-      ) : (
-        <Choices items={categoryChoices} value={categoryFilter} onChange={chooseCategory} />
-      )}
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Button
-          plain
-          label={'回收站 ' + (counts?.recycle_bin ?? 0) + (trash ? '（退出）' : '')}
-          disabled={loading}
-          onPress={toggleTrash}
-        />
-        <Button
-          plain
-          label={
-            '筛选' + (filterCount ? '（' + filterCount + '）' : '') + (filtersOpen ? ' ▲' : ' ▼')
-          }
-          onPress={() => setFiltersOpen(!filtersOpen)}
-        />
-        {filterCount > 0 ? (
-          <Button plain label="清除筛选" disabled={loading} onPress={clearFilters} />
-        ) : null}
-      </View>
-      <View style={s.row}>
-        <Field
-          style={{ flex: 1 }}
-          placeholder="搜索网站、链接、描述或联系人"
-          maxLength={200}
-          returnKeyType="search"
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value)
-            if (!value && search) {
-              setSearch('')
-              setPage(1)
-            }
-          }}
-          onSubmitEditing={applySearch}
-        />
-        <Button label="搜索" disabled={loading} onPress={applySearch} />
-      </View>
-      {filtersOpen ? (
-        <Card>
-          <Label bold>状态</Label>
-          <Choices items={statusChoices} value={statusFilter} onChange={chooseStatus} />
-          <Label bold>分类</Label>
-          <Choices
-            items={categoryChoices}
-            value={categoryFilter}
-            onChange={(value) => chooseCategory(value === categoryFilter ? '' : value)}
-          />
-          <Label bold>来源</Label>
-          <Choices
-            items={[
-              ['', '全部'],
-              ['manual', '手动添加'],
-              ['auto', '自动交换'],
-            ]}
-            value={exchangeFilter}
-            onChange={chooseExchange}
-          />
-          <Label bold>排序字段</Label>
-          <Choices items={sortChoices} value={sortBy} onChange={changeSortBy} />
-          {sortBy ? (
-            <>
-              <Label bold>排序方向</Label>
-              <Choices
-                items={[
-                  ['asc', '升序'],
-                  ['desc', '降序'],
-                ]}
-                value={sortOrder}
-                onChange={changeSortOrder}
-              />
-            </>
-          ) : null}
-          <Label>{filterCount ? '已选 ' + filterCount + ' 个条件' : '未设置筛选条件'}</Label>
-        </Card>
       ) : null}
       {loading && !data ? <Label>正在读取友链…</Label> : null}
       {!loading && error && !data ? <Label>友链列表暂时无法显示，请下拉重试。</Label> : null}

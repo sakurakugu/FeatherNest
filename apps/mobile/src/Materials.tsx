@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Linking, NativeModules, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { FolderPicker } from './content/MMFolderPicker'
 import {
@@ -505,6 +506,12 @@ export function Materials() {
   const sortDefs = trash ? SORTS_TRASH : SORTS_NORMAL
   const sortChoices: string[][] = sortDefs.map(([id, label]) => [id, label])
   const sortLabel = sortDefs.find(([id]) => id === sortBy)?.[1] ?? ''
+  const filterCount =
+    (trash ? 1 : 0) +
+    (status ? 1 : 0) +
+    (typeFilter ? 1 : 0) +
+    (tag ? 1 : 0) +
+    (sortBy ? 1 : 0)
   const parsedTags = parseTags(draft.tagsText)
   const availableTags = allTags
     .map((item) => item.name)
@@ -642,6 +649,84 @@ export function Materials() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={listSource}>
+        <SearchFilterRow
+          filter={{
+            count: filterCount,
+            children: (
+              <>
+                <Label bold>状态</Label>
+                <Choices
+                  items={[
+                    ['', '全部 ' + counts.all],
+                    ['pending', '待整理 ' + counts.pending],
+                    ['active', '已整理 ' + counts.active],
+                    ['archived', '已归档 ' + counts.archived],
+                    ['__trash__', '回收站 ' + counts.deleted],
+                  ]}
+                  value={trash ? '__trash__' : status}
+                  onChange={selectStatus}
+                />
+                <Label bold>类型筛选</Label>
+                <Choices
+                  items={[
+                    ['', '全部类型'],
+                    ['link', '网页链接'],
+                    ['text', '文本'],
+                    ['image', '图片'],
+                    ['file', '文件'],
+                  ]}
+                  value={typeFilter}
+                  onChange={(v) => {
+                    setTypeFilter(v as MaterialType | '')
+                    exitMulti()
+                  }}
+                />
+                {allTags.length > 0 && (
+                  <>
+                    <Label bold>标签筛选</Label>
+                    <Choices
+                      items={[
+                        ['', '全部标签'],
+                        ...allTags.map((item) => [item.name, item.name + ' (' + item.count + ')']),
+                      ]}
+                      value={tag}
+                      onChange={(v) => {
+                        setTag(v)
+                        exitMulti()
+                      }}
+                    />
+                  </>
+                )}
+                <Label bold>排序</Label>
+                <Choices items={sortChoices} value={sortBy} onChange={cycleSort} />
+                {!!sortBy && (
+                  <Button
+                    plain
+                    label="清除排序"
+                    onPress={() => {
+                      setSortBy('')
+                      setSortOrder('desc')
+                    }}
+                  />
+                )}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+            placeholder="搜索标题、正文、备注，回车确认"
+            value={keyword}
+            maxLength={200}
+            onChangeText={(v) => {
+              setKeyword(v)
+              if (!v) setSearch('')
+            }}
+            onSubmit={() => {
+              setSearch(keyword.trim())
+              exitMulti()
+            }}
+          />
+        </SearchFilterRow>
         {trash && <Text style={[s.heading, { color: c.text }]}>资料回收站</Text>}
         <Label>
           {trash
@@ -662,20 +747,6 @@ export function Materials() {
             />
           </View>
         </View>
-        <Field
-          placeholder="搜索标题、正文、备注，回车确认"
-          value={keyword}
-          returnKeyType="search"
-          maxLength={200}
-          onChangeText={(v) => {
-            setKeyword(v)
-            if (!v) setSearch('')
-          }}
-          onSubmitEditing={() => {
-            setSearch(keyword.trim())
-            exitMulti()
-          }}
-        />
         <Choices
           items={[
             ['list', '列表'],
@@ -684,62 +755,6 @@ export function Materials() {
           value={view}
           onChange={(v) => setView(v as 'list' | 'cards')}
         />
-        <Choices
-          items={[
-            ['', '全部 ' + counts.all],
-            ['pending', '待整理 ' + counts.pending],
-            ['active', '已整理 ' + counts.active],
-            ['archived', '已归档 ' + counts.archived],
-            ['__trash__', '回收站 ' + counts.deleted],
-          ]}
-          value={trash ? '__trash__' : status}
-          onChange={selectStatus}
-        />
-        <Label>类型筛选</Label>
-        <Choices
-          items={[
-            ['', '全部类型'],
-            ['link', '网页链接'],
-            ['text', '文本'],
-            ['image', '图片'],
-            ['file', '文件'],
-          ]}
-          value={typeFilter}
-          onChange={(v) => {
-            setTypeFilter(v as MaterialType | '')
-            exitMulti()
-          }}
-        />
-        {allTags.length > 0 && (
-          <>
-            <Label>标签筛选</Label>
-            <Choices
-              items={[
-                ['', '全部标签'],
-                ...allTags.map((item) => [item.name, item.name + ' (' + item.count + ')']),
-              ]}
-              value={tag}
-              onChange={(v) => {
-                setTag(v)
-                exitMulti()
-              }}
-            />
-          </>
-        )}
-        <Label>
-          {sortBy ? '排序：' + sortLabel + (sortOrder === 'asc' ? ' 升序' : ' 降序') : '未设置排序'}
-        </Label>
-        <Choices items={sortChoices} value={sortBy} onChange={cycleSort} />
-        {!!sortBy && (
-          <Button
-            plain
-            label="清除排序"
-            onPress={() => {
-              setSortBy('')
-              setSortOrder('desc')
-            }}
-          />
-        )}
         {multi && (
           <View style={[s.card, { backgroundColor: c.card }]}>
             <Label bold>{'已选 ' + selected.length + ' 项'}</Label>

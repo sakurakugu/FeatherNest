@@ -50,6 +50,9 @@ export type GlobalSearchProps = {
   initialScope?: SearchScope | 'all'
   /** 嵌入首页时不再渲染外层滚动容器与搜索框。 */
   embedded?: boolean
+  /** 由外层控制的搜索范围筛选。 */
+  scope?: SearchScope | 'all'
+  onScopeChange?: (scope: SearchScope | 'all') => void
   /** 复用首页的文章与动态详情跳转。 */
   onArticle?: (slug: string) => void
   onMoment?: (id: string) => void

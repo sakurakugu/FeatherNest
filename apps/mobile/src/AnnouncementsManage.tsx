@@ -3,7 +3,7 @@ import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
-import { useHeaderRefresh } from './headerRefresh'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { ToggleSwitch } from './ToggleSwitch'
 import {
   announcementListPath,
@@ -35,7 +35,6 @@ export function AnnouncementsManage() {
   const [contentState, setContentState] = useState<AnnouncementContentState>('all')
   const [sortBy, setSortBy] = useState<'' | AnnouncementSortField>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<AnnouncementEditor | null>(null)
 
@@ -48,7 +47,6 @@ export function AnnouncementsManage() {
     queryKey,
   )
   const { data, loading, error, reload } = list
-  useHeaderRefresh(loading, reload)
 
   // 当前页因删除或筛选变少时回到最后一页，避免停在空页。
   useEffect(() => {
@@ -65,7 +63,6 @@ export function AnnouncementsManage() {
     setPage(1)
     setSortBy('')
     setSortOrder('desc')
-    setFiltersOpen(false)
     setExpandedId(null)
   }
 
@@ -80,7 +77,6 @@ export function AnnouncementsManage() {
       setSearch('')
       setSortBy('')
       setSortOrder('desc')
-      setFiltersOpen(false)
       setExpandedId(null)
     } else if (value === tab) {
       return
@@ -169,8 +165,7 @@ export function AnnouncementsManage() {
         setPage(1)
         setSortBy('')
         setSortOrder('desc')
-        setFiltersOpen(false)
-        setExpandedId(null)
+          setExpandedId(null)
       }
       reload()
     })
@@ -242,7 +237,10 @@ export function AnnouncementsManage() {
     )
   }
 
-  const filterCount = contentState === 'all' ? 0 : 1
+  const filterCount =
+    (contentState !== 'all' ? 1 : 0) +
+    (sortBy ? 1 : 0) +
+    (trash || tab !== 'all' ? 1 : 0)
   const allCount = (data?.active_total ?? 0) + (data?.inactive_total ?? 0)
   const sortOptions = announcementSortOptions(trash)
   const sortChoices: string[][] = [
@@ -353,6 +351,71 @@ export function AnnouncementsManage() {
 
   return (
     <Page source={list}>
+      <SearchFilterRow
+        filter={{
+          count: filterCount,
+          children: (
+            <>
+              <Label bold>列表状态</Label>
+              <Choices
+                items={[
+                  ['all', '全部 ' + allCount],
+                  ['active', '生效中 ' + (data?.active_total ?? 0)],
+                  ['inactive', '已下架 ' + (data?.inactive_total ?? 0)],
+                  ['trash', '回收站 ' + (data?.trash_total ?? 0)],
+                ]}
+                value={trash ? 'trash' : tab}
+                onChange={chooseTab}
+              />
+              <Label bold>正文</Label>
+              <Choices
+                items={[
+                  ['all', '全部'],
+                  ['has', '有正文'],
+                  ['empty', '仅标题'],
+                ]}
+                value={contentState}
+                onChange={changeContentState}
+              />
+              <Label bold>排序字段</Label>
+              <Choices items={sortChoices} value={sortBy} onChange={changeSortBy} />
+              {sortBy ? (
+                <>
+                  <Label bold>排序方向</Label>
+                  <Choices
+                    items={[
+                      ['asc', '升序'],
+                      ['desc', '降序'],
+                    ]}
+                    value={sortOrder}
+                    onChange={changeSortOrder}
+                  />
+                </>
+              ) : null}
+              <Label>未选择排序字段时，列表默认按最近时间倒序。</Label>
+              {filterCount > 0 ? (
+                <Button plain label="清除筛选" disabled={loading} onPress={clearFilters} />
+              ) : null}
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+            placeholder="搜索公告标题或内容"
+            maxLength={200}
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value)
+              if (!value && search) {
+                setSearch('')
+                setPage(1)
+              }
+            }}
+          
+            onSubmit={applySearch}
+            disabled={loading}
+          />
+      </SearchFilterRow>
       {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash
@@ -371,76 +434,6 @@ export function AnnouncementsManage() {
           <Button label="新建公告" disabled={busy || loading} onPress={openCreate} />
         )}
       </View>
-      <Choices
-        items={[
-          ['all', '全部 ' + allCount],
-          ['active', '生效中 ' + (data?.active_total ?? 0)],
-          ['inactive', '已下架 ' + (data?.inactive_total ?? 0)],
-          ['trash', '回收站 ' + (data?.trash_total ?? 0)],
-        ]}
-        value={trash ? 'trash' : tab}
-        onChange={chooseTab}
-      />
-      <View style={s.row}>
-        <Field
-          style={{ flex: 1 }}
-          placeholder="搜索公告标题或内容"
-          maxLength={200}
-          returnKeyType="search"
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value)
-            if (!value && search) {
-              setSearch('')
-              setPage(1)
-            }
-          }}
-          onSubmitEditing={applySearch}
-        />
-        <Button label="搜索" disabled={loading} onPress={applySearch} />
-      </View>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Button
-          plain
-          label={
-            '筛选' + (filterCount ? '（' + filterCount + '）' : '') + (filtersOpen ? ' ▲' : ' ▼')
-          }
-          onPress={() => setFiltersOpen(!filtersOpen)}
-        />
-        {filterCount > 0 ? (
-          <Button plain label="清除筛选" disabled={loading} onPress={clearFilters} />
-        ) : null}
-      </View>
-      {filtersOpen ? (
-        <Card>
-          <Label bold>正文</Label>
-          <Choices
-            items={[
-              ['all', '全部'],
-              ['has', '有正文'],
-              ['empty', '仅标题'],
-            ]}
-            value={contentState}
-            onChange={changeContentState}
-          />
-          <Label bold>排序字段</Label>
-          <Choices items={sortChoices} value={sortBy} onChange={changeSortBy} />
-          {sortBy ? (
-            <>
-              <Label bold>排序方向</Label>
-              <Choices
-                items={[
-                  ['asc', '升序'],
-                  ['desc', '降序'],
-                ]}
-                value={sortOrder}
-                onChange={changeSortOrder}
-              />
-            </>
-          ) : null}
-          <Label>未选择排序字段时，列表默认按最近时间倒序。</Label>
-        </Card>
-      ) : null}
       {loading && !data ? <Label>正在读取公告…</Label> : null}
       {!loading && error && !data ? <Label>公告列表暂时无法显示，请下拉重试。</Label> : null}
       {data && data.items.length === 0 ? <Label>{emptyText()}</Label> : null}

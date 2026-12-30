@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, NativeModules, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
+import { SearchInput } from '../searchFilter'
 import { ToggleSwitch } from '../ToggleSwitch'
 import { Choices, Label, Sheet, useService } from '../parts'
 import {
@@ -672,20 +673,15 @@ export function MediaEditor({ record, onClose, onSaved }: MediaEditorProps) {
         )}
       </View>
       <Label>也可以搜索外部作品候选，或直接填写封面链接。</Label>
-      <Field
+      <SearchInput
         value={coverKeyword}
         placeholder="搜索 Bangumi、起点、Google Books、AniList 等外部作品"
         onChangeText={setCoverKeyword}
-        onSubmitEditing={searchExternalCover}
-        returnKeyType="search"
+        onSubmit={searchExternalCover}
+        disabled={busy || coverSearching}
+        loading={coverSearching}
       />
       <Choices items={COVER_PROVIDER_ITEMS} value={coverProvider} onChange={setCoverProvider} />
-      <Button
-        plain
-        label={coverSearching ? '正在搜索外部作品…' : '搜索外部作品'}
-        disabled={busy || coverSearching}
-        onPress={searchExternalCover}
-      />
       {coverSearched && !coverSearching && coverResults.length === 0 && (
         <Label>没有找到外部候选，可以换个关键词或来源再试。</Label>
       )}

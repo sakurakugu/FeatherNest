@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, NativeModules, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Card, Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { AuthImage, ImagePreview, countWords, formatTime, summaryText } from './content/mmShared'
 import type {
@@ -529,6 +530,8 @@ export function Moments() {
         ['images', '含图片 ' + stats.images],
         ['text', '纯文字 ' + Math.max(stats.all - stats.images, 0)],
       ]
+  const filterCount =
+    (trash ? 1 : 0) + (contentFilter !== 'all' ? 1 : 0) + (sortBy ? 1 : 0)
 
   function renderMoment(x: UserMoment) {
     const text = summaryText(x.content, view === 'cards' ? 140 : 80) || '（空内容）'
@@ -609,6 +612,53 @@ export function Moments() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={listSource}>
+        <SearchFilterRow
+          filter={{
+            count: filterCount,
+            children: (
+              <>
+                <Label bold>内容类型</Label>
+                <Choices
+                  items={contentChoices}
+                  value={contentFilter}
+                  onChange={(v) => setContentFilter(v)}
+                />
+                <Label bold>列表范围</Label>
+                <Choices
+                  items={[
+                    ['0', '动态列表'],
+                    ['1', '回收站 ' + stats.trash],
+                  ]}
+                  value={trash ? '1' : '0'}
+                  onChange={(v) => switchTrash(v === '1')}
+                />
+                <Label bold>排序</Label>
+                <Choices items={sortChoices} value={sortBy} onChange={cycleSort} />
+                {!!sortBy && (
+                  <Button
+                    plain
+                    label="清除排序"
+                    onPress={() => {
+                      setSortBy('')
+                      setSortOrder('desc')
+                    }}
+                  />
+                )}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+            placeholder="搜索动态内容，回车确认"
+            value={query}
+            maxLength={200}
+            onChangeText={(v) => {
+              setQuery(v)
+              if (!v) setSearch('')
+            }}
+            onSubmit={() => setSearch(query.trim())}
+          />
+        </SearchFilterRow>
         {trash && <Text style={[s.heading, { color: c.text }]}>动态回收站</Text>}
         <Label>
           {trash
@@ -618,17 +668,6 @@ export function Moments() {
         {!trash && (
           <Button label="写动态 / 继续草稿" disabled={busy} onPress={openNew} />
         )}
-        <Field
-          placeholder="搜索动态内容，回车确认"
-          value={query}
-          returnKeyType="search"
-          maxLength={200}
-          onChangeText={(v) => {
-            setQuery(v)
-            if (!v) setSearch('')
-          }}
-          onSubmitEditing={() => setSearch(query.trim())}
-        />
         <Choices
           items={[
             ['list', '列表'],
@@ -636,33 +675,6 @@ export function Moments() {
           ]}
           value={view}
           onChange={(v) => setView(v as 'list' | 'cards')}
-        />
-        <Choices
-          items={contentChoices}
-          value={contentFilter}
-          onChange={(v) => setContentFilter(v)}
-        />
-        <Label>
-          {sortBy ? '排序：' + sortLabel + (sortOrder === 'asc' ? ' 升序' : ' 降序') : '未设置排序'}
-        </Label>
-        <Choices items={sortChoices} value={sortBy} onChange={cycleSort} />
-        {!!sortBy && (
-          <Button
-            plain
-            label="清除排序"
-            onPress={() => {
-              setSortBy('')
-              setSortOrder('desc')
-            }}
-          />
-        )}
-        <Choices
-          items={[
-            ['0', '动态列表'],
-            ['1', '回收站 ' + stats.trash],
-          ]}
-          value={trash ? '1' : '0'}
-          onChange={(v) => switchTrash(v === '1')}
         />
         {loading && <Label>正在读取动态…</Label>}
         {!loading && !error && items.length === 0 && (

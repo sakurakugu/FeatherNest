@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData } from './parts'
 import { cents } from './features'
 import type {
@@ -625,8 +626,78 @@ export function Bills() {
     )
   }
 
+  const filterCount =
+    (filterType ? 1 : 0) +
+    (filterAccount ? 1 : 0) +
+    (filterCategory ? 1 : 0) +
+    (sortBy ? 1 : 0)
+
   return (
     <Page source={source}>
+      {tab === 'records' ? (
+        <SearchFilterRow
+          filter={{
+            count: filterCount,
+            children: (
+              <>
+                <Label bold>类型</Label>
+                <Choices
+                  items={[['', '全部'], ...recordTypes]}
+                  value={filterType}
+                  onChange={changeFilterType}
+                />
+                <Label bold>账户</Label>
+                <Choices
+                  items={[['', '全部账户'], ...accounts.map((item) => [item.id, item.name])]}
+                  value={filterAccount}
+                  onChange={(value) => {
+                    setFilterAccount(value)
+                    setPage(1)
+                  }}
+                />
+                <Label bold>分类</Label>
+                <Choices
+                  items={[
+                    ['', '全部分类'],
+                    ...filterCategories.map((item) => [item.id, item.name]),
+                  ]}
+                  value={filterCategory}
+                  onChange={(value) => {
+                    setFilterCategory(value)
+                    setPage(1)
+                  }}
+                />
+                <Label bold>排序</Label>
+                <Choices items={sortFields} value={sortBy} onChange={changeSortField} />
+                {!!sortBy && (
+                  <Choices
+                    items={sortOrders}
+                    value={sortOrder}
+                    onChange={(value) => {
+                      setSortOrder(value as 'asc' | 'desc')
+                      setPage(1)
+                    }}
+                  />
+                )}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+              placeholder="搜索商户或备注，回车确认"
+              value={keywordInput}
+              onChangeText={(value) => {
+                setKeywordInput(value)
+                if (!value && keyword) {
+                  setKeyword('')
+                  setPage(1)
+                }
+              }}
+            
+            onSubmit={applyKeyword}
+          />
+        </SearchFilterRow>
+      ) : null}
       <View style={[s.row, { justifyContent: 'space-between' }]}>
         <View style={{ flex: 1 }}>
           <Button plain label="上个月" onPress={() => shiftMonth(-1)} />
@@ -683,59 +754,6 @@ export function Bills() {
           {tab === 'records' && (
             <>
               <Button label="记一笔" disabled={busy} onPress={() => openRecord()} />
-              <Label bold>筛选</Label>
-              <Choices
-                items={[['', '全部'], ...recordTypes]}
-                value={filterType}
-                onChange={changeFilterType}
-              />
-              <Label>账户</Label>
-              <Choices
-                items={[['', '全部账户'], ...accounts.map((item) => [item.id, item.name])]}
-                value={filterAccount}
-                onChange={(value) => {
-                  setFilterAccount(value)
-                  setPage(1)
-                }}
-              />
-              <Label>分类</Label>
-              <Choices
-                items={[
-                  ['', '全部分类'],
-                  ...filterCategories.map((item) => [item.id, item.name]),
-                ]}
-                value={filterCategory}
-                onChange={(value) => {
-                  setFilterCategory(value)
-                  setPage(1)
-                }}
-              />
-              <Field
-                placeholder="搜索商户或备注，回车确认"
-                value={keywordInput}
-                returnKeyType="search"
-                onChangeText={(value) => {
-                  setKeywordInput(value)
-                  if (!value && keyword) {
-                    setKeyword('')
-                    setPage(1)
-                  }
-                }}
-                onSubmitEditing={applyKeyword}
-              />
-              <Button plain label="搜索" onPress={applyKeyword} />
-              <Label bold>排序</Label>
-              <Choices items={sortFields} value={sortBy} onChange={changeSortField} />
-              {!!sortBy && (
-                <Choices
-                  items={sortOrders}
-                  value={sortOrder}
-                  onChange={(value) => {
-                    setSortOrder(value as 'asc' | 'desc')
-                    setPage(1)
-                  }}
-                />
-              )}
               <Label>
                 {summary.month} · 共 {data.records.total} 条记录 · 点按流水可编辑或删除
               </Label>

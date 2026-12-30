@@ -3,6 +3,7 @@ import { Alert, Clipboard, NativeModules, Share, Text, View } from 'react-native
 import { useTheme } from '@react-navigation/native'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import type {
   ArticleOrganizationState,
   ArticleRecord,
@@ -55,7 +56,6 @@ export function Articles() {
   const [tagFilter, setTagFilter] = useState<string[]>([])
   const [sortBy, setSortBy] = useState<'' | ArticleSortField>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [showFilter, setShowFilter] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<{ id?: string } | null>(null)
@@ -101,12 +101,12 @@ export function Articles() {
   const items = list.data?.items ?? []
   const selectedItems = items.filter((item) => selected.includes(item.id))
   const filterCount =
+    (trash ? 1 : 0) +
     (statusFilter ? 1 : 0) +
     (orgFilter ? 1 : 0) +
     (categoryFilter !== 'all' ? 1 : 0) +
     (tagFilter.length ? 1 : 0) +
     (sortBy ? 1 : 0)
-
   function resetPaging() {
     setPage(1)
     setSelected([])
@@ -662,6 +662,106 @@ export function Articles() {
 
   return (
     <Page source={list}>
+      <SearchFilterRow
+        filter={{
+          count: filterCount,
+          children: (
+            <>
+              <Label bold>列表范围</Label>
+              <Choices
+                items={[['0', '正常'], ['1', '回收站']]}
+                value={trash ? '1' : '0'}
+                onChange={(value) => {
+                  const next = value === '1'
+                  if (next === trash) return
+                  setTrash(next)
+                  setCategoryFilter('all')
+                  resetPaging()
+                }}
+              />
+              <Label bold>状态</Label>
+              <Choices
+                items={ARTICLE_STATUS_FILTERS}
+                value={statusFilter}
+                onChange={(value) => {
+                  setStatusFilter(value as ArticleStatusFilter)
+                  resetPaging()
+                }}
+              />
+              <Label bold>整理状态</Label>
+              <Choices
+                items={ARTICLE_ORG_FILTERS}
+                value={orgFilter}
+                onChange={(value) => {
+                  setOrgFilter(value as '' | ArticleOrganizationState)
+                  resetPaging()
+                }}
+              />
+              <Label bold>分类</Label>
+              <Choices
+                items={[
+                  ['all', '全部'],
+                  ['uncategorized', '未分类'],
+                  ...categories.map((item) => [item.id, item.name]),
+                ]}
+                value={categoryFilter}
+                onChange={(value) => {
+                  setCategoryFilter(value)
+                  resetPaging()
+                }}
+              />
+              <Label bold>标签（可多选，命中任一）</Label>
+              <View style={[s.row, { flexWrap: 'wrap' }]}>
+                {tags.map((tag) => (
+                  <Chip
+                    key={tag.id}
+                    label={tag.name}
+                    active={tagFilter.includes(tag.id)}
+                    onPress={() => toggleTagFilter(tag.id)}
+                  />
+                ))}
+                {tags.length === 0 && <Label>暂无标签</Label>}
+              </View>
+              <Label bold>排序字段</Label>
+              <Choices
+                items={ARTICLE_SORT_OPTIONS}
+                value={sortBy}
+                onChange={(value) => {
+                  setSortBy(value as '' | ArticleSortField)
+                  if (value) setSortOrder('asc')
+                  resetPaging()
+                }}
+              />
+              <Label bold>排序方向</Label>
+              <Choices
+                items={[['asc', '升序'], ['desc', '降序']]}
+                value={sortOrder}
+                onChange={(value) => {
+                  setSortOrder(value === 'asc' ? 'asc' : 'desc')
+                  resetPaging()
+                }}
+              />
+              <Label>默认视图按最近编辑倒序；选择排序字段后才按所选方向排序。</Label>
+              {filterCount > 0 && <Button plain label="清除筛选" onPress={clearFilters} />}
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+            placeholder="搜索文章标题或正文，回车确认"
+            maxLength={200}
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value)
+              if (!value) {
+                setSearch('')
+                resetPaging()
+              }
+            }}
+          
+            onSubmit={applySearch}
+          />
+      </SearchFilterRow>
       {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
       <Label>
         {trash ? '回收站' : '文章列表'} · {list.data ? list.data.total + ' 篇' : '读取中…'}
@@ -671,112 +771,6 @@ export function Articles() {
         {!trash && <Button plain label="快速记录" onPress={() => setQuickOpen(true)} />}
         {!trash && <Button plain label="迁移 / 导入导出" onPress={() => setTransferOpen(true)} />}
       </View>
-      <Choices
-        items={[['0', '正常'], ['1', '回收站']]}
-        value={trash ? '1' : '0'}
-        onChange={(value) => {
-          const next = value === '1'
-          if (next === trash) return
-          setTrash(next)
-          setCategoryFilter('all')
-          resetPaging()
-        }}
-      />
-      <View style={s.row}>
-        <Field
-          style={{ flex: 1 }}
-          placeholder="搜索文章标题或正文，回车确认"
-          maxLength={200}
-          returnKeyType="search"
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value)
-            if (!value) {
-              setSearch('')
-              resetPaging()
-            }
-          }}
-          onSubmitEditing={applySearch}
-        />
-        <Button label="搜索" onPress={applySearch} />
-      </View>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Button
-          plain
-          label={
-            '筛选' + (filterCount ? '（' + filterCount + '）' : '') + (showFilter ? ' ▲' : ' ▼')
-          }
-          onPress={() => setShowFilter(!showFilter)}
-        />
-        {filterCount > 0 && <Button plain label="清除筛选" onPress={clearFilters} />}
-      </View>
-      {showFilter && (
-        <Card>
-          <Label bold>状态</Label>
-          <Choices
-            items={ARTICLE_STATUS_FILTERS}
-            value={statusFilter}
-            onChange={(value) => {
-              setStatusFilter(value as ArticleStatusFilter)
-              resetPaging()
-            }}
-          />
-          <Label bold>整理状态</Label>
-          <Choices
-            items={ARTICLE_ORG_FILTERS}
-            value={orgFilter}
-            onChange={(value) => {
-              setOrgFilter(value as '' | ArticleOrganizationState)
-              resetPaging()
-            }}
-          />
-          <Label bold>分类</Label>
-          <Choices
-            items={[
-              ['all', '全部'],
-              ['uncategorized', '未分类'],
-              ...categories.map((item) => [item.id, item.name]),
-            ]}
-            value={categoryFilter}
-            onChange={(value) => {
-              setCategoryFilter(value)
-              resetPaging()
-            }}
-          />
-          <Label bold>标签（可多选，命中任一）</Label>
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            {tags.map((tag) => (
-              <Chip
-                key={tag.id}
-                label={tag.name}
-                active={tagFilter.includes(tag.id)}
-                onPress={() => toggleTagFilter(tag.id)}
-              />
-            ))}
-            {tags.length === 0 && <Label>暂无标签</Label>}
-          </View>
-          <Label bold>排序字段</Label>
-          <Choices
-            items={ARTICLE_SORT_OPTIONS}
-            value={sortBy}
-            onChange={(value) => {
-              setSortBy(value as '' | ArticleSortField)
-              if (value) setSortOrder('asc')
-              resetPaging()
-            }}
-          />
-          <Label bold>排序方向</Label>
-          <Choices
-            items={[['asc', '升序'], ['desc', '降序']]}
-            value={sortOrder}
-            onChange={(value) => {
-              setSortOrder(value === 'asc' ? 'asc' : 'desc')
-              resetPaging()
-            }}
-          />
-          <Label>默认视图按最近编辑倒序；选择排序字段后才按所选方向排序。</Label>
-        </Card>
-      )}
       {selected.length > 0 && (
         <Card>
           <Label bold>已选 {selected.length} 篇</Label>

@@ -3,6 +3,7 @@ import { Alert, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import type { ArticleRecord } from '../../../packages/modules/文章/src/types'
 import {
   BLOG_SORT_OPTIONS,
@@ -39,7 +40,6 @@ export function BlogManage() {
   const [sortBy, setSortBy] = useState<'' | BlogManageSortField>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
   const [nav, setNav] = useState<'status' | 'visibility'>('status')
-  const [showFilter, setShowFilter] = useState(false)
   const [visChoice, setVisChoice] = useState<Record<string, BlogVisibility>>({})
   const [preview, setPreview] = useState<{
     item: BlogManageItem
@@ -242,6 +242,103 @@ export function BlogManage() {
 
   return (
     <Page source={list}>
+      <SearchFilterRow
+        filter={{
+          count: filterCount,
+          children: (
+            <>
+              <Label bold>筛选维度</Label>
+              <Choices
+                items={[
+                  ['status', '状态页签'],
+                  ['visibility', '可见性页签'],
+                ]}
+                value={nav}
+                onChange={(value) => setNav(value === 'visibility' ? 'visibility' : 'status')}
+              />
+              {nav === 'status' ? (
+                <Choices
+                  items={BLOG_STATE_TABS.map(([value, label]) => [
+                    value,
+                    label + ' ' + (stats.data?.state[value] ?? 0),
+                  ])}
+                  value={state}
+                  onChange={(value) => {
+                    setState(value as BlogManageState)
+                    resetPaging()
+                  }}
+                />
+              ) : (
+                <Choices
+                  items={BLOG_VISIBILITY_TABS.map(([value, label]) => [
+                    value,
+                    label +
+                      ' ' +
+                      (stats.data
+                        ? value
+                          ? stats.data.visibility[value as BlogVisibility | 'none']
+                          : stats.data.visibility.all
+                        : 0),
+                  ])}
+                  value={visibility}
+                  onChange={(value) => {
+                    setVisibility(value as '' | BlogVisibility | 'none')
+                    resetPaging()
+                  }}
+                />
+              )}
+              <Label bold>封面</Label>
+              <Choices
+                items={[
+                  ['', '全部'],
+                  ['has', '有封面'],
+                  ['none', '无封面'],
+                ]}
+                value={cover}
+                onChange={(value) => {
+                  setCover(value as '' | 'has' | 'none')
+                  resetPaging()
+                }}
+              />
+              <Label bold>排序字段</Label>
+              <Choices
+                items={BLOG_SORT_OPTIONS}
+                value={sortBy}
+                onChange={(value) => {
+                  setSortBy(value as '' | BlogManageSortField)
+                  resetPaging()
+                }}
+              />
+              <Label bold>排序方向</Label>
+              <Choices
+                items={[['desc', '降序'], ['asc', '升序']]}
+                value={sortOrder}
+                onChange={(value) => {
+                  setSortOrder(value === 'asc' ? 'asc' : 'desc')
+                  resetPaging()
+                }}
+              />
+              <Label>未选择排序字段时默认按最近编辑时间倒序。</Label>
+              {filterCount > 0 && <Button plain label="清除筛选" onPress={clearFilters} />}
+            </>
+          ),
+        }}
+      >
+        <SearchInput
+            placeholder="搜索文章标题，回车确认"
+            maxLength={200}
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value)
+              if (!value) {
+                setSearch('')
+                resetPaging()
+              }
+            }}
+          
+            onSubmit={applySearch}
+          />
+      </SearchFilterRow>
       <Label>
         共 {stats.data?.state.all ?? list.data?.total ?? 0} 篇文章 ·{' '}
         {stats.data?.state.published ?? 0} 篇已发布
@@ -250,109 +347,6 @@ export function BlogManage() {
         <Button label="写文章" onPress={() => setEditor({})} />
         <Button plain label="刷新统计" onPress={reloadBoth} />
       </View>
-      <View style={s.row}>
-        <Field
-          style={{ flex: 1 }}
-          placeholder="搜索文章标题，回车确认"
-          maxLength={200}
-          returnKeyType="search"
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value)
-            if (!value) {
-              setSearch('')
-              resetPaging()
-            }
-          }}
-          onSubmitEditing={applySearch}
-        />
-        <Button label="搜索" onPress={applySearch} />
-      </View>
-      <View style={[s.row, { flexWrap: 'wrap' }]}>
-        <Button
-          plain
-          label={
-            '筛选' + (filterCount ? '（' + filterCount + '）' : '') + (showFilter ? ' ▲' : ' ▼')
-          }
-          onPress={() => setShowFilter(!showFilter)}
-        />
-        {filterCount > 0 && <Button plain label="清除筛选" onPress={clearFilters} />}
-      </View>
-      <Choices
-        items={[
-          ['status', '状态页签'],
-          ['visibility', '可见性页签'],
-        ]}
-        value={nav}
-        onChange={(value) => setNav(value === 'visibility' ? 'visibility' : 'status')}
-      />
-      {nav === 'status' ? (
-        <Choices
-          items={BLOG_STATE_TABS.map(([value, label]) => [
-            value,
-            label + ' ' + (stats.data?.state[value] ?? 0),
-          ])}
-          value={state}
-          onChange={(value) => {
-            setState(value as BlogManageState)
-            resetPaging()
-          }}
-        />
-      ) : (
-        <Choices
-          items={BLOG_VISIBILITY_TABS.map(([value, label]) => [
-            value,
-            label +
-              ' ' +
-              (stats.data
-                ? value
-                  ? stats.data.visibility[value as BlogVisibility | 'none']
-                  : stats.data.visibility.all
-                : 0),
-          ])}
-          value={visibility}
-          onChange={(value) => {
-            setVisibility(value as '' | BlogVisibility | 'none')
-            resetPaging()
-          }}
-        />
-      )}
-      {showFilter && (
-        <Card>
-          <Label bold>封面</Label>
-          <Choices
-            items={[
-              ['', '全部'],
-              ['has', '有封面'],
-              ['none', '无封面'],
-            ]}
-            value={cover}
-            onChange={(value) => {
-              setCover(value as '' | 'has' | 'none')
-              resetPaging()
-            }}
-          />
-          <Label bold>排序字段</Label>
-          <Choices
-            items={BLOG_SORT_OPTIONS}
-            value={sortBy}
-            onChange={(value) => {
-              setSortBy(value as '' | BlogManageSortField)
-              resetPaging()
-            }}
-          />
-          <Label bold>排序方向</Label>
-          <Choices
-            items={[['desc', '降序'], ['asc', '升序']]}
-            value={sortOrder}
-            onChange={(value) => {
-              setSortOrder(value === 'asc' ? 'asc' : 'desc')
-              resetPaging()
-            }}
-          />
-          <Label>未选择排序字段时默认按最近编辑时间倒序。</Label>
-        </Card>
-      )}
       {list.loading && !list.data && <Label>正在读取博客列表…</Label>}
       {list.data && list.data.items.length === 0 && (
         <Label>{search || filterCount ? '没有符合条件的文章' : '还没有文章，先写一篇吧'}</Label>

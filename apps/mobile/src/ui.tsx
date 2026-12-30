@@ -1,5 +1,5 @@
 import { useTheme } from '@react-navigation/native'
-import { Pressable, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, TextInput, type TextInputProps } from 'react-native'
 import { useAppearance, withAlpha } from './appearance'
 
 export function Button({
@@ -83,13 +83,16 @@ export function Field(props: TextInputProps) {
           borderRadius: 10,
           paddingHorizontal: 14,
           fontSize: 16,
-          lineHeight: 24,
           includeFontPadding: false,
           textAlignVertical: align,
         },
         multiline
-          ? { minHeight: 46, paddingVertical: 10 }
-          : { height: 46, paddingVertical: 0 },
+          ? { minHeight: 46, paddingVertical: 10, lineHeight: 24 }
+          : {
+              height: 46,
+              paddingTop: Platform.OS === 'android' ? 6 : 0,
+              paddingBottom: 0,
+            },
         style,
       ]}
     />

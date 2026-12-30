@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
-import { useHeaderRefresh } from './headerRefresh'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Card, Choices, Label, Page, Pager, Sheet, useData } from './parts'
 import {
   访客列表地址,
@@ -40,10 +40,11 @@ export function VisitorRecords() {
     查询键,
   )
   const { data, loading, error, reload } = source
-  useHeaderRefresh(loading, reload)
   const 列表 = data?.items ?? []
   const 总页数 = data?.pages ?? 0
   const 排序标签 = 排序选项.find(([值]) => 值 === 排序字段)?.[1] ?? '最近访问'
+  const 筛选数 =
+    (排序字段 !== 'last_visited_at' ? 1 : 0) + (排序方向 !== 'desc' ? 1 : 0)
 
   // 筛选或清理后页码越界时回退到最后一页。
   useEffect(() => {
@@ -79,6 +80,47 @@ export function VisitorRecords() {
   return (
     <>
       <Page source={source}>
+        <SearchFilterRow
+          filter={{
+            count: 筛选数,
+            children: (
+              <>
+                <Label bold>排序</Label>
+                <Choices
+                  items={排序选项}
+                  value={排序字段}
+                  onChange={(值) => 换排序字段(值 as 访客排序字段)}
+                />
+                <Button
+                  plain
+                  label={
+                    '当前按「' +
+                    排序标签 +
+                    '」' +
+                    (排序方向 === 'asc' ? '升序' : '降序') +
+                    '排列，点按切换方向'
+                  }
+                  onPress={切换排序方向}
+                />
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+            placeholder="搜索 IP、设备标识或路径，回车确认"
+            maxLength={100}
+            value={搜索输入}
+            onChangeText={(值) => {
+              set搜索输入(值)
+              if (!值.trim() && 搜索) {
+                set搜索('')
+                set页(1)
+              }
+            }}
+            onSubmit={提交搜索}
+          />
+        </SearchFilterRow>
+        {!!搜索输入 && <Button plain label="清除搜索" onPress={清空搜索} />}
         <Label>
           {data
             ? '共 ' +
@@ -90,42 +132,6 @@ export function VisitorRecords() {
               ' 个独立访客'
             : '正在读取访问记录…'}
         </Label>
-        <View style={[s.row, { alignItems: 'center' }]}>
-          <Field
-            style={{ flex: 1 }}
-            placeholder="搜索 IP、设备标识或路径，回车确认"
-            maxLength={100}
-            returnKeyType="search"
-            value={搜索输入}
-            onChangeText={(值) => {
-              set搜索输入(值)
-              if (!值.trim() && 搜索) {
-                set搜索('')
-                set页(1)
-              }
-            }}
-            onSubmitEditing={提交搜索}
-          />
-          <Button label="搜索" onPress={提交搜索} />
-        </View>
-        {!!搜索输入 && <Button plain label="清除搜索" onPress={清空搜索} />}
-        <Label bold>排序</Label>
-        <Choices
-          items={排序选项}
-          value={排序字段}
-          onChange={(值) => 换排序字段(值 as 访客排序字段)}
-        />
-        <Button
-          plain
-          label={
-            '当前按「' +
-            排序标签 +
-            '」' +
-            (排序方向 === 'asc' ? '升序' : '降序') +
-            '排列，点按切换方向'
-          }
-          onPress={切换排序方向}
-        />
         {!!error && <Button plain label="重新加载" onPress={reload} />}
         {loading && !data && <Label>正在读取访问记录…</Label>}
         {!loading && !error && data && 列表.length === 0 && (

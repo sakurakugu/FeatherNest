@@ -13,7 +13,7 @@ import {
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button, Field, styles as s } from './ui'
-import { useHeaderRefresh } from './headerRefresh'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { AuthImage, errorText, formatTime, resolveFileUrl } from './content/mmShared'
 import { Unauthorized } from './cloud'
@@ -150,7 +150,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
   }, queryKey)
 
   const { data, loading, error, api, act, busy, session, reload } = listSource
-  useHeaderRefresh(loading || busy, reload)
   const queryKeyRef = useRef(queryKey)
   queryKeyRef.current = queryKey
   const dataRef = useRef<BrowseData | undefined>(data)
@@ -199,6 +198,10 @@ export function Files({ onOpenProtocols }: FilesProps) {
     entries.length > 0 && entries.every((entry) => selected.includes(entryKey(entry)))
   const selectedEditable = selectedEntries.length > 0 && selectedEntries.every(isEditableEntry)
   const keywordTrimmed = keyword.trim()
+  const filterCount =
+    (view !== 'files' ? 1 : 0) +
+    (scope !== 'current' ? 1 : 0) +
+    (sort !== 'name-asc' ? 1 : 0)
 
   useEffect(() => {
     if (!selected.length) return
@@ -964,6 +967,68 @@ export function Files({ onOpenProtocols }: FilesProps) {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page key={view + ':' + (folderId ?? '')} source={listSource}>
+        <SearchFilterRow
+          filter={{
+            count: filterCount,
+            children: (
+              <>
+                <Label bold>视图</Label>
+                <Choices
+                  items={VIEW_OPTIONS}
+                  value={view}
+                  onChange={(value) => changeView(value as FileView)}
+                />
+                {!isTrashView && (
+                  <>
+                    <Label bold>搜索范围</Label>
+                    <Choices
+                      items={SEARCH_SCOPE_OPTIONS}
+                      value={scope}
+                      onChange={(value) => {
+                        if (busy) return
+                        setScope(value as SearchScope)
+                        exitSelection()
+                      }}
+                    />
+                    {scope === 'global' && !keywordTrimmed && (
+                      <Label>输入关键词并搜索后，将在所有目录中查找文件夹和文件。</Label>
+                    )}
+                    <Label bold>排序</Label>
+                    <Choices
+                      items={SORT_OPTIONS}
+                      value={sort}
+                      onChange={(value) => {
+                        if (busy) return
+                        setSort(value as FileSort)
+                      }}
+                    />
+                  </>
+                )}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+              placeholder={searchPlaceholder}
+              value={keywordInput}
+              onChangeText={(value) => {
+                setKeywordInput(value)
+                if (!value && keyword) {
+                  setKeyword('')
+                  exitSelection()
+                }
+              }}
+              maxLength={120}
+              autoCorrect={false}
+              autoCapitalize="none"
+            
+            onSubmit={applySearch}
+            disabled={busy}
+          />
+        </SearchFilterRow>
+        {(!!keywordInput || !!keyword) && (
+          <Button plain label="清除搜索" disabled={busy} onPress={clearSearch} />
+        )}
         <Label>云端资源管理器 · 当前视图：{VIEW_LABELS[view]}</Label>
 
         <View style={s.row}>
@@ -1022,11 +1087,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
           <Label>每次上传选择一个文件或图片；Android 端暂不支持一次选择整个目录。</Label>
         )}
 
-        <Choices
-          items={VIEW_OPTIONS}
-          value={view}
-          onChange={(value) => changeView(value as FileView)}
-        />
         {view === 'files' && !globalSearch && data?.kind === 'list' && (
           <>
             <ScrollView
@@ -1090,59 +1150,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
         )}
         {isTrashView && <Label>回收站中的文件和文件夹将在 30 天后自动删除。</Label>}
         {globalSearch && <Label>跨目录搜索：“{keywordTrimmed}”</Label>}
-
-        <Field
-          placeholder={searchPlaceholder}
-          value={keywordInput}
-          onChangeText={(value) => {
-            setKeywordInput(value)
-            if (!value && keyword) {
-              setKeyword('')
-              exitSelection()
-            }
-          }}
-          onSubmitEditing={applySearch}
-          returnKeyType="search"
-          maxLength={120}
-          autoCorrect={false}
-          autoCapitalize="none"
-        />
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Button label="搜索" disabled={busy} onPress={applySearch} />
-          </View>
-          {(!!keywordInput || !!keyword) && (
-            <View style={{ flex: 1 }}>
-              <Button plain label="清除搜索" disabled={busy} onPress={clearSearch} />
-            </View>
-          )}
-        </View>
-        {!isTrashView && (
-          <>
-            <Label>搜索范围</Label>
-            <Choices
-              items={SEARCH_SCOPE_OPTIONS}
-              value={scope}
-              onChange={(value) => {
-                if (busy) return
-                setScope(value as SearchScope)
-                exitSelection()
-              }}
-            />
-            {scope === 'global' && !keywordTrimmed && (
-              <Label>输入关键词并搜索后，将在所有目录中查找文件夹和文件。</Label>
-            )}
-            <Label>排序</Label>
-            <Choices
-              items={SORT_OPTIONS}
-              value={sort}
-              onChange={(value) => {
-                if (busy) return
-                setSort(value as FileSort)
-              }}
-            />
-          </>
-        )}
 
         {selectionEnabled && showSelectors && (
           <View style={[s.card, { backgroundColor: c.card }]}>

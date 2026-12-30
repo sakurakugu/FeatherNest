@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import { useHeaderRefresh } from './headerRefresh'
 import { Card, Label, Page, useData } from './parts'
 import type { Todo } from './cloud'
 import type {
@@ -188,7 +187,6 @@ export function Stats() {
     reload()
     setRefreshSignal((value) => value + 1)
   }
-  useHeaderRefresh(source.loading, refreshAll)
   const d = data?.dashboard
   const blog = data?.blog ?? null
   const todos = data?.todos ?? null
@@ -304,7 +302,7 @@ export function Stats() {
 
           <TodoHeatmap todos={activeTodos} refreshToken={data.updatedAt} />
 
-          <Label>下拉页面或点按标题栏右上角刷新可重新获取统计与系统状态。</Label>
+          <Label>下拉页面可重新获取统计与系统状态。</Label>
         </>
       )}
 

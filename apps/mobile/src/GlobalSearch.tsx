@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { BackHandler, Text, View, type StyleProp, type TextStyle } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Card, Choices, Label, Page, Sheet, useData, useService } from './parts'
 import { ArticleDetail } from './blog/article'
 import { MomentDetail } from './blog/moment'
@@ -121,6 +122,8 @@ export function GlobalSearch({
   initialKeyword = '',
   initialScope = 'all',
   embedded = false,
+  scope: scopeProp,
+  onScopeChange,
   onArticle,
   onMoment,
 }: GlobalSearchProps = {}) {
@@ -128,7 +131,9 @@ export function GlobalSearch({
   const { session } = useService()
   const [input, setInput] = useState(() => normalizeKeyword(initialKeyword))
   const [keyword, setKeyword] = useState(() => normalizeKeyword(initialKeyword))
-  const [scope, setScope] = useState<SearchScope | 'all'>(initialScope)
+  const [innerScope, setInnerScope] = useState<SearchScope | 'all'>(initialScope)
+  const scope = scopeProp ?? innerScope
+  const setScope = onScopeChange ?? setInnerScope
   const [detail, setDetail] = useState<SearchResultItem | null>(null)
   const [detailGroup, setDetailGroup] = useState<SearchGroup | null>(null)
   const [articleSlug, setArticleSlug] = useState('')
@@ -145,7 +150,7 @@ export function GlobalSearch({
     setMomentId('')
   }, [initialKeyword])
   useEffect(() => {
-    setScope(initialScope)
+    setInnerScope(initialScope)
   }, [initialScope])
 
   const source = useData<GlobalSearchResponse>((api) => {
@@ -278,34 +283,39 @@ export function GlobalSearch({
 
   const content = (
     <>
-      <Label>
-        同时搜索后台管理与公开内容，共 {SEARCH_SOURCE_COUNT} 个来源；单个来源失败不影响其他结果。
-      </Label>
-      {!embedded && (
-        <>
-          <Field
+      {!embedded ? (
+        <SearchFilterRow
+          filter={{
+            count: scope !== 'all' ? 1 : 0,
+            children: (
+              <>
+                <Label bold>结果范围</Label>
+                <Choices
+                  items={scopeChoices}
+                  value={scope}
+                  onChange={(value) => setScope(value as SearchScope | 'all')}
+                />
+              </>
+            ),
+          }}
+        >
+          <SearchInput
             placeholder="输入关键词，回车确认（最多 100 字）"
             value={input}
             maxLength={MAX_KEYWORD_LENGTH}
             onChangeText={setInput}
-            onSubmitEditing={submitSearch}
-            returnKeyType="search"
+            onSubmit={submitSearch}
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="全站搜索关键词"
+            loading={loading && !!keyword}
           />
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Button label={loading && !!keyword ? '搜索中…' : '搜索'} onPress={submitSearch} />
-            </View>
-            {!!keyword && (
-              <View style={{ flex: 1 }}>
-                <Button plain label="清空" onPress={clearSearch} />
-              </View>
-            )}
-          </View>
-        </>
-      )}
+        </SearchFilterRow>
+      ) : null}
+      {!embedded && !!keyword && <Button plain label="清空" onPress={clearSearch} />}
+      <Label>
+        同时搜索后台管理与公开内容，共 {SEARCH_SOURCE_COUNT} 个来源；单个来源失败不影响其他结果。
+      </Label>
 
       {!keyword && (
         <Card>
@@ -364,14 +374,6 @@ export function GlobalSearch({
               <Label bold>没有找到相关内容</Label>
               <Label>换个关键词，或者缩短关键词后再试。</Label>
             </Card>
-          )}
-
-          {groups.length > 0 && (
-            <Choices
-              items={scopeChoices}
-              value={scope}
-              onChange={(value) => setScope(value as SearchScope | 'all')}
-            />
           )}
 
           {groups.length > 0 && visibleGroups.length === 0 && (

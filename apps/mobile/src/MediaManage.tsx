@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 import { Choices, Label, Page, Pager, confirm, useData } from './parts'
 import { MediaEditor } from './media/MediaEditor'
 import { MediaImport } from './media/MediaImport'
@@ -68,7 +69,6 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
   const [sortBy, setSortBy] = useState<MediaSortField | ''>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
   const [trash, setTrash] = useState(false)
-  const [filterOpen, setFilterOpen] = useState(false)
   const [editor, setEditor] = useState<{ record: MediaRecord | null } | null>(null)
   const [importing, setImporting] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
@@ -276,10 +276,13 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
   }
 
   const filterCount =
+    Number(Boolean(trash)) +
+    Number(Boolean(mediaType)) +
     Number(Boolean(status)) +
     Number(Boolean(genre)) +
     Number(Boolean(tag)) +
-    Number(Boolean(personalTag))
+    Number(Boolean(personalTag)) +
+    Number(Boolean(sortBy))
 
   const sortOptions: string[][] = [
     ['updated_at', '最近编辑'],
@@ -449,21 +452,141 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Page source={pageSource}>
+        <SearchFilterRow
+          filter={{
+            count: filterCount,
+            children: (
+              <>
+                <Label bold>列表范围</Label>
+                <Choices
+                  items={[
+                    ['active', '作品列表'],
+                    ['trash', '回收站（' + trashTotal + '）'],
+                  ]}
+                  value={trash ? 'trash' : 'active'}
+                  onChange={(value) => {
+                    if ((value === 'trash') !== trash) toggleTrash()
+                  }}
+                />
+                <Label bold>作品类型</Label>
+                <Choices items={typeItems} value={mediaType} onChange={changeMediaType} />
+                <Label bold>状态</Label>
+                <Choices
+                  items={[['', '全部'], ...mediaStatusOptions(mediaType)]}
+                  value={status}
+                  onChange={changeStatus}
+                />
+                {options && options.genres.length > 0 && (
+                  <>
+                    <Label bold>外部分类</Label>
+                    <Choices
+                      items={[
+                        ['', '全部'],
+                        ...options.genres.map((item) => [
+                          item.name,
+                          item.name + '（' + item.count + '）',
+                        ]),
+                      ]}
+                      value={genre}
+                      onChange={(value) => {
+                        setGenre(chooseOptional(genre, value))
+                        setPage(1)
+                      }}
+                    />
+                  </>
+                )}
+                {options && options.tags.length > 0 && (
+                  <>
+                    <Label bold>外部标签</Label>
+                    <Choices
+                      items={[
+                        ['', '全部'],
+                        ...options.tags.map((item) => [
+                          item.name,
+                          item.name + '（' + item.count + '）',
+                        ]),
+                      ]}
+                      value={tag}
+                      onChange={(value) => {
+                        setTag(chooseOptional(tag, value))
+                        setPage(1)
+                      }}
+                    />
+                  </>
+                )}
+                {options && options.personalTags.length > 0 && (
+                  <>
+                    <Label bold>个人标签</Label>
+                    <Choices
+                      items={[
+                        ['', '全部'],
+                        ...options.personalTags.map((item) => [
+                          item.name,
+                          item.name + '（' + item.count + '）',
+                        ]),
+                      ]}
+                      value={personalTag}
+                      onChange={(value) => {
+                        setPersonalTag(chooseOptional(personalTag, value))
+                        setPage(1)
+                      }}
+                    />
+                  </>
+                )}
+                <Label bold>排序</Label>
+                <Choices items={sortOptions} value={sortBy} onChange={chooseSort} />
+                {!!sortBy && (
+                  <Choices
+                    items={[
+                      ['asc', '升序'],
+                      ['desc', '降序'],
+                    ]}
+                    value={sortOrder}
+                    onChange={(value) => {
+                      setSortOrder(value as 'asc' | 'desc')
+                      setPage(1)
+                    }}
+                  />
+                )}
+                {!!sortBy && (
+                  <Button
+                    plain
+                    label="清除排序"
+                    onPress={() => {
+                      setSortBy('')
+                      setSortOrder('desc')
+                      setPage(1)
+                    }}
+                  />
+                )}
+                <Label>
+                  {filterCount > 0 ? '已选 ' + filterCount + ' 个条件' : '未设置筛选条件'}
+                </Label>
+                {filterCount > 0 && <Button plain label="清除筛选" onPress={clearFilters} />}
+              </>
+            ),
+          }}
+        >
+          <SearchInput
+              value={keywordInput}
+              placeholder="搜索名称、原名、作者或简介"
+              maxLength={200}
+              onChangeText={setKeywordInput}
+            
+            onSubmit={applyKeyword}
+            disabled={busy}
+          />
+        </SearchFilterRow>
+        {(!!keywordInput || !!keyword) && (
+          <Button plain label="清除搜索" onPress={clearKeyword} />
+        )}
         {trash && <Text style={[s.heading, { color: c.text }]}>回收站</Text>}
         <Label>{headerStats}</Label>
         {!!statsSource.error && <Label>{'统计读取失败：' + statsSource.error}</Label>}
         {!!optionsSource.error && (
           <Label>{'筛选选项读取失败：' + optionsSource.error}</Label>
         )}
-        {!!error && (
-          <Button plain label="重试读取作品" onPress={reloadAll} />
-        )}
-
-        <Button
-          plain
-          label={trash ? '回到作品列表' : '回收站（' + trashTotal + '）'}
-          onPress={toggleTrash}
-        />
+        {!!error && <Button plain label="重试读取作品" onPress={reloadAll} />}
 
         {!trash && (
           <>
@@ -486,145 +609,6 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
               </View>
             </View>
           </>
-        )}
-
-        <Field
-          value={keywordInput}
-          placeholder="搜索名称、原名、作者或简介"
-          maxLength={200}
-          returnKeyType="search"
-          onChangeText={setKeywordInput}
-          onSubmitEditing={applyKeyword}
-        />
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="搜索"
-              disabled={busy}
-              onPress={applyKeyword}
-            />
-          </View>
-          {(!!keywordInput || !!keyword) && (
-            <View style={{ flex: 1 }}>
-              <Button plain label="清除搜索" onPress={clearKeyword} />
-            </View>
-          )}
-        </View>
-
-        <Choices
-          items={typeItems}
-          value={mediaType}
-          onChange={changeMediaType}
-        />
-
-        <Button
-          plain
-          label={
-            filterOpen
-              ? '收起筛选与排序'
-              : '筛选与排序' + (filterCount > 0 ? '（' + filterCount + '）' : '')
-          }
-          onPress={() => setFilterOpen((value) => !value)}
-        />
-
-        {filterOpen && (
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>状态</Label>
-            <Choices
-              items={[['', '全部'], ...mediaStatusOptions(mediaType)]}
-              value={status}
-              onChange={changeStatus}
-            />
-
-            {options && options.genres.length > 0 && (
-              <>
-                <Label bold>外部分类</Label>
-                <Choices
-                  items={[
-                    ['', '全部'],
-                    ...options.genres.map((item) => [
-                      item.name,
-                      item.name + '（' + item.count + '）',
-                    ]),
-                  ]}
-                  value={genre}
-                  onChange={(value) => {
-                    setGenre(chooseOptional(genre, value))
-                    setPage(1)
-                  }}
-                />
-              </>
-            )}
-            {options && options.tags.length > 0 && (
-              <>
-                <Label bold>外部标签</Label>
-                <Choices
-                  items={[
-                    ['', '全部'],
-                    ...options.tags.map((item) => [
-                      item.name,
-                      item.name + '（' + item.count + '）',
-                    ]),
-                  ]}
-                  value={tag}
-                  onChange={(value) => {
-                    setTag(chooseOptional(tag, value))
-                    setPage(1)
-                  }}
-                />
-              </>
-            )}
-            {options && options.personalTags.length > 0 && (
-              <>
-                <Label bold>个人标签</Label>
-                <Choices
-                  items={[
-                    ['', '全部'],
-                    ...options.personalTags.map((item) => [
-                      item.name,
-                      item.name + '（' + item.count + '）',
-                    ]),
-                  ]}
-                  value={personalTag}
-                  onChange={(value) => {
-                    setPersonalTag(chooseOptional(personalTag, value))
-                    setPage(1)
-                  }}
-                />
-              </>
-            )}
-
-            <Label bold>排序</Label>
-            <Choices items={sortOptions} value={sortBy} onChange={chooseSort} />
-            {!!sortBy && (
-              <Choices
-                items={[
-                  ['asc', '升序'],
-                  ['desc', '降序'],
-                ]}
-                value={sortOrder}
-                onChange={(value) => {
-                  setSortOrder(value as 'asc' | 'desc')
-                  setPage(1)
-                }}
-              />
-            )}
-            {!!sortBy && (
-              <Button
-                plain
-                label="清除排序"
-                onPress={() => {
-                  setSortBy('')
-                  setSortOrder('desc')
-                  setPage(1)
-                }}
-              />
-            )}
-            <Label>
-              {filterCount > 0 ? '已选 ' + filterCount + ' 个条件' : '未设置筛选条件'}
-            </Label>
-            <Button plain label="清除筛选" onPress={clearFilters} />
-          </View>
         )}
 
         {loading && <Label>正在读取作品…</Label>}

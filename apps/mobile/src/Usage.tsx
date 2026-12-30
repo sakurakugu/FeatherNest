@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   FlatList,
@@ -15,8 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import Storage from '@react-native-async-storage/async-storage'
-import { useNavigation, useTheme } from '@react-navigation/native'
-import Ionicons from '@expo/vector-icons/Ionicons'
+import { useTheme } from '@react-navigation/native'
 import { Card, Label, Page } from './parts'
 import { SettingsSegmented } from './settings/ui'
 import type { ScreenEvent } from './features'
@@ -439,7 +437,6 @@ function UsageTimelineBar({
 
 export function Usage() {
   const { colors: c, dark } = useTheme()
-  const navigation = useNavigation()
   const { width: windowWidth } = useWindowDimensions()
   const supported = Platform.OS === 'android' && Number(Platform.Version) >= 28 && !!phone
   const [events, setEvents] = useState<ScreenEvent[]>([])
@@ -556,28 +553,6 @@ export function Usage() {
       subscription.remove()
     }
   }, [collect])
-
-  /** 刷新按钮放在页面标题栏右侧，与旧版保持一致。 */
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={busy ? '刷新中' : '刷新'}
-          disabled={busy}
-          onPress={() => void collect(true)}
-          hitSlop={10}
-          style={{ paddingHorizontal: 6, paddingVertical: 4, opacity: busy ? 0.6 : 1 }}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color={c.text} />
-          ) : (
-            <Ionicons name="refresh-outline" size={22} color={c.text} />
-          )}
-        </Pressable>
-      ),
-    })
-  }, [navigation, busy, c.text, collect])
 
   const analysis = useMemo(() => analyzeUsage(events, now), [events, now])
   const days = analysis.days

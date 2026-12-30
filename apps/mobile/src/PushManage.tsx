@@ -1,9 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { useNavigation, useTheme } from '@react-navigation/native'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTheme } from '@react-navigation/native'
+import { useEffect, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
+  Keyboard,
   Clipboard,
   Dimensions,
   Modal,
@@ -101,6 +100,7 @@ import {
 } from './settings/ui'
 import { ToggleSwitch } from './ToggleSwitch'
 import { Button, Field, styles as s } from './ui'
+import { SearchFilterRow, SearchInput } from './searchFilter'
 
 type Tab = 'channels' | 'tokens' | 'history'
 type StatusFilter = 'all' | 'enabled' | 'disabled'
@@ -127,20 +127,11 @@ function sortChoices(
 export function PushManage() {
   const { colors: c, dark } = useTheme()
   const mono = Platform.select({ android: 'monospace', ios: 'Courier', default: 'Courier' })
-  const navigation = useNavigation()
   const { api, act, busy, session } = useService()
   const [tab, setTab] = useState<Tab>('channels')
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [platformFilter, setPlatformFilter] = useState<PushProvider[]>([])
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [filterAnchor, setFilterAnchor] = useState<{
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null>(null)
-  const filterTriggerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null)
   const [channelSort, setChannelSort] = useState<ChannelSortField | ''>('')
   const [channelSortOrder, setChannelSortOrder] = useState<'asc' | 'desc'>('desc')
   const [tokenSort, setTokenSort] = useState<TokenSortField | ''>('')
@@ -221,7 +212,6 @@ export function PushManage() {
   const filterCount =
     (tab === 'channels' ? platformFilter.length : 0) + (statusFilter !== 'all' ? 1 : 0)
   const activeSource = tab === 'history' ? historySource : mainSource
-  const activeLoading = tab === 'history' ? historyLoading : loading
 
   const historyRows = historyStatusFilter(historyData?.items ?? [], historyStatus)
   const historyTotal = historyData?.total ?? 0
@@ -241,37 +231,7 @@ export function PushManage() {
     if (next === tab) return
     setTab(next)
     if (next === 'history') historyReload()
-    setFiltersOpen(false)
   }
-
-  const refreshActive = useCallback(() => {
-    if (tab === 'history') historyReload()
-    else mainReload()
-  }, [tab, historyReload, mainReload])
-
-  const refreshing = activeLoading || busy
-
-  // 刷新按钮放在顶部标题栏右侧，样式与「手机使用」一致。
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={refreshing ? '刷新中' : '刷新'}
-          disabled={refreshing}
-          onPress={refreshActive}
-          hitSlop={10}
-          style={{ paddingHorizontal: 6, paddingVertical: 4, opacity: refreshing ? 0.6 : 1 }}
-        >
-          {refreshing ? (
-            <ActivityIndicator size="small" color={c.text} />
-          ) : (
-            <Ionicons name="refresh-outline" size={22} color={c.text} />
-          )}
-        </Pressable>
-      ),
-    })
-  }, [navigation, refreshing, refreshActive, c.text])
 
   function changeChannelSort(value: string) {
     const field = value as ChannelSortField | ''
@@ -299,23 +259,6 @@ export function PushManage() {
         setTokenSortOrder('desc')
       }
     }
-  }
-
-  // 筛选面板呈悬浮下拉，锚定在筛选按钮下方，不占用列表位置。
-  function toggleFilters() {
-    if (filtersOpen) {
-      setFiltersOpen(false)
-      return
-    }
-    const node = filterTriggerRef.current
-    if (!node) {
-      setFiltersOpen(true)
-      return
-    }
-    node.measureInWindow((x, y, width, height) => {
-      setFilterAnchor({ x, y, width, height })
-      setFiltersOpen(true)
-    })
   }
 
   function openCreateChannel() {
@@ -839,6 +782,101 @@ export function PushManage() {
   return (
     <>
       <SettingsPage source={activeSource}>
+        <SearchFilterRow
+          filter={{
+            count: tab === 'history' ? (historyStatus !== 'all' ? 1 : 0) : filterCount,
+            children:
+              tab === 'history' ? (
+                <>
+                  <Label bold>状态筛选（仅筛选当前页）</Label>
+                  <Choices
+                    items={HISTORY_STATUS_OPTIONS}
+                    value={historyStatus}
+                    onChange={(value) => setHistoryStatus(value as PushRecordStatus | 'all')}
+                  />
+                </>
+              ) : (
+                <>
+                  <Label bold>状态</Label>
+                  <SettingsSegmented
+                    accessibilityLabel="状态筛选"
+                    items={quickFilters}
+                    value={statusFilter}
+                    onChange={(value) => setStatusFilter(value as StatusFilter)}
+                    equal
+                  />
+                  {tab === 'channels' ? (
+                    <>
+                      <Label bold>推送平台（可多选）</Label>
+                      <ToggleChips
+                        items={PROVIDER_OPTIONS}
+                        values={platformFilter}
+                        onChange={(next) => setPlatformFilter(next as PushProvider[])}
+                      />
+                    </>
+                  ) : null}
+                  <Label bold>排序</Label>
+                  <Choices
+                    items={tab === 'channels' ? channelSortItems : tokenSortItems}
+                    value={tab === 'channels' ? channelSort : tokenSort}
+                    onChange={tab === 'channels' ? changeChannelSort : changeTokenSort}
+                  />
+                  {(tab === 'channels' ? channelSort : tokenSort) ? (
+                    <>
+                      <Label bold>排序方向</Label>
+                      <SettingsSegmented
+                        accessibilityLabel="排序方向"
+                        items={SORT_ORDER_OPTIONS}
+                        value={tab === 'channels' ? channelSortOrder : tokenSortOrder}
+                        onChange={(value) => {
+                          if (tab === 'channels')
+                            setChannelSortOrder(value === 'asc' ? 'asc' : 'desc')
+                          else setTokenSortOrder(value === 'asc' ? 'asc' : 'desc')
+                        }}
+                        equal
+                      />
+                    </>
+                  ) : null}
+                  <Label>
+                    点按已选排序字段可在升序、降序与取消之间切换；未选择时按云端默认顺序显示。
+                  </Label>
+                  {filterCount > 0 ? (
+                    <Button
+                      plain
+                      label="清除筛选"
+                      onPress={() => {
+                        setPlatformFilter([])
+                        setStatusFilter('all')
+                      }}
+                    />
+                  ) : null}
+                </>
+              ),
+          }}
+        >
+          {tab === 'history' ? (
+            <SearchInput
+              value={historySearchInput}
+              onChangeText={setHistorySearchInput}
+              placeholder="搜索标题、正文或令牌名称"
+              maxLength={200}
+              onSubmit={applyHistorySearch}
+              disabled={historyLoading || busy}
+              loading={historyLoading}
+            />
+          ) : (
+            <SearchInput
+              value={searchKeyword}
+              onChangeText={setSearchKeyword}
+              placeholder={tab === 'tokens' ? '搜索令牌名称' : '搜索渠道名称或 ID'}
+              maxLength={200}
+              onSubmit={() => Keyboard.dismiss()}
+            />
+          )}
+        </SearchFilterRow>
+        {tab === 'history' && (historySearchInput.trim() || historyKeyword) ? (
+          <Button plain label="清除搜索" onPress={clearHistorySearch} />
+        ) : null}
         {busy ? <SettingsHint>正在等待云端确认…</SettingsHint> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -877,180 +915,6 @@ export function PushManage() {
             />
           ) : null}
         </View>
-        {tab !== 'history' ? (
-          <View style={s.row}>
-            <Field
-              style={{ flex: 1 }}
-              value={searchKeyword}
-              onChangeText={setSearchKeyword}
-              placeholder={tab === 'tokens' ? '搜索令牌名称' : '搜索渠道名称或 ID'}
-              maxLength={200}
-              returnKeyType="search"
-            />
-            <Pressable
-              ref={filterTriggerRef}
-              accessibilityRole="button"
-              accessibilityLabel={
-                '筛选' + (filterCount ? '（已选 ' + filterCount + ' 项）' : '')
-              }
-              accessibilityState={{ expanded: filtersOpen }}
-              onPress={toggleFilters}
-              style={{
-                width: 46,
-                height: 46,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor: filtersOpen || filterCount ? c.primary : c.border,
-                backgroundColor: c.card,
-              }}
-            >
-              <Ionicons
-                name="funnel-outline"
-                size={20}
-                color={filtersOpen || filterCount ? c.primary : c.text}
-              />
-              {filterCount ? (
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: 4,
-                    right: 4,
-                    minWidth: 16,
-                    height: 16,
-                    paddingHorizontal: 3,
-                    borderRadius: 8,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: c.primary,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      fontWeight: '700',
-                      color: c.background,
-                    }}
-                  >
-                    {filterCount}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          </View>
-        ) : null}
-        <Modal
-          transparent
-          visible={filtersOpen && tab !== 'history'}
-          animationType="fade"
-          statusBarTranslucent
-          onRequestClose={() => setFiltersOpen(false)}
-        >
-          <View style={{ flex: 1 }}>
-            <Pressable
-              accessibilityLabel="关闭筛选"
-              onPress={() => setFiltersOpen(false)}
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: 'transparent',
-              }}
-            />
-            {filterAnchor &&
-              (() => {
-                const window = Dimensions.get('window')
-                const width = Math.min(Math.max(filterAnchor.width, 300), window.width - 16)
-                const left = Math.max(8, Math.min(window.width - width - 8, filterAnchor.x))
-                const top = filterAnchor.y + filterAnchor.height + 4
-                const maxHeight = Math.max(160, window.height - top - 16)
-                return (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left,
-                      top,
-                      width,
-                      maxWidth: '92%',
-                      maxHeight,
-                      borderWidth: 1,
-                      borderColor: c.border,
-                      borderRadius: 10,
-                      overflow: 'hidden',
-                      backgroundColor: c.card,
-                      elevation: 10,
-                      shadowColor: '#000',
-                      shadowOpacity: 0.22,
-                      shadowRadius: 8,
-                      shadowOffset: { width: 0, height: 3 },
-                    }}
-                  >
-                    <ScrollView
-                      keyboardShouldPersistTaps="handled"
-                      contentContainerStyle={{ padding: 12, gap: 10 }}
-                    >
-                      <Label bold>状态</Label>
-                      <SettingsSegmented
-                        accessibilityLabel="状态筛选"
-                        items={quickFilters}
-                        value={statusFilter}
-                        onChange={(value) => setStatusFilter(value as StatusFilter)}
-                        equal
-                      />
-                      {tab === 'channels' ? (
-                        <>
-                          <Label bold>推送平台（可多选）</Label>
-                          <ToggleChips
-                            items={PROVIDER_OPTIONS}
-                            values={platformFilter}
-                            onChange={(next) => setPlatformFilter(next as PushProvider[])}
-                          />
-                        </>
-                      ) : null}
-                      <Label bold>排序</Label>
-                      <Choices
-                        items={tab === 'channels' ? channelSortItems : tokenSortItems}
-                        value={tab === 'channels' ? channelSort : tokenSort}
-                        onChange={tab === 'channels' ? changeChannelSort : changeTokenSort}
-                      />
-                      {(tab === 'channels' ? channelSort : tokenSort) ? (
-                        <>
-                          <Label bold>排序方向</Label>
-                          <SettingsSegmented
-                            accessibilityLabel="排序方向"
-                            items={SORT_ORDER_OPTIONS}
-                            value={tab === 'channels' ? channelSortOrder : tokenSortOrder}
-                            onChange={(value) => {
-                              if (tab === 'channels')
-                                setChannelSortOrder(value === 'asc' ? 'asc' : 'desc')
-                              else setTokenSortOrder(value === 'asc' ? 'asc' : 'desc')
-                            }}
-                            equal
-                          />
-                        </>
-                      ) : null}
-                      <Label>
-                        点按已选排序字段可在升序、降序与取消之间切换；未选择时按云端默认顺序显示。
-                      </Label>
-                      {filterCount > 0 ? (
-                        <Button
-                          plain
-                          label="清除筛选"
-                          onPress={() => {
-                            setPlatformFilter([])
-                            setStatusFilter('all')
-                          }}
-                        />
-                      ) : null}
-                    </ScrollView>
-                  </View>
-                )
-              })()}
-          </View>
-        </Modal>
 
         {tab === 'channels' ? (
           <>
@@ -1083,32 +947,6 @@ export function PushManage() {
             <Label>
               {historyData ? '近 7 天 · ' + historyTotal + ' 条记录' : '正在读取近 7 天的推送记录…'}
             </Label>
-            <View style={s.row}>
-              <Field
-                style={{ flex: 1 }}
-                value={historySearchInput}
-                onChangeText={setHistorySearchInput}
-                placeholder="搜索标题、正文或令牌名称"
-                maxLength={200}
-                returnKeyType="search"
-                onSubmitEditing={applyHistorySearch}
-              />
-              <Button
-                label={historyLoading ? '搜索中…' : '搜索'}
-                disabled={historyLoading || busy}
-                onPress={applyHistorySearch}
-              />
-            </View>
-            {historySearchInput.trim() || historyKeyword ? (
-              <Button plain label="清除搜索" onPress={clearHistorySearch} />
-            ) : null}
-            <Label bold>状态筛选（仅筛选当前页）</Label>
-            <SettingsSelect
-              accessibilityLabel="状态筛选"
-              items={HISTORY_STATUS_OPTIONS}
-              value={historyStatus}
-              onChange={(value) => setHistoryStatus(value as PushRecordStatus | 'all')}
-            />
             {historyLoading && !historyData ? <Label>正在读取推送记录…</Label> : null}
             {historyData && historyRows.length === 0 ? (
               <Label>
