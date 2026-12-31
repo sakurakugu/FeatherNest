@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Switch } from '@element-plus/icons-vue';
-import { 获取站点当前日期时间 } from '@feathernest/domain/site-config';
-import { 站点页脚配置 } from '@feathernest/module-blog';
+import { 获取站点当前日期时间, 获取站点日期时间部件, 格式化版权年份 } from '@feathernest/domain/site-config';
+import { 站点页脚配置, 站点首次运行时间 } from '@feathernest/module-blog';
 import { ElIcon, ElTooltip } from 'element-plus';
 import { computed, ref } from 'vue';
 
@@ -11,9 +11,11 @@ withDefaults(defineProps<{
   showFeatherNest: true,
 })
 
-const currentYear = 获取站点当前日期时间().year
+const 当前年份 = 获取站点当前日期时间().year
+const 起始年份 = 获取站点日期时间部件(站点首次运行时间)?.year ?? 当前年份
+const 版权年份 = 格式化版权年份(起始年份, 当前年份)
 const 版权署名 = 站点页脚配置.版权署名.trim()
-const 版权文本 = `© ${currentYear}${版权署名 ? ` ${版权署名}` : ''}. All Rights Reserved.`
+const 版权文本 = `© ${版权年份}${版权署名 ? ` ${版权署名}` : ''}. All Rights Reserved.`
 const 萌ICP备案号 = 站点页脚配置.萌ICP备案号.trim()
 const 萌ICP编号 = 萌ICP备案号.match(/\d+/)?.[0]
 const 萌ICP链接 = 萌ICP编号 ? `https://icp.gov.moe/${萌ICP编号}.html` : ''

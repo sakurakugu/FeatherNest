@@ -131,3 +131,11 @@ export function 格式化站点中文日期时间带秒(value: Date | string | n
 export function 获取站点年份(value: Date | string | null | undefined): number | null {
   return 获取站点日期时间部件(value)?.year ?? null
 }
+
+/**
+ * 生成版权年份文案：起始年与当前年相同只显示单年，跨年显示「起始年-当前年」。
+ * 当前年早于起始年时只显示当前年，避免出现倒序区间。
+ */
+export function 格式化版权年份(起始年份: number, 当前年份: number): string {
+  return 当前年份 > 起始年份 ? `${起始年份}-${当前年份}` : `${当前年份}`
+}

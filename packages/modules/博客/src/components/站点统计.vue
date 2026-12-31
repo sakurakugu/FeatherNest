@@ -2,9 +2,10 @@
 import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref } from 'vue'
 import { 获取博客统计, type BlogStats } from '@feathernest/domain/system'
+import { 站点首次运行时间 } from '../constants/siteProfile'
 
-// 站点首次运行时刻：2026-03-26 15:54（服务器首次启动博客容器的时间，东八区）
-const SITE_START_AT = new Date('2026-03-26T15:54:00+08:00')
+// 与页脚版权年份共用同一个站点首次运行时刻
+const SITE_START_AT = new Date(站点首次运行时间)
 
 const statsData = ref<BlogStats | null>(null)
 
