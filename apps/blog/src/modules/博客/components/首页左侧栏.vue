@@ -20,11 +20,10 @@ const emit = defineEmits<{
 <template>
   <div :class="topClass">
     <ProfileCard />
+    <aside :class="stickyClass">
+      <MusicPlayerWidget />
+      <BlogTagCloudWidget :tags="popularTags" @tag-click="emit('tagClick', $event)" />
+      <BlogCategoryListWidget :categories="categories" @category-click="emit('categoryClick', $event)" />
+    </aside>
   </div>
-
-  <aside :class="stickyClass">
-    <MusicPlayerWidget />
-    <BlogTagCloudWidget :tags="popularTags" @tag-click="emit('tagClick', $event)" />
-    <BlogCategoryListWidget :categories="categories" @category-click="emit('categoryClick', $event)" />
-  </aside>
 </template>

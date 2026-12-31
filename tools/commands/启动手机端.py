@@ -269,6 +269,68 @@ def _设置adb反向转发() -> None:
     print(f"已设置 adb 端口转发（后端 8000、站点 5173、Metro {PHONE_DEV_PORT}），设备：{', '.join(设备列表)}", flush=True)
 
 
+def _读取设备ABI(adb: str, 设备: str) -> str:
+    """读取 Android 设备的主 ABI，读取不到时返回空字符串。"""
+    try:
+        return subprocess.run(
+            [adb, "-s", 设备, "shell", "getprop", "ro.product.cpu.abi"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError(f"读取设备 {设备} 架构失败：{error}") from error
+
+
+def _规范化设备ABI(设备ABI: str) -> str:
+    """统一设备 ABI 写法；armeabi 老设备可运行 armeabi-v7a 产物。"""
+    规范ABI = 设备ABI.strip().lower()
+    return "armeabi-v7a" if 规范ABI == "armeabi" else 规范ABI
+
+
+def _检测已连接设备架构() -> list[tuple[str, str]]:
+    """读取已连接 Android 设备及其主 ABI。"""
+    adb = _找到adb()
+    if adb is None:
+        raise RuntimeError("未找到 adb，无法读取设备架构")
+    设备列表 = _已连接Android设备(adb)
+    if not 设备列表:
+        raise RuntimeError("未检测到已连接的 Android 设备，无法按设备架构选择安装包")
+    return [(设备, _读取设备ABI(adb, 设备)) for 设备 in 设备列表]
+
+
+def _设备匹配架构档位(设备ABI: str) -> str:
+    """为设备 ABI 选择最匹配的构建档位，优先单架构包；未知架构回退合并包。"""
+    规范ABI = _规范化设备ABI(设备ABI)
+    if not 规范ABI:
+        return "all"
+    for profile_key, profile in APK_ARCH_CONFIG.items():
+        if profile["architectures"] == (规范ABI,):
+            return profile_key
+    return "all"
+
+
+def _选择设备匹配APK(设备ABI: str, 已构建: list[tuple[str, Path]]) -> Path | None:
+    """在已构建的 APK 中为设备挑选最匹配的一个，优先单架构包。"""
+    规范ABI = _规范化设备ABI(设备ABI)
+    if not 规范ABI:
+        # 设备架构未知时只能退回包含全部架构的合并包兜底。
+        return next((apk for profile_key, apk in 已构建 if profile_key == "all"), None)
+    匹配 = [
+        (profile_key, apk)
+        for profile_key, apk in 已构建
+        if 规范ABI in APK_ARCH_CONFIG[profile_key]["architectures"]
+    ]
+    if not 匹配:
+        return None
+    # 架构列表越短越贴合设备（单架构包最优，合并包次之）。
+    _, 目标APK = min(
+        匹配,
+        key=lambda item: len(APK_ARCH_CONFIG[item[0]]["architectures"]),
+    )
+    return 目标APK
+
+
 def _安装已构建APK(已构建: list[tuple[str, Path]]) -> None:
     """把已构建的 APK 直接安装到已连接的 Android 设备。"""
     adb = _找到adb()
@@ -282,29 +344,14 @@ def _安装已构建APK(已构建: list[tuple[str, Path]]) -> None:
         raise RuntimeError("未检测到已连接的 Android 设备，无法安装 APK")
 
     for 设备 in 设备列表:
-        try:
-            设备ABI = subprocess.run(
-                [adb, "-s", 设备, "shell", "getprop", "ro.product.cpu.abi"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-            ).stdout.strip()
-        except (OSError, subprocess.SubprocessError) as error:
-            raise RuntimeError(f"读取设备 {设备} 架构失败：{error}") from error
-        目标APK = next(
-            (
-                apk
-                for profile_key, apk in 已构建
-                if not 设备ABI or 设备ABI in APK_ARCH_CONFIG[profile_key]["architectures"]
-            ),
-            None,
-        )
+        设备ABI = _读取设备ABI(adb, 设备)
+        目标APK = _选择设备匹配APK(设备ABI, 已构建)
         if 目标APK is None:
             raise RuntimeError(
                 f"设备 {设备} 的架构 {设备ABI or '未知'} 不在已构建 APK 的架构范围内，"
                 "请改用 --all 或匹配的架构参数重新构建"
             )
-        print(f"正在向设备 {设备} 安装 {目标APK.name}…", flush=True)
+        print(f"正在向设备 {设备} 安装 {目标APK.name}（设备架构：{设备ABI or '未知'}）…", flush=True)
         try:
             result = subprocess.run(
                 [adb, "-s", 设备, "install", "-r", str(目标APK)],
@@ -351,7 +398,8 @@ def 选择APK架构配置(options: argparse.Namespace) -> list[str]:
     ):
         if getattr(options, attr_name, False):
             selected.append(profile_key)
-    return selected or ["all"]
+    # 未显式指定时返回空列表，由调用方决定默认档位（仅安装时按设备架构选择）。
+    return selected
 
 
 def 复制AndroidAPK到归档目录(*, build_variant: str, profile_key: str, source_apk: Path) -> Path:
@@ -529,6 +577,23 @@ def main() -> int:
                 raise RuntimeError("--metro 仅用于 --phone 开发模式")
             build_variant = "debug" if options.debug else "release"
             profile_keys = 选择APK架构配置(options)
+            if not profile_keys:
+                if options.install:
+                    # 默认安装时按已连接设备的架构构建匹配的单架构包，避免装多架构合并包。
+                    for 设备, 设备ABI in _检测已连接设备架构():
+                        profile_key = _设备匹配架构档位(设备ABI)
+                        print(
+                            f"设备 {设备} 架构为 {设备ABI or '未知'}，"
+                            f"选用 {APK_ARCH_CONFIG[profile_key]['label']} 安装包",
+                            flush=True,
+                        )
+                        if profile_key not in profile_keys:
+                            profile_keys.append(profile_key)
+                else:
+                    # 仅构建、不安装时保持默认的 4 架构合并包。
+                    profile_keys = ["all"]
+                if not profile_keys:
+                    profile_keys = ["all"]
             outputs = 构建安卓安装包(build_variant=build_variant, profile_keys=profile_keys)
             if options.install:
                 _安装已构建APK(list(zip(profile_keys, outputs)))

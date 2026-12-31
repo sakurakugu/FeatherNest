@@ -105,8 +105,8 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
         <div class="main-grid">
           <BlogHomeSidebarLeft
             v-if="shouldRenderLeftSidebar"
-            top-class="sidebar-left-top sidebar-col onload-animation"
-            sticky-class="sidebar-left-sticky sidebar-col onload-animation"
+            top-class="sidebar-left-col sidebar-col onload-animation"
+            sticky-class="sidebar-left-sticky"
             :categories="categories"
             :popular-tags="popularTags"
             @tag-click="searchByTag"
@@ -310,13 +310,13 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
 
 /* 侧边栏列 - 默认移动端隐藏 */
 :deep(.sidebar-col),
-:deep(.sidebar-left-top),
 :deep(.sidebar-right-col) {
   display: none;
   flex-direction: column;
   gap: 16px;
 }
 
+/* 左栏下方卡片在整列范围内粘性跟随，避免被 Grid 行高撑出头像与音乐卡片之间的空隙 */
 :deep(.sidebar-left-sticky) {
   display: none;
   flex-direction: column;
@@ -324,7 +324,6 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
   position: sticky;
   top: 80px;
   height: fit-content;
-  align-self: start;
 }
 
 /* 主内容列 */
@@ -411,20 +410,18 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
   .main-grid {
     grid-template-columns: 17.5rem minmax(0, 1fr);
     grid-template-areas:
-      "left-top main"
-      "left-sticky main"
-      "left-sticky footer";
+      "left main"
+      "left footer";
   }
 
-  :deep(.sidebar-left-top) {
+  :deep(.sidebar-left-col) {
     display: flex;
-    grid-area: left-top;
-    align-self: start;
+    grid-area: left;
+    align-self: stretch;
   }
 
   :deep(.sidebar-left-sticky) {
     display: flex;
-    grid-area: left-sticky;
   }
 
   :deep(.sidebar-right-col) {
@@ -449,20 +446,18 @@ onBeforeUnmount(() => 浮动文章目录.清空目录())
   .main-grid {
     grid-template-columns: 17.5rem minmax(0, 1fr) 17.5rem;
     grid-template-areas:
-      "left-top main right"
-      "left-sticky main right"
-      "left-sticky footer right";
+      "left main right"
+      "left footer right";
   }
 
-  :deep(.sidebar-left-top) {
+  :deep(.sidebar-left-col) {
     display: flex;
-    grid-area: left-top;
-    align-self: start;
+    grid-area: left;
+    align-self: stretch;
   }
 
   :deep(.sidebar-left-sticky) {
     display: flex;
-    grid-area: left-sticky;
   }
 
   :deep(.sidebar-right-col) {

@@ -20,7 +20,7 @@
   python tools/1.启动项目.py --phone --metro — 仅启动 Metro 打包服务
   python tools/1.启动项目.py --apk           — 构建 Android Release 安装包（默认 4 架构合并）
   python tools/1.启动项目.py --apk --debug   — 构建 Android Debug 安装包（需连接 Metro）
-  python tools/1.启动项目.py --apk --install — 构建后直接安装到已连接的 Android 设备
+  python tools/1.启动项目.py --apk --install — 按架构构建并直接安装匹配的安装包
   python tools/1.启动项目.py --apk --debug --install — 构建 Debug 并直接安装
   python tools/1.启动项目.py --apk --arm-v8a — 指定架构构建（可选 --x86/--x86_64/--arm-v8a/--arm-v7a/--x86-all/--arm64-all/--all）
   python tools/1.启动项目.py --help          — 查看本帮助

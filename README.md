@@ -415,7 +415,7 @@ python ./tools/1.启动项目.py --apk --release --arm-v8a
 python ./tools/1.启动项目.py --apk --all
 ```
 
-架构参数沿用旧版：`--all`、`--x86-all`、`--arm64-all`、`--x86`、`--x86_64`、`--arm-v8a`、`--arm-v7a`；不传时默认 `--all`（单个包含 4 个架构的包）。构建产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。
+架构参数沿用旧版：`--all`、`--x86-all`、`--arm64-all`、`--x86`、`--x86_64`、`--arm-v8a`、`--arm-v7a`；不传时默认 `--all`（单个包含 4 个架构的包）。加 `--install` 时若未指定架构，会按设备架构选择对应 APK））。构建产物归档在 `apps/mobile/.cache/apk/<debug|release>/architectures/`。
 
 Release 签名配置放在 `apps/mobile/.env`：
 
