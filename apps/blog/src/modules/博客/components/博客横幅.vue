@@ -263,7 +263,6 @@ function 是否外链(url: string) {
                       class="banner-link"
                       :class="{ 'banner-link-text': link.showName }"
                       :aria-label="link.name"
-                      :title="link.name"
                     >
                       <SubscriptionIcon v-if="link.iconType === 'rss'" />
                       <svg
@@ -284,7 +283,6 @@ function 是否外链(url: string) {
                       class="banner-link"
                       :class="{ 'banner-link-text': link.showName }"
                       :aria-label="link.name"
-                      :title="link.name"
                       :target="是否外链(link.url) ? '_blank' : undefined"
                       :rel="是否外链(link.url) ? 'noopener noreferrer' : undefined"
                     >
@@ -679,12 +677,13 @@ function 是否外链(url: string) {
 }
 
 .banner-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.75rem;
+  width: 2.75rem;
   height: 2.75rem;
-  padding: 0 0.75rem;
+  padding: 0;
   border-radius: 9999px;
   color: rgba(255, 255, 255, 0.92);
   background: rgba(255, 255, 255, 0.14);
@@ -693,7 +692,7 @@ function 是否外链(url: string) {
   -webkit-backdrop-filter: blur(8px);
   font-size: 1.25rem;
   text-decoration: none;
-  transition: background-color 0.25s ease, color 0.25s ease, padding 0.25s ease;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* 图标跟随按钮颜色（SVG 默认 fill 为黑，需显式指定） */
@@ -708,42 +707,48 @@ function 是否外链(url: string) {
 .banner-link:focus-visible {
   background: rgba(255, 255, 255, 0.26);
   color: #fff;
-  padding: 0 1rem;
 }
 
-/* 名称：默认收起，悬停/聚焦时展开 */
+/* 名称：绝对定位浮层，默认收起，悬停/聚焦时显示，不改变按钮尺寸和位置 */
 .banner-link-name {
-  max-width: 0;
-  margin-left: 0;
-  overflow: hidden;
-  font-size: 0.9rem;
-  line-height: 1;
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1.25;
   white-space: nowrap;
   opacity: 0;
-  transition: max-width 0.25s ease, margin-left 0.25s ease, opacity 0.2s ease;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -0.25rem);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 
 .banner-link:hover .banner-link-name,
-.banner-link:focus-visible .banner-link-name,
-.banner-link-text .banner-link-name {
-  max-width: 8rem;
-  margin-left: 0.5rem;
+.banner-link:focus-visible .banner-link-name {
   opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
 }
 
-.banner-link-text {
-  padding: 0 1rem;
+/* GitHub 默认常驻显示名称 */
+.banner-link-text .banner-link-name {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
 }
 
-/* 悬停或聚焦其他链接时，收起常驻显示的 GitHub */
-.banner-links:has(.banner-link:hover, .banner-link:focus-visible) .banner-link-text:not(:hover):not(:focus-visible) {
-  padding: 0 0.75rem;
-}
-
-.banner-links:has(.banner-link:hover, .banner-link:focus-visible) .banner-link-text:not(:hover):not(:focus-visible) .banner-link-name {
-  max-width: 0;
-  margin-left: 0;
+/* 悬停或聚焦其他链接时，只隐藏常驻显示的 GitHub 名称浮层，不影响布局 */
+.banner-links:has(.banner-link:hover, .banner-link:focus-visible)
+  .banner-link-text:not(:hover):not(:focus-visible)
+  .banner-link-name {
   opacity: 0;
+  visibility: hidden;
 }
 
 

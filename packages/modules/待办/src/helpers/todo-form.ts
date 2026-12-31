@@ -9,6 +9,8 @@ export interface TodoFormState {
   start_time: Date | null
   end_date: Date | null
   end_time: Date | null
+  reminders: Todo['reminders']
+  reminder_channel_ids: string[] | null
   is_pinned: boolean
   tags: string
   recurrence_type: RecurrenceType
@@ -34,6 +36,8 @@ export function 创建空待办表单(): TodoFormState {
     start_time: null,
     end_date: null,
     end_time: null,
+    reminders: null,
+    reminder_channel_ids: null,
     is_pinned: false,
     tags: '',
     recurrence_type: 'none',
@@ -84,8 +88,13 @@ export function 构建待办创建负载(form: TodoFormState): TodoCreateParams 
     description: form.description || undefined,
     importance: form.importance,
     urgency: form.urgency,
-    start_date: 合并日期时间(form.start_date, form.start_time),
-    end_date: 合并日期时间(form.end_date, form.end_time),
+    start_date: 合并日期时间(form.start_date, form.start_time) ?? null,
+    end_date: 合并日期时间(form.end_date, form.end_time) ?? null,
+    start_date_only: !!form.start_date && !form.start_time,
+    end_date_only: !!form.end_date && !form.end_time,
+    reminders: form.reminders?.filter(rule => rule.trigger_type === 'custom'
+      || (rule.trigger_type === 'start' ? form.start_date : form.end_date)) ?? null,
+    reminder_channel_ids: form.reminder_channel_ids,
     is_pinned: form.is_pinned,
     tags: 解析标签输入(form.tags),
     recurrence_type: form.recurrence_type,
@@ -113,9 +122,11 @@ export function 从待办创建编辑表单(todo: Todo): TodoEditFormState {
     importance: todo.importance,
     urgency: todo.urgency,
     start_date: start.date,
-    start_time: start.time,
+    start_time: todo.start_date_only ? null : start.time,
     end_date: end.date,
-    end_time: end.time,
+    end_time: todo.end_date_only ? null : end.time,
+    reminders: todo.reminders?.map(rule => ({ ...rule })) ?? null,
+    reminder_channel_ids: todo.reminder_channel_ids?.slice() ?? null,
     is_pinned: todo.is_pinned,
     tags: 格式化标签输入(todo.tags),
     recurrence_type: todo.recurrence_type,

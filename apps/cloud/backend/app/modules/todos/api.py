@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import 用户
 from app.modules.todos.models import TodoStatus
-from app.modules.todos.schemas import TodoCreate, TodoRead, TodoTagRead, TodoUpdate
+from app.modules.todos.reminders import 保存设置, 读取设置
+from app.modules.todos.schemas import ReminderSettings, TodoCreate, TodoRead, TodoTagRead, TodoUpdate
 from app.modules.todos.service import (
     complete_todo as complete_todo_service,
     create_todo as create_todo_service,
@@ -25,6 +26,20 @@ from app.shared.auth.deps import 获取当前用户
 from app.shared.db.session import get_db
 
 router = APIRouter(prefix="/todos", tags=["todos"])
+
+
+@router.get("/reminder-settings", response_model=ReminderSettings)
+async def 获取待办提醒设置(_: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db)):
+    """读取全局待办提醒设置。"""
+    return await 读取设置(db)
+
+
+@router.put("/reminder-settings", status_code=status.HTTP_204_NO_CONTENT)
+async def 更新待办提醒设置(
+    body: ReminderSettings, _: 用户 = Depends(获取当前用户), db: AsyncSession = Depends(get_db),
+):
+    """设置全局待办提醒时间、重试和推送渠道。"""
+    await 保存设置(db, body)
 
 
 @router.get("/tags", response_model=list[TodoTagRead])

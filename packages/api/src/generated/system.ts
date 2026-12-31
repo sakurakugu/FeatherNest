@@ -1120,6 +1120,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/todos/reminder-settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u5F85\u529E\u63D0\u9192\u8BBE\u7F6E_api_v1_todos_reminder_settings_get']
+    put: operations['\u66F4\u65B0\u5F85\u529E\u63D0\u9192\u8BBE\u7F6E_api_v1_todos_reminder_settings_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/todos/tags': {
     parameters: {
       query?: never
@@ -4021,6 +4037,20 @@ export interface components {
       | 'weekend'
       | 'holiday'
       | 'custom'
+    ReminderRule: {
+      trigger_type: 'start' | 'end' | 'custom'
+      offset_minutes?: number
+      remind_at?: string | null
+    }
+    ReminderSettings: {
+      enabled: boolean
+      default_offset_minutes: number
+      date_only_time: string
+      channel_ids: string[]
+      send_mode: 'parallel' | 'sequential'
+      grace_minutes: number
+      max_retries: number
+    }
     'SSG____-Input': {
       mode?: 'incremental' | 'full'
       slugs?: string[] | null
@@ -4038,6 +4068,10 @@ export interface components {
       credentials: components['schemas']['CredentialRead'][]
     }
     TodoCreate: {
+      start_date_only?: boolean
+      end_date_only?: boolean
+      reminders?: components['schemas']['ReminderRule'][] | null
+      reminder_channel_ids?: string[] | null
       title: string
       description?: string | null
       importance?: number
@@ -4052,6 +4086,10 @@ export interface components {
       times_per_interval?: number
     }
     TodoRead: {
+      start_date_only: boolean
+      end_date_only: boolean
+      reminders: components['schemas']['ReminderRule'][] | null
+      reminder_channel_ids: string[] | null
       id: string
       title: string
       description: string | null
@@ -4079,6 +4117,10 @@ export interface components {
       count: number
     }
     TodoUpdate: {
+      start_date_only?: boolean
+      end_date_only?: boolean
+      reminders?: components['schemas']['ReminderRule'][] | null
+      reminder_channel_ids?: string[] | null
       title?: string | null
       description?: string | null
       status?: components['schemas']['TodoStatus'] | null
@@ -5652,6 +5694,7 @@ export interface components {
       }[]
     }
     'app__modules__system__schemas________-Input': {
+      site_author?: string | null
       comments_enabled?: boolean | null
       comments_hidden?: boolean | null
       comments_require_approval?: boolean | null
@@ -5696,6 +5739,7 @@ export interface components {
       minio: components['schemas']['app__modules__system__schemas__________2']
     }
     app__modules__system__schemas__________4: {
+      site_author?: string
       comments_enabled?: boolean
       comments_hidden?: boolean
       comments_require_approval?: boolean
@@ -5751,6 +5795,7 @@ export interface components {
       detail?: string | null
     }
     app__modules__system__schemas____________7: {
+      site_author?: string
       comments_enabled?: boolean
       comments_hidden?: boolean
       tools_enabled?: boolean
@@ -8214,6 +8259,54 @@ export interface operations {
         content: {
           'application/json': unknown
         }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u5F85\u529E\u63D0\u9192\u8BBE\u7F6E_api_v1_todos_reminder_settings_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReminderSettings']
+        }
+      }
+    }
+  }
+  '\u66F4\u65B0\u5F85\u529E\u63D0\u9192\u8BBE\u7F6E_api_v1_todos_reminder_settings_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReminderSettings']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       422: {
         headers: {

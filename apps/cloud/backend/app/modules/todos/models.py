@@ -7,7 +7,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.db.session import Base
@@ -70,6 +70,10 @@ class Todo(Base):
     urgency: Mapped[int] = mapped_column(Integer, default=33, nullable=False)
     start_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    start_date_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    end_date_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    reminders: Mapped[list[dict] | None] = mapped_column(JSONB(none_as_null=True))
+    reminder_channel_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -95,6 +99,31 @@ class Todo(Base):
         if not self.todo_tags:
             return None
         return [tag.name for tag in self.todo_tags]
+
+
+class TodoReminderSettings(Base):
+    """全局提醒时间、渠道和失败重试配置。"""
+
+    __tablename__ = "todo_reminder_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    config: Mapped[dict] = mapped_column(JSONB)
+
+
+class TodoReminder(Base):
+    """每个实际触发时刻只投递一次，同一时刻的多条规则合并。"""
+
+    __tablename__ = "todo_reminders"
+
+    todo_id: Mapped[UUID] = mapped_column(ForeignKey("todos.id", ondelete="CASCADE"), primary_key=True)
+    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    history_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True))
+    succeeded: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TodoTag(Base):

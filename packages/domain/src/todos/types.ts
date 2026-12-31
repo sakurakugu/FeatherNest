@@ -19,6 +19,10 @@ export interface TodoTransferItem {
   urgency: number
   start_date?: string
   end_date?: string
+  start_date_only?: boolean
+  end_date_only?: boolean
+  reminders?: Todo['reminders']
+  reminder_channel_ids?: string[] | null
   is_pinned: boolean
   tags: string[]
   recurrence_type: RecurrenceType

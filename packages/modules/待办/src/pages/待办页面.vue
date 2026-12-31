@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderEditor from '../components/待办提醒.vue'
 /* global Event, TouchEvent, MouseEvent, clearTimeout, HTMLInputElement */
 import { ArrowLeft, CircleCheckFilled, CloseBold, Delete, Download, Filter, Grid, List, Menu, RefreshRight, Search, Select, Star, Timer, Upload, WarningFilled } from '@element-plus/icons-vue'
 import { BaseDialog, PageSectionShell, SegmentedSwitch, TagInlineInput, 使用路由搜索同步 } from '@feathernest/ui'
@@ -326,6 +327,9 @@ async function handleImportantDaySubmit(data: {
   const basePayload = {
     title: data.title,
     tags: ['重要日'],
+    reminders: editingImportantDay.value ? undefined : [],
+    start_date_only: true,
+    end_date_only: true,
     recurrence_type: data.recurrenceType as any,
     recurrence_interval: data.recurrenceInterval,
     recurrence_count: -1,
@@ -342,14 +346,14 @@ async function handleImportantDaySubmit(data: {
       ...basePayload,
       description: data.description,
       start_date: data.date?.toISOString(),
-      end_date: undefined,
+      end_date: null,
     }
   } else {
     // 倒计时：设置截止日期，清除开始日期
     payload = {
       ...basePayload,
       description: data.description,
-      start_date: undefined,
+      start_date: null,
       end_date: data.date?.toISOString(),
     }
   }
@@ -999,6 +1003,14 @@ const editTodoAvailableTags = computed(() => getAvailableTags(editForm.value.tag
           </div>
         </ElFormItem>
 
+        <ReminderEditor
+          v-model:rules="newTodo.reminders"
+          v-model:channels="newTodo.reminder_channel_ids"
+          :has-start="!!newTodo.start_date"
+          :has-end="!!newTodo.end_date"
+          :date-only="!newTodo.end_time"
+        />
+
         <ElFormItem label="标签">
           <TagInlineInput v-model="newTodo.tags" :existing-tags="allExistingTags" placeholder="标签，用逗号分隔" />
           <div v-if="newTodoAvailableTags.length > 0" class="existing-tags">
@@ -1104,6 +1116,14 @@ const editTodoAvailableTags = computed(() => getAvailableTags(editForm.value.tag
             </div>
           </div>
         </ElFormItem>
+
+        <ReminderEditor
+          v-model:rules="editForm.reminders"
+          v-model:channels="editForm.reminder_channel_ids"
+          :has-start="!!editForm.start_date"
+          :has-end="!!editForm.end_date"
+          :date-only="!editForm.end_time"
+        />
 
         <ElFormItem label="标签">
           <TagInlineInput v-model="editForm.tags" :existing-tags="allExistingTags" placeholder="标签，用逗号分隔" />

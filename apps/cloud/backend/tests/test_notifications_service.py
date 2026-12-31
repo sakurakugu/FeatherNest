@@ -15,6 +15,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.modules.notifications.models import 推送渠道, 推送令牌
+from app.modules.todos.models import Todo, TodoReminderSettings
 from app.modules.notifications.schemas import 推送令牌更新, 推送消息, 推送结果项
 from app.modules.notifications.service import 创建令牌, 删除渠道, 发送消息, 更新令牌, _加密配置, _校验公开HTTPS地址, _校验渠道配置, _响应成功, _构建请求, _发送单渠道, _解密配置, 重置令牌
 
@@ -390,11 +391,17 @@ class 推送服务测试(unittest.IsolatedAsyncioTestCase):
         channel_id = UUID("018f0000-0000-7000-8000-000000000005")
         token = 推送令牌(channel_ids=[str(channel_id)], default_channel_ids=[str(channel_id)], enabled=True)
         db = AsyncMock()
-        db.get.return_value = 推送渠道(id=channel_id)
+        todo = Todo(reminder_channel_ids=[str(channel_id)], reminders=None)
+        defaults = TodoReminderSettings(config={"channel_ids": [str(channel_id)]})
+        db.get.side_effect = [推送渠道(id=channel_id), defaults]
+        db.scalars.return_value = [todo]
         result = MagicMock()
         result.scalars.return_value.all.return_value = [token]
         db.execute.return_value = result
         await 删除渠道(db, channel_id)
+        self.assertIsNone(todo.reminder_channel_ids)
+        self.assertEqual(todo.reminders, [])
+        self.assertEqual(defaults.config["channel_ids"], [])
         self.assertEqual(token.channel_ids, [])
         self.assertEqual(token.default_channel_ids, [])
         self.assertFalse(token.enabled)

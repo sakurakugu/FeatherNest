@@ -36,6 +36,7 @@ import {
 import type { PushChannel, PushContentType, PushProvider, PushSendMode, PushToken, PushTokenCreated } from '../../types'
 import SendMode from '../components/发送模式设置.vue'
 import PhonePushDialog from '../components/手机推送设置弹窗.vue'
+import TodoReminderSettings from '../components/待办提醒设置.vue'
 import PushHistory from '../components/推送记录.vue'
 
 const channels = ref<PushChannel[]>([])
@@ -555,6 +556,7 @@ onMounted(reload)
         <p>{{ channels.length }} 个渠道 · {{ tokenRows.length }} 个调用令牌</p>
       </div>
       <div class="manager-head-actions">
+        <TodoReminderSettings :channels="channels" />
         <ElButton plain @click="sampleDialog = true">调用示例</ElButton>
         <ElButton
           v-if="activeTab === 'channels'"

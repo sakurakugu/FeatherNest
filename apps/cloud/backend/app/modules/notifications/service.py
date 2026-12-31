@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.modules.notifications.models import 推送渠道, 推送令牌, 推送记录
+from app.modules.todos.models import Todo, TodoReminderSettings
 from app.modules.notifications.phone import 发布手机消息, 读取手机设备, 更新手机设备
 from app.modules.notifications.schemas import (
     手机推送配置,
@@ -268,6 +269,17 @@ async def 删除渠道(db: AsyncSession, channel_id: UUID) -> None:
         token.default_channel_ids = [item for item in token.default_channel_ids if item != str(channel_id)]
         if not token.channel_ids:
             token.enabled = False
+    # 删除最后一个指定渠道时关闭该待办的提醒，避免改投其他默认渠道。
+    cid = str(channel_id)
+    todos = await db.scalars(select(Todo).where(Todo.reminder_channel_ids.contains([cid])).with_for_update())
+    for todo in todos:
+        todo.reminder_channel_ids = [value for value in todo.reminder_channel_ids or [] if value != cid] or None
+        if todo.reminder_channel_ids is None:
+            todo.reminders = []
+    defaults = await db.get(TodoReminderSettings, 1, with_for_update=True)
+    if defaults and cid in defaults.config["channel_ids"]:
+        ids = [value for value in defaults.config["channel_ids"] if value != cid]
+        defaults.config = {**defaults.config, "channel_ids": ids}
     await db.delete(channel)
 
 
@@ -420,6 +432,7 @@ async def 按模式发送(
     db: AsyncSession, channel_ids: list[UUID], mode: str, title: str, content: str,
     content_type: 推送文本类型 = "text", *, icon: 手机图标 | None = None,
     source: str, token_id: UUID | None = None, token_name: str | None = None, resend_of: UUID | None = None,
+    history_id: UUID | None = None,
 ) -> list[推送结果项]:
     """按配置顺序返回尝试结果，串行模式在首次成功后停止。"""
     if not channel_ids:
@@ -431,6 +444,8 @@ async def 按模式发送(
         source=source, token_id=token_id, token_name=token_name, resend_of=resend_of,
         channels=[{"id": str(cid), "name": by_id[cid].name if cid in by_id else ""} for cid in channel_ids],
     )
+    if history_id is not None:
+        record.id = history_id
     # 手机投递和订阅各用独立连接，发送前必须先提交正文。
     db.add(record)
     await db.commit()

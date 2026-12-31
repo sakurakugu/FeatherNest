@@ -68,6 +68,7 @@ import {
   visibleChannels,
   visibleTokenRows,
 } from './push-admin/helpers'
+import { TodoReminderSettings } from './push-admin/TodoReminderSettings'
 import { PhonePushSettings } from './push-admin/PhonePushSettings'
 import type {
   ChannelDraft,
@@ -926,6 +927,7 @@ export function PushManage() {
                   : '还没有推送渠道，点按「添加渠道」开始配置。'}
               </Label>
             ) : null}
+            <TodoReminderSettings channels={channels} />
             {filteredChannels.map(renderChannel)}
           </>
         ) : null}

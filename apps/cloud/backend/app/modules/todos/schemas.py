@@ -3,14 +3,69 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.todos.models import RecurrenceType, TodoStatus
 
 
-class TodoCreate(BaseModel):
+class ReminderRule(BaseModel):
+    """相对开始、截止时间的提醒，或指定时刻的一次性提醒。"""
+
+    model_config = ConfigDict(extra="forbid")
+    trigger_type: Literal["start", "end", "custom"]
+    offset_minutes: int = Field(default=0, ge=0, le=525600, description="提前分钟数，0 表示到点")
+    remind_at: AwareDatetime | None = Field(default=None, description="指定时间，需带时区，仅 custom 使用")
+
+    @model_validator(mode="after")
+    def validate_rule(self) -> "ReminderRule":
+        if self.trigger_type == "custom":
+            if self.remind_at is None or self.offset_minutes:
+                raise ValueError("指定时间提醒需要填写具体时刻，提前分钟数应为零")
+        elif self.remind_at is not None:
+            raise ValueError("开始和截止提醒仅需填写提前分钟数")
+        return self
+
+
+class ReminderSettings(BaseModel):
+    """全局待办提醒设置。"""
+
+    enabled: bool
+    default_offset_minutes: int = Field(ge=0, le=525600)
+    date_only_time: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    channel_ids: list[UUID]
+    send_mode: Literal["parallel", "sequential"]
+    grace_minutes: int = Field(ge=1, le=1440)
+    max_retries: int = Field(ge=0, le=3)
+
+
+class ReminderFields(BaseModel):
+    """待办的提醒偏好。"""
+
+    start_date_only: bool = Field(default=False, description="开始日期未指定时分")
+    end_date_only: bool = Field(default=False, description="截止日期未指定时分")
+    reminders: list[ReminderRule] | None = Field(
+        default=None, max_length=20, description="null 跟随全局截止提醒，空数组关闭，可设置多次开始、截止或指定时间提醒",
+    )
+    reminder_channel_ids: list[UUID] | None = Field(default=None, min_length=1, description="按顺序选择推送渠道，null 使用默认渠道")
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_dates(cls, value: Any) -> Any:
+        """MCP 和接口直接传入日期时，保留未指定时分的语义。"""
+        if not isinstance(value, dict):
+            return value
+        data = value.copy()
+        for key in ("start_date", "end_date"):
+            raw = data.get(key)
+            if isinstance(raw, str) and len(raw) == 10 and raw[4] == raw[7] == "-":
+                data.setdefault(key + "_only", True)
+        return data
+
+
+class TodoCreate(ReminderFields):
     """创建待办事项请求。"""
 
     title: str = Field(max_length=300)
@@ -48,7 +103,7 @@ class TodoCreate(BaseModel):
         return self
 
 
-class TodoUpdate(BaseModel):
+class TodoUpdate(ReminderFields):
     """更新待办事项请求。"""
 
     title: str | None = None
@@ -92,7 +147,7 @@ class TodoUpdate(BaseModel):
         return self
 
 
-class TodoRead(BaseModel):
+class TodoRead(ReminderFields):
     """待办事项数据响应。"""
 
     model_config = ConfigDict(from_attributes=True, json_schema_serialization_defaults_required=True)

@@ -202,6 +202,13 @@ export function trashRemainingText(deletedAt: string | null | undefined): string
   return '还剩' + days + '天删除'
 }
 
+export type ReminderDraft = {
+  type: 'start' | 'end' | 'custom'
+  minutes: string
+  date: string
+  time: string
+}
+
 export type TodoFormState = {
   id?: string
   status: TodoStatus
@@ -213,6 +220,8 @@ export type TodoFormState = {
   startTime: string
   endDate: string
   endTime: string
+  reminders: ReminderDraft[] | null
+  channelIds: string[]
   isPinned: boolean
   tags: string
   recurrenceType: RecurrenceType
@@ -232,6 +241,8 @@ export function newTodoForm(): TodoFormState {
     startTime: '',
     endDate: '',
     endTime: '',
+    reminders: null,
+    channelIds: [],
     isPinned: false,
     tags: '',
     recurrenceType: 'none',
@@ -252,9 +263,15 @@ export function todoToForm(todo: Todo): TodoFormState {
     importance: String(todo.importance),
     urgency: String(todo.urgency),
     startDate: start.date,
-    startTime: start.time,
+    startTime: todo.start_date_only ? '' : start.time,
     endDate: end.date,
-    endTime: end.time,
+    endTime: todo.end_date_only ? '' : end.time,
+    reminders: todo.reminders?.map(rule => ({
+      type: rule.trigger_type,
+      minutes: String(rule.offset_minutes ?? 0),
+      ...splitIsoDate(rule.remind_at),
+    })) ?? null,
+    channelIds: todo.reminder_channel_ids ?? [],
     isPinned: todo.is_pinned,
     tags: (todo.tags ?? []).join(','),
     recurrenceType: todo.recurrence_type,
@@ -287,6 +304,19 @@ export function buildTodoCreate(form: TodoFormState): TodoCreate {
     urgency: intField(form.urgency, 33, 0, 100),
     start_date: start,
     end_date: end,
+    start_date_only: !!start && !form.startTime.trim(),
+    end_date_only: !!end && !form.endTime.trim(),
+    reminders: form.reminders?.filter(rule => rule.type === 'custom' || (rule.type === 'start' ? start : end))
+      .map(rule => {
+        if (rule.type === 'custom') {
+          if (!rule.date.trim() || !rule.time.trim()) throw Error('请填写指定提醒的日期和时间')
+          return { trigger_type: rule.type, remind_at: combineDateTime(rule.date, rule.time) }
+        }
+        if (!/^[0-9]+$/.test(rule.minutes) || Number(rule.minutes) > 525600)
+          throw Error('提前分钟数应为 0 到 525600 的整数')
+        return { trigger_type: rule.type, offset_minutes: Number(rule.minutes) }
+      }) ?? null,
+    reminder_channel_ids: form.channelIds.length ? form.channelIds : null,
     is_pinned: form.isPinned,
     tags: parseTags(form.tags),
     recurrence_type: form.recurrenceType,
@@ -349,6 +379,9 @@ export function buildImportantPayload(form: ImportantFormState): TodoCreate {
     title: form.title.trim(),
     description: form.description.trim() || null,
     tags: [IMPORTANT_DAY_TAG],
+    reminders: form.id ? undefined : [],
+    start_date_only: form.dateType === 'start',
+    end_date_only: form.dateType === 'end',
     recurrence_type: form.recurrenceType,
     recurrence_interval: intField(form.recurrenceInterval, 1, 1, 365),
     recurrence_count: -1,
@@ -368,6 +401,10 @@ export type TodoTransferItem = {
   urgency: number
   start_date?: string
   end_date?: string
+  start_date_only?: boolean
+  end_date_only?: boolean
+  reminders?: Todo['reminders']
+  reminder_channel_ids?: string[] | null
   is_pinned: boolean
   tags: string[]
   recurrence_type: RecurrenceType
@@ -431,6 +468,10 @@ export function normalizeTransferItem(raw: unknown): TodoTransferItem | null {
     urgency: transferNumber(value.urgency, 33, 0, 100),
     start_date: transferDate(value.start_date),
     end_date: transferDate(value.end_date),
+    start_date_only: Boolean(value.start_date_only),
+    end_date_only: Boolean(value.end_date_only),
+    reminders: Array.isArray(value.reminders) ? value.reminders : null,
+    reminder_channel_ids: Array.isArray(value.reminder_channel_ids) ? value.reminder_channel_ids : null,
     is_pinned: Boolean(value.is_pinned),
     tags,
     recurrence_type: recurrenceType,
@@ -470,6 +511,10 @@ export function toTransferItem(todo: Todo): TodoTransferItem {
     urgency: todo.urgency,
     start_date: todo.start_date ?? undefined,
     end_date: todo.end_date ?? undefined,
+    start_date_only: todo.start_date_only,
+    end_date_only: todo.end_date_only,
+    reminders: todo.reminders,
+    reminder_channel_ids: todo.reminder_channel_ids,
     is_pinned: todo.is_pinned,
     tags: todo.tags ?? [],
     recurrence_type: todo.recurrence_type,
@@ -490,6 +535,10 @@ export function transferFingerprint(item: TodoTransferItem): string {
     urgency: item.urgency,
     start_date: transferDate(item.start_date) || '',
     end_date: transferDate(item.end_date) || '',
+    start_date_only: item.start_date_only ?? false,
+    end_date_only: item.end_date_only ?? false,
+    reminders: item.reminders ?? null,
+    reminder_channel_ids: item.reminder_channel_ids ?? null,
     is_pinned: item.is_pinned,
     tags: Array.from(new Set(item.tags.map((tag) => tag.trim()).filter(Boolean))).sort(),
     recurrence_type: item.recurrence_type,

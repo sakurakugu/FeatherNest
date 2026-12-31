@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderEditor from '../../components/待办提醒.vue'
 /* global HTMLInputElement */
 import {
   ArrowLeft,
@@ -741,6 +742,9 @@ async function 保存重要日() {
     title: 表单.title,
     description: 表单.description || undefined,
     tags: ['重要日'],
+    reminders: 正在编辑重要日.value ? undefined : [],
+    start_date_only: true,
+    end_date_only: true,
     recurrence_type: 表单.recurrence_type,
     recurrence_interval: 表单.recurrence_interval,
     recurrence_count: -1,
@@ -750,8 +754,8 @@ async function 保存重要日() {
   }
 
   const 负载: TodoCreateParams | TodoUpdateParams = 表单.dateType === 'countup'
-    ? { ...基础负载, start_date: 表单.date.toISOString(), end_date: undefined }
-    : { ...基础负载, start_date: undefined, end_date: 表单.date.toISOString() }
+    ? { ...基础负载, start_date: 表单.date.toISOString(), end_date: null }
+    : { ...基础负载, start_date: null, end_date: 表单.date.toISOString() }
 
   保存中.value = true
   try {
@@ -1713,6 +1717,14 @@ const 弹窗标题 = computed(() => (editingTodo.value ? '编辑待办' : '新�
               </div>
             </div>
           </ElFormItem>
+
+          <ReminderEditor
+            v-model:rules="稳定表单.reminders"
+            v-model:channels="稳定表单.reminder_channel_ids"
+            :has-start="!!稳定表单.start_date"
+            :has-end="!!稳定表单.end_date"
+            :date-only="!稳定表单.end_time"
+          />
 
           <ElFormItem label="标签">
             <TagInlineInput

@@ -21,6 +21,7 @@ from app.modules.system.ssg import 启动SSG定时任务, 停止SSG定时任务
 from app.modules.scheduled_tasks.scheduler import 启动定时任务, 停止定时任务
 from app.modules.notifications.service import 确保手机渠道
 from app.modules.notifications.history import 定期清理推送记录
+from app.modules.todos.reminders import 待办提醒循环
 from app.modules.users.seed import 首次创建用户
 from app.shared.db.session import async_session_factory, engine
 from app.shared.storage.client import 确保存储桶存在
@@ -49,11 +50,15 @@ async def lifespan(_app):
     启动定时任务()
     启动SSG定时任务()
 
+    reminder_task = asyncio.create_task(待办提醒循环())
     git_task = asyncio.create_task(后台归档())
     history_task = asyncio.create_task(定期清理推送记录())
     try:
         yield
     finally:
+        reminder_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await reminder_task
         history_task.cancel()
         git_task.cancel()
         with suppress(asyncio.CancelledError):

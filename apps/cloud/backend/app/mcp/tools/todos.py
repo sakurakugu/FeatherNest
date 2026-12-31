@@ -153,6 +153,7 @@ async def _处理待办完成动作(
     before_todo = await get_todo_or_404(db, context.user, body.todo_id)
     before = _待办读取(before_todo)
 
+    actual_occurred_on: date | None
     if body.action == "complete":
         actual_occurred_on = body.occurred_on or _local_today()
         args["occurred_on"] = actual_occurred_on.isoformat()
@@ -243,7 +244,7 @@ async def todos_manage(args: dict[str, Any], context: MCP调用上下文) -> dic
     MCP工具定义(
         name="todos.create",
         module="todos",
-        description="为当前用户创建一条待办。",
+        description="创建待办。reminders 可指定多次提醒，省略时跟随全局截止提醒，空数组关闭。",
         input_schema=TodoCreate.model_json_schema(),
         permission="full",
         handler=todos_create,
@@ -253,7 +254,7 @@ async def todos_manage(args: dict[str, Any], context: MCP调用上下文) -> dic
     MCP工具定义(
         name="todos.update",
         module="todos",
-        description="更新当前用户待办：action=update 普通更新字段；action=complete 完成待办；action=uncomplete 撤销完成记录。complete/uncomplete 可指定 occurred_on，且只接受 todo_id 与该参数。",
+        description="更新当前用户待办：action=update 更新字段和提醒规则；action=complete 完成待办；action=uncomplete 撤销完成记录。complete/uncomplete 可指定 occurred_on，且只接受 todo_id 与该参数。",
         input_schema=待办更新参数.model_json_schema(),
         permission="full",
         handler=todos_update,

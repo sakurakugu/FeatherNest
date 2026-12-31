@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Alert, NativeModules, Pressable, Share, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Choices, Label, Sheet } from '../parts'
+import { ReminderEditor } from './ReminderEditor'
 import { Button, Field, styles as s } from '../ui'
 import {
   parseTags,
@@ -127,6 +128,7 @@ export function TodoFormSheet({
           onChangeText={(endTime) => set({ endTime })}
         />
       </View>
+      <ReminderEditor form={form} set={set} />
       <Label>标签（用逗号分隔）</Label>
       <Field
         placeholder="标签，用逗号分隔"

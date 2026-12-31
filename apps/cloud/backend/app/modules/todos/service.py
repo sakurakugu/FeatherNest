@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.shared.db.sorting import 中文自然排序
 from app.modules.users.models import 用户
+from app.modules.notifications.models import 推送渠道
 from app.modules.todos.models import RecurrenceType, Todo, TodoCompletionEvent, TodoStatus, TodoTag, TodoTagRelation
 from app.modules.todos.schemas import TodoCreate, TodoTagRead, TodoUpdate
 from app.integrations.holiday.service import 最大向后查找天数, 是否工作日, 是否节假日
@@ -357,10 +358,54 @@ def _重置待办完成状态(todo: Todo) -> None:
     todo.progress_reset_at = None
 
 
+async def 校验提醒渠道(db: AsyncSession, ids: list[UUID]) -> None:
+    """按用户选择的顺序发送，同一渠道只能出现一次。"""
+    if ids:
+        available = await db.scalars(select(推送渠道.id).where(推送渠道.id.in_(ids)))
+        if len(available.all()) != len(ids):
+            raise HTTPException(422, "提醒渠道不存在或重复，请重新选择")
+
+
+async def _设置提醒(db: AsyncSession, todo: Todo, body: TodoCreate | TodoUpdate) -> None:
+    for field in ("start_date", "end_date"):
+        flag = f"{field}_only"
+        if field in body.model_fields_set and flag not in body.model_fields_set:
+            setattr(todo, flag, False)
+        value = getattr(todo, field)
+        if value is None:
+            setattr(todo, flag, False)
+        elif field in body.model_fields_set or flag in body.model_fields_set:
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=_local_timezone())
+            if getattr(todo, flag):
+                # 全天截止覆盖当天，避免同日有开始时间时被判为时间倒置。
+                clock = time.min if field == "start_date" else time(23, 59, 59)
+                value = datetime.combine(_to_local(value).date(), clock, tzinfo=_local_timezone())
+            setattr(todo, field, value)
+    if todo.start_date and todo.end_date and todo.end_date < todo.start_date:
+        raise HTTPException(422, "截止时间不能早于开始时间")
+
+    if "reminder_channel_ids" in body.model_fields_set:
+        ids = body.reminder_channel_ids
+        if ids:
+            await 校验提醒渠道(db, ids)
+        todo.reminder_channel_ids = [str(value) for value in ids] if ids else None
+    if "reminders" in body.model_fields_set:
+        todo.reminders = body.model_dump(mode="json", include={"reminders"})["reminders"]
+    if todo.reminders:
+        # 清空日期时一起撤销依赖该日期的提醒，保留独立指定的时刻。
+        rules = [
+            rule for rule in todo.reminders
+            if rule["trigger_type"] == "custom" or getattr(todo, rule["trigger_type"] + "_date")
+        ]
+        if len(rules) != len(todo.reminders) and "reminders" in body.model_fields_set:
+            raise HTTPException(422, "请先填写提醒对应的开始或截止日期")
+        todo.reminders = rules
+
+
 def _应用更新载荷(todo: Todo, body: TodoUpdate) -> None:
     """将更新请求应用到待办对象。"""
-    data = body.model_dump(exclude_unset=True)
-    data.pop("tags", None)
+    data = body.model_dump(exclude_unset=True, exclude={"tags", "reminders", "reminder_channel_ids"})
     recurrence_type = data.get("recurrence_type", todo.recurrence_type)
     recurrence_interval = data.get("recurrence_interval", todo.recurrence_interval)
     recurrence_count = data.get("recurrence_count", todo.recurrence_count)
@@ -411,14 +456,14 @@ async def list_todos(
 
     sort_column = getattr(Todo, sort_by, Todo.created_at)
     if sort_by == "title":
-        sort_column = 中文自然排序(sort_column)
+        sort_column = 中文自然排序(Todo.title)
     if sort_desc:
         query = query.order_by(desc(Todo.is_pinned), desc(sort_column), desc(Todo.created_at), Todo.id.asc())
     else:
         query = query.order_by(desc(Todo.is_pinned), asc(sort_column), asc(Todo.created_at), Todo.id.asc())
 
     result = await db.execute(query)
-    todos = list(result.scalars().all())
+    todos: list[Todo] = list(result.scalars().all())
     await _刷新待办们重复状态(db, todos)
     if status:
         return [todo for todo in todos if todo.status.value == status]
@@ -491,12 +536,15 @@ async def create_todo(db: AsyncSession, user: 用户, body: TodoCreate) -> Todo:
         urgency=body.urgency,
         start_date=body.start_date,
         end_date=body.end_date,
+        start_date_only=body.start_date_only,
+        end_date_only=body.end_date_only,
         is_pinned=body.is_pinned,
         recurrence_type=_解析重复类型(recurrence_type),
         recurrence_interval=recurrence_interval,
         recurrence_count=recurrence_count,
         times_per_interval=times_per_interval,
     )
+    await _设置提醒(db, todo, body)
     db.add(todo)
     await db.flush()
     await _sync_todo_tags(db, todo, body.tags)
@@ -508,6 +556,7 @@ async def update_todo(db: AsyncSession, user: 用户, todo_id: str, body: TodoUp
     """更新待办事项。"""
     todo = await get_todo_or_404(db, user, todo_id)
     _应用更新载荷(todo, body)
+    await _设置提醒(db, todo, body)
     if "tags" in body.model_fields_set:
         await _sync_todo_tags(db, todo, body.tags)
     await db.flush()
