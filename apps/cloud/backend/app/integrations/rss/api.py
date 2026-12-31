@@ -9,6 +9,7 @@ from starlette.responses import Response
 from app.integrations.rss.service import 构建Atom_XML, 构建RSS_XML
 from app.modules.feed.schemas import FeedItemRead
 from app.modules.feed.service import 列出Feed条目
+from app.modules.system.service import 读取站点作者名
 from app.shared.db.session import get_db
 
 router = APIRouter(prefix="/rss.xml", tags=["rss"])
@@ -41,5 +42,5 @@ async def rss_feed(db: AsyncSession = Depends(get_db)) -> Response:
 async def atom_feed(db: AsyncSession = Depends(get_db)) -> Response:
     """获取 Atom 1.0 订阅（仅公开文章）。"""
     items = await 读取最新订阅条目(db)
-    xml = 构建Atom_XML(items)
+    xml = 构建Atom_XML(items, author_name=await 读取站点作者名(db))
     return Response(content=xml, media_type="application/atom+xml; charset=utf-8")

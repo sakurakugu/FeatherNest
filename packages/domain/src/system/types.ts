@@ -1,4 +1,9 @@
+/** 站点作者名（昵称）默认值：公开设置未返回时的兜底。 */
+export const DEFAULT_SITE_AUTHOR = 'Sakurakugu'
+
 export interface PublicSettings {
+  /** 站点作者名（昵称），后台可配置，不跟随登录用户名。 */
+  site_author: string
   comments_enabled: boolean
   comments_hidden: boolean
   tools_enabled: boolean
@@ -6,6 +11,7 @@ export interface PublicSettings {
 }
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
+  site_author: DEFAULT_SITE_AUTHOR,
   comments_enabled: false,
   comments_hidden: true,
   tools_enabled: false,

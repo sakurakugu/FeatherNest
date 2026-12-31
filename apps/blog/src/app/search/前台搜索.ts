@@ -220,7 +220,8 @@ async function 搜索关于我(关键词: string, 数量: number): Promise<搜�
   const profile = await 获取站点主人资料()
   const 关于内容 = profile?.about || ''
   const 查询 = 关键词.toLowerCase()
-  const 匹配 = 关键词匹配(['关于我', 关于内容, profile?.username], 查询)
+  // 登录用户名不参与前台展示与搜索，这里只匹配页面标题和“关于我”正文。
+  const 匹配 = 关键词匹配(['关于我', 关于内容], 查询)
   const items: 搜索结果项[] = 匹配
     ? [{
         id: 'about-me',

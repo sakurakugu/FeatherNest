@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
-import { 使用认证存储 } from '@feathernest/domain/auth'
+import { DEFAULT_SITE_AUTHOR, 使用设置存储 } from '@feathernest/domain/system'
 import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
 import { ElButton, ElCard, ElInput, ElMessage, ElPopconfirm, ElSkeleton, ElSpace } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -31,7 +31,7 @@ const emit = defineEmits<{
   saved: []
 }>()
 
-const auth = 使用认证存储()
+const 设置 = 使用设置存储()
 const momentStore = 使用动态存储()
 const route = useRoute()
 const router = useRouter()
@@ -53,7 +53,8 @@ const momentImagesUploading = ref(false)
 const momentImagesExpanded = ref(false)
 const 动态图片上限 = 20
 
-const avatarText = computed(() => (auth.user?.username || '你').slice(0, 1).toUpperCase())
+// 头像兜底文字取站点作者名，不展示登录用户名，与公开动态卡片保持一致。
+const avatarText = computed(() => (设置.settings.site_author?.trim() || DEFAULT_SITE_AUTHOR).slice(0, 1).toUpperCase() || '你')
 const isOverLimit = computed(() => draftForm.value.content.length > 1000)
 const currentMomentDraftId = computed(() => momentStore.draft?.id || '')
 const 文章编辑页路径 = computed(() => (route.path.startsWith('/admin') ? '/admin/articles/edit' : '/articles/edit'))

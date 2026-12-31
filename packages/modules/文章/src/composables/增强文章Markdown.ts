@@ -18,6 +18,18 @@ const RETRY_DELAY = 1000
 const 已注册Mermaid容器 = new Set<HTMLElement>()
 const 标签页尺寸观察器 = new Map<HTMLElement, ResizeObserver>()
 
+/** Mermaid 工具栏按钮的矢量图标，替代 + / − / ↺ / ✕ / ⛶ 字符。 */
+function 创建Mermaid图标(路径: string) {
+  return `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${路径}</svg>`
+}
+const Mermaid工具栏图标 = {
+  放大: 创建Mermaid图标('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+  缩小: 创建Mermaid图标('<path d="M5 12h14"/>'),
+  重置: 创建Mermaid图标('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  关闭: 创建Mermaid图标('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  全屏: 创建Mermaid图标('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>'),
+}
+
 function hasThemeChanged() {
   const isDark = document.documentElement.classList.contains('dark')
   const newTheme = isDark ? 'dark' : 'default'
@@ -127,17 +139,19 @@ function openFullscreen(container: HTMLElement) {
   }
 
   const fsButtons = [
-    { label: '+', title: '放大', action: () => fsInstance?.zoomIn() },
-    { label: '−', title: '缩小', action: () => fsInstance?.zoomOut() },
-    { label: '↺', title: '重置', action: () => { fsInstance?.resetZoom(); fsInstance?.resetPan(); fsInstance?.center() } },
-    { label: '✕', title: '关闭', action: closeOverlay },
+    { icon: Mermaid工具栏图标.放大, title: '放大', action: () => fsInstance?.zoomIn() },
+    { icon: Mermaid工具栏图标.缩小, title: '缩小', action: () => fsInstance?.zoomOut() },
+    { icon: Mermaid工具栏图标.重置, title: '重置', action: () => { fsInstance?.resetZoom(); fsInstance?.resetPan(); fsInstance?.center() } },
+    { icon: Mermaid工具栏图标.关闭, title: '关闭', action: closeOverlay },
   ]
 
   fsButtons.forEach((btn) => {
     const button = document.createElement('button')
+    button.type = 'button'
     button.className = 'mermaid-ctrl-btn'
-    button.textContent = btn.label
+    button.innerHTML = btn.icon
     button.title = btn.title
+    button.setAttribute('aria-label', btn.title)
     button.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -208,16 +222,18 @@ function initPanZoom(containers: Iterable<HTMLElement>) {
         const controls = document.createElement('div')
         controls.className = 'mermaid-controls'
         const buttons = [
-          { label: '+', title: '放大', action: () => panZoomInstance.zoomIn() },
-          { label: '−', title: '缩小', action: () => panZoomInstance.zoomOut() },
-          { label: '↺', title: '重置', action: () => { panZoomInstance.resetZoom(); panZoomInstance.resetPan(); panZoomInstance.center() } },
-          { label: '⛶', title: '全屏', action: () => openFullscreen(container as HTMLElement) },
+          { icon: Mermaid工具栏图标.放大, title: '放大', action: () => panZoomInstance.zoomIn() },
+          { icon: Mermaid工具栏图标.缩小, title: '缩小', action: () => panZoomInstance.zoomOut() },
+          { icon: Mermaid工具栏图标.重置, title: '重置', action: () => { panZoomInstance.resetZoom(); panZoomInstance.resetPan(); panZoomInstance.center() } },
+          { icon: Mermaid工具栏图标.全屏, title: '全屏', action: () => openFullscreen(container as HTMLElement) },
         ]
         buttons.forEach((btn) => {
           const b = document.createElement('button')
+          b.type = 'button'
           b.className = 'mermaid-ctrl-btn'
-          b.textContent = btn.label
+          b.innerHTML = btn.icon
           b.title = btn.title
+          b.setAttribute('aria-label', btn.title)
           b.addEventListener('click', (e) => {
             e.preventDefault()
             e.stopPropagation()

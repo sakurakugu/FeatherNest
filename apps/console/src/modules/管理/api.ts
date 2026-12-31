@@ -85,6 +85,7 @@ export async function 更新管理设置(
   payload: Partial<
     Pick<
       AdminSettings,
+      | 'site_author'
       | 'comments_enabled'
       | 'comments_hidden'
       | 'comments_require_approval'

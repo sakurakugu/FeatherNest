@@ -6,6 +6,7 @@ import type { Session } from '../cloud'
 import { styles as s } from '../ui'
 import { Label } from '../parts'
 import { formatDateTime, formatWordCount, imageSource, resolveAssetUrl } from './common'
+import { useSiteAuthor } from '../useSiteAuthor'
 
 type Block =
   | { key: number; kind: 'heading'; level: number; text: string }
@@ -90,6 +91,7 @@ function sourceHref(value: string | null | undefined): string | null {
 /** 文章简化预览：支持图片鉴权加载，不追求完整排版。 */
 export function ArticlePreview({ article, session }: { article: ArticleRecord; session: Session }) {
   const { colors: c } = useTheme()
+  const siteAuthorName = useSiteAuthor()
   const blocks = useMemo(() => parseMarkdown(article.content ?? ''), [article.content])
   const coverRaw = (article.cover_url ?? '').trim()
   const cover =
@@ -108,7 +110,7 @@ export function ArticlePreview({ article, session }: { article: ArticleRecord; s
         {formatWordCount(article.word_count)}
       </Label>
       <Label>
-        {article.author_name || article.author?.username || '未知作者'} · {formatDateTime(date)}
+        {article.author_name?.trim() || siteAuthorName} · {formatDateTime(date)}
       </Label>
       {article.tags.length > 0 ? (
         <Label>{'标签：' + article.tags.map((tag) => tag.name).join('、')}</Label>

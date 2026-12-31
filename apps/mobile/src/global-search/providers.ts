@@ -22,6 +22,7 @@ import type {
 } from '../../../../packages/modules/博客/src/friend-links/types'
 import type { paths } from '../../../../packages/api/src/generated/system'
 import type { ScriptTask } from '../scheduled-tasks/types'
+import { getSiteAuthor } from '../siteProfile.ts'
 import { 书签导航配置 } from './data/booknavConfig.ts'
 import { 项目列表, 项目状态元信息 } from './data/projectsConfig.ts'
 import {
@@ -64,7 +65,7 @@ type VisitorRecord = NonNullable<VisitorListResponse['items']>[number]
 type MaterialListResponse =
   paths['/materials']['get']['responses'][200]['content']['application/json']
 type MaterialRecord = MaterialListResponse['items'][number]
-type OwnerProfile = { id: string; username: string; about?: string | null; created_at?: string }
+type OwnerProfile = { id: string; about?: string | null; created_at?: string }
 
 type BlogManageItem = {
   id: string
@@ -879,7 +880,8 @@ async function searchAbout(
 ): Promise<ProviderResult> {
   const profile = await api<OwnerProfile | null>('/users/owner')
   if (!profile) return { total: 0, items: [] }
-  const matched = textMatches(['关于我', profile.about || '', profile.username || ''], keyword)
+  // 登录用户名不参与前台展示与搜索，只匹配站点的“关于我”内容。
+  const matched = textMatches(['关于我', profile.about || ''], keyword)
   if (!matched) return { total: 0, items: [] }
   const items: SearchResultItem[] = [
     {
@@ -888,7 +890,7 @@ async function searchAbout(
       excerpt: digest(profile.about, 110) || '关于我',
       badge: '页面',
       details: compact([
-        row('用户名', profile.username),
+        row('作者', getSiteAuthor()),
         row('创建时间', profile.created_at ? formatDateTime(profile.created_at) : null),
       ]),
     },

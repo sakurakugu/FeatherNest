@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.modules.comments.models import 评论状态
 from app.modules.comments.service import (
@@ -30,8 +31,13 @@ from app.modules.comments.service import (
     校验评论内容,
     校验评论昵称,
 )
-from app.modules.system.models import SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL, 系统设置
+from app.modules.system.models import (
+    SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL,
+    SYSTEM_SETTING_SITE_AUTHOR,
+    系统设置,
+)
 from app.modules.system.schemas import 公开系统设置信息, 系统设置信息, 系统设置更新
+from app.modules.system.service import 读取站点作者名
 
 
 class 评论挂载规则测试(unittest.TestCase):
@@ -234,6 +240,19 @@ class 评论审核设置测试(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(系统设置更新().comments_require_approval)
         # 公开设置接口不能暴露审核开关。
         self.assertNotIn("comments_require_approval", 公开系统设置信息.model_fields)
+
+    def test_站点作者名设置默认值与校验(self) -> None:
+        self.assertEqual(系统设置信息().site_author, "Sakurakugu")
+        self.assertEqual(公开系统设置信息().site_author, "Sakurakugu")
+        self.assertEqual(系统设置更新(site_author="  小羽  ").site_author, "小羽")
+        self.assertIsNone(系统设置更新().site_author)
+        with self.assertRaises(ValidationError):
+            系统设置更新(site_author="   ")
+
+    async def test_读取站点作者名默认值与配置值(self) -> None:
+        self.assertEqual(await 读取站点作者名(self.假数据库(None)), "Sakurakugu")  # type: ignore[arg-type]
+        配置 = 系统设置(key=SYSTEM_SETTING_SITE_AUTHOR, str_value="  小羽  ")
+        self.assertEqual(await 读取站点作者名(self.假数据库(配置)), "小羽")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

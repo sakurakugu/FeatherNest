@@ -252,11 +252,22 @@ async def 处理目录浏览(
     path_text = "/" + "/".join(segments) if segments else "/"
     parent_href = 构建Href(request, segments[:-1], is_collection=True) if segments else None
 
+    # 目录页内联 SVG 图标，避免用 emoji 充当文件夹、文件与返回上级图标。
+    svg_open = (
+        '<svg class="icon" viewBox="0 0 24 24" width="15" height="15" fill="none" '
+        'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+        'stroke-linejoin="round" aria-hidden="true">'
+    )
+    图标: dict[str, str] = {
+        "folder": svg_open + '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>',
+        "file": svg_open + '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/></svg>',
+        "up": svg_open + '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
+    }
     rows: list[str] = []
     if parent_href is not None:
         rows.append(
             '<tr class="parent-row">'
-            f'<td><a href="{html.escape(parent_href, quote=True)}">⬆ 上一级</a></td>'
+            f'<td><a href="{html.escape(parent_href, quote=True)}">{图标["up"]}上一级</a></td>'
             "<td>-</td><td>-</td></tr>"
         )
     for entry in children:
@@ -265,16 +276,16 @@ async def 处理目录浏览(
             name = entry.folder.name
             size_text = "-"
             updated_text = 格式化目录时间(entry.folder.updated_at or entry.folder.created_at)
-            icon = "📁"
+            icon = 图标["folder"]
         elif entry.file is not None:
             name = entry.file.original_name
             size_text = 格式化文件大小(entry.file.size)
             updated_text = 格式化目录时间(entry.file.updated_at or entry.file.created_at)
-            icon = "📄"
+            icon = 图标["file"]
         else:
             continue
         rows.append(
-            f'<tr><td><span class="icon">{icon}</span>'
+            f'<tr><td>{icon}'
             f'<a href="{html.escape(href, quote=True)}">{html.escape(name)}</a></td>'
             f'<td class="muted">{html.escape(size_text)}</td>'
             f'<td class="muted">{html.escape(updated_text)}</td></tr>'
@@ -363,7 +374,7 @@ a {{
   text-decoration: none;
 }}
 a:hover {{ text-decoration: underline; }}
-.icon {{ margin-right: 6px; }}
+.icon {{ display: inline-block; width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; color: var(--muted); }}
 .muted {{ color: var(--muted); }}
 .empty {{ color: var(--muted); text-align: center; padding: 28px 14px; }}
 </style>

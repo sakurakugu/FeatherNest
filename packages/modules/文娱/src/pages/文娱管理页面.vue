@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { Icon } from '@iconify/vue'
 import {
   Connection,
   Delete,
   Download,
+  Film,
   Filter,
   Hide,
   Link,
   Plus,
   RefreshLeft,
+  Remove,
   Search,
   Star,
   Upload,
@@ -1475,7 +1478,7 @@ onBeforeUnmount(() => {
                     referrerpolicy="no-referrer"
                   />
                 </button>
-                <span v-else class="media-cover media-cover--empty">📖</span>
+                <ElIcon v-else class="media-cover media-cover--empty"><Film /></ElIcon>
                 <div class="media-title-meta">
                   <button
                     type="button"
@@ -1661,7 +1664,7 @@ onBeforeUnmount(() => {
                 loading="lazy"
                 referrerpolicy="no-referrer"
               />
-              <span v-else class="media-card__image media-card__image--empty">📖</span>
+              <ElIcon v-else class="media-card__image media-card__image--empty"><Film /></ElIcon>
               <span
                 class="media-card__status"
                 :style="{ backgroundColor: 状态徽标颜色[作品.status] }"
@@ -1877,7 +1880,7 @@ onBeforeUnmount(() => {
                     class="media-rating-editor__icon-button"
                     @click="选择表单评分(null)"
                   >
-                    ∅
+                    <ElIcon><Remove /></ElIcon>
                   </ElButton>
                 </ElTooltip>
                 <ElTooltip content="雷区" placement="top">
@@ -1888,7 +1891,7 @@ onBeforeUnmount(() => {
                     class="media-rating-editor__icon-button"
                     @click="选择表单评分(1)"
                   >
-                    💣
+                    <Icon icon="mdi:bomb" />
                   </ElButton>
                 </ElTooltip>
                 <ElTooltip content="粪作" placement="top">
@@ -1899,7 +1902,7 @@ onBeforeUnmount(() => {
                     class="media-rating-editor__icon-button"
                     @click="选择表单评分(2)"
                   >
-                    💩
+                    <Icon icon="mdi:emoticon-poop" />
                   </ElButton>
                 </ElTooltip>
                 <ElTooltip content="0 星" placement="top">
@@ -2582,7 +2585,8 @@ onBeforeUnmount(() => {
   font-size: 14px;
 }
 
-.media-rating-editor__icon-button :deep(.el-icon) {
+.media-rating-editor__icon-button :deep(.el-icon),
+.media-rating-editor__icon-button :deep(.iconify) {
   font-size: 13px;
 }
 

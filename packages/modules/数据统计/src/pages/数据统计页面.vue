@@ -10,7 +10,8 @@ import {
 import { 使用待办存储 } from '@feathernest/domain/todos'
 import { TodoHeatmap } from '@feathernest/module-todos'
 import { RefreshButton, 格式化短日期, 格式化完整时间, 补足刷新时长 } from '@feathernest/ui'
-import { ElAlert, ElSkeleton } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
+import { ElAlert, ElIcon, ElSkeleton } from 'element-plus'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -255,7 +256,8 @@ onMounted(() => {
     <header class="manager-head">
       <div>
         <button v-if="showBack" class="manager-back" type="button" @click="router.push(backTo)">
-          ← 返回
+          <ElIcon><ArrowLeft /></ElIcon>
+          <span>返回</span>
         </button>
         <h1>数据统计</h1>
         <p>

@@ -1,5 +1,5 @@
-/** 博客公开展示的作者名，固定为站点名，不跟随登录账号用户名。 */
-export const 站点作者名 = 'Sakurakugu'
+/** 站点作者名（昵称）默认值：公开设置未返回 site_author 时的兜底，不跟随登录账号用户名。 */
+export const 默认站点作者名 = 'Sakurakugu'
 
 /** 单个域名的 ICP 备案信息。 */
 export interface 站点备案信息 {

@@ -18,7 +18,8 @@ import {
 import { ContentPagination } from '@feathernest/module-blog'
 import { BlogCommentsPanel } from '@feathernest/module-blog/widgets'
 import { ContentTabs, type ContentTabItem } from '@feathernest/ui'
-import { ElEmpty } from 'element-plus'
+import { ElEmpty, ElIcon } from 'element-plus'
+import { Film } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 格式化站点中文日期时间带秒 } from '@feathernest/domain/site-config'
@@ -281,7 +282,7 @@ onMounted(() => {
               decoding="async"
               referrerpolicy="no-referrer"
             >
-            <div v-else class="media-card__image media-card__image--empty">📖</div>
+            <ElIcon v-else class="media-card__image media-card__image--empty"><Film /></ElIcon>
 
             <div class="media-card__status" :style="{ backgroundColor: 获取状态徽标颜色(item.status) }">
               {{ 获取文娱状态标签(item.media_type, item.status) }}

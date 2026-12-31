@@ -43,10 +43,11 @@ export function 获取评分展示(rating: number): 评分展示模型 {
   if (等级 === 1) {
     return {
       type: 'danger',
-      icon: '💣',
+      // icon 保存 Iconify 图标名，供评分展示组件按图标渲染。
+      icon: 'mdi:bomb',
       label: '雷区',
       levelText,
-      summaryText: `${levelText} · 💣 雷区`,
+      summaryText: `${levelText} · 雷区`,
       starValue: 0,
       starStates: 构建星位状态(0),
     }
@@ -55,10 +56,10 @@ export function 获取评分展示(rating: number): 评分展示模型 {
   if (等级 === 2) {
     return {
       type: 'trash',
-      icon: '💩',
+      icon: 'mdi:emoticon-poop',
       label: '粪作',
       levelText,
-      summaryText: `${levelText} · 💩 粪作`,
+      summaryText: `${levelText} · 粪作`,
       starValue: 0,
       starStates: 构建星位状态(0),
     }
@@ -69,7 +70,7 @@ export function 获取评分展示(rating: number): 评分展示模型 {
 
   return {
     type: 'stars',
-    icon: starValue > 0 ? '★' : '☆',
+    icon: starValue > 0 ? 'mdi:star' : 'mdi:star-outline',
     label,
     levelText,
     summaryText: `${levelText} · ${label}`,
@@ -80,5 +81,5 @@ export function 获取评分展示(rating: number): 评分展示模型 {
 
 export function 获取评分选项标签(rating: number) {
   const 展示 = 获取评分展示(rating)
-  return `${展示.levelText} · ${展示.icon} ${展示.label}`
+  return `${展示.levelText} · ${展示.label}`
 }

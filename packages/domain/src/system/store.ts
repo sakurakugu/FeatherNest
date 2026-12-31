@@ -8,6 +8,9 @@ export const 使用设置存储 = defineStore('settings', () => {
   const loaded = ref(false)
   let fetchTask: Promise<void> | null = null
 
+  const siteAuthor = computed(
+    () => settings.value.site_author?.trim() || DEFAULT_PUBLIC_SETTINGS.site_author,
+  )
   const commentsEnabled = computed(() => settings.value.comments_enabled !== false)
   const commentsHidden = computed(() => settings.value.comments_hidden === true)
   const toolsEnabled = computed(() => settings.value.tools_enabled !== false)
@@ -46,6 +49,7 @@ export const 使用设置存储 = defineStore('settings', () => {
   return {
     settings,
     loaded,
+    siteAuthor,
     commentsEnabled,
     commentsHidden,
     toolsEnabled,

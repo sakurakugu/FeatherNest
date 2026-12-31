@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  ArrowLeft,
   Delete,
   Filter,
   Plus,
@@ -961,7 +962,8 @@ watch(showDialog, (visible) => {
           type="button"
           @click="router.push(props.backTo)"
         >
-          ← 返回
+          <ElIcon><ArrowLeft /></ElIcon>
+          <span>返回</span>
         </button>
         <h1>{{ 页头标题 }}</h1>
         <p>{{ 页头统计 }}</p>

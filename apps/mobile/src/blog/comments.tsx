@@ -13,9 +13,9 @@ import type {
   CommentView,
 } from '../../../../packages/modules/博客/src/comments/types'
 import { errorText, qs, relativeTime, type CommentVisibilityMode } from './helpers'
+import { useSiteAuthor } from '../useSiteAuthor'
 
 const PAGE_SIZE = 10
-const ADMIN_NICKNAME = 'Sakurakugu'
 const MAX_LENGTH = 2000
 
 export type CommentsPanelProps = {
@@ -40,6 +40,7 @@ export function CommentsPanel({ path, title, visibility }: CommentsPanelProps) {
 
 function ActiveComments({ path, title }: { path: string; title: string }) {
   const { colors: c } = useTheme()
+  const adminNickname = useSiteAuthor()
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<CommentSort>('newest')
   const [text, setText] = useState('')
@@ -128,7 +129,7 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
 
   // 站长登录时使用站长身份直接通过审核；游客需要填写昵称和可选邮箱。
   function identityOrWarn(): { nickname: string; email: string | null } | null {
-    if (signedIn) return { nickname: ADMIN_NICKNAME, email: null }
+    if (signedIn) return { nickname: adminNickname, email: null }
     const name = nickname.trim()
     if (!name) {
       Alert.alert('请填写昵称', '游客评论需要先填写昵称。')
@@ -243,7 +244,7 @@ function ActiveComments({ path, title }: { path: string; title: string }) {
       <Label>分享你的想法，与大家交流讨论</Label>
       <Label>共 {data?.total ?? 0} 条评论</Label>
       {signedIn ? (
-        <Label>以站长身份评论（{ADMIN_NICKNAME}）</Label>
+        <Label>以站长身份评论（{adminNickname}）</Label>
       ) : (
         <>
           <Field

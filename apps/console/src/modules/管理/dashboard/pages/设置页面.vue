@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { 使用设置存储 } from '@feathernest/domain/system'
+import { DEFAULT_SITE_AUTHOR, 使用设置存储 } from '@feathernest/domain/system'
 import { MusicSettingsPage } from '@feathernest/module-music/admin'
 import { RefreshButton, 补足刷新时长 } from '@feathernest/ui'
 import '@feathernest/ui/styles/manager.css'
-import BackupSettingsPanel from '../components/数据备份面板.vue'
 import {
   ElAlert,
   ElButton,
@@ -34,6 +33,7 @@ import type {
   SSGStatus,
   SSGUpdateMode,
 } from '../../types'
+import BackupSettingsPanel from '../components/数据备份面板.vue'
 
 const settingsStore = 使用设置存储()
 const loading = ref(true)
@@ -46,6 +46,8 @@ const commentsRequireApproval = ref(true)
 const toolsEnabled = ref(true)
 const aiChatEnabled = ref(false)
 const feedShowUnpublished = ref(false)
+const siteAuthor = ref(DEFAULT_SITE_AUTHOR)
+const siteAuthorDraft = ref(DEFAULT_SITE_AUTHOR)
 const ssgUpdateMode = ref<SSGUpdateMode>('on_publish')
 const ssgScheduleIntervalMinutes = ref(60)
 const ssgStatus = ref<SSGStatus | null>(null)
@@ -150,6 +152,8 @@ const ssg摘要文案 = computed(() => {
 })
 
 function 应用设置(data: Awaited<ReturnType<typeof 获取管理设置>>) {
+  siteAuthor.value = data.site_author || DEFAULT_SITE_AUTHOR
+  siteAuthorDraft.value = siteAuthor.value
   commentsEnabled.value = data.comments_enabled !== false
   commentsHidden.value = data.comments_hidden === true
   commentsRequireApproval.value = data.comments_require_approval !== false
@@ -185,6 +189,7 @@ async function fetchSettings() {
 }
 
 async function saveSettings(payload: {
+  site_author?: string
   comments_enabled?: boolean
   comments_hidden?: boolean
   comments_require_approval?: boolean
@@ -207,6 +212,16 @@ async function saveSettings(payload: {
   } finally {
     saving.value = false
   }
+}
+
+async function saveSiteAuthor() {
+  const 文本 = siteAuthorDraft.value.trim()
+  if (!文本) {
+    ElMessage.warning('站点作者名不能为空')
+    return
+  }
+  if (文本 === siteAuthor.value) return
+  await saveSettings({ site_author: 文本 })
 }
 
 function saveCommentsEnabled(value: string | number | boolean) {
@@ -387,6 +402,33 @@ onMounted(() => {
     />
 
     <div v-else v-loading="loading" class="settings-column">
+      <section class="settings-panel">
+        <header><span>站点展示</span></header>
+
+        <div class="settings-row">
+          <div class="settings-copy">
+            <strong>站点作者名</strong>
+          </div>
+          <div class="site-author-edit">
+            <ElInput
+              v-model="siteAuthorDraft"
+              maxlength="40"
+              placeholder="输入站点作者名"
+              class="site-author-input"
+              @keyup.enter="saveSiteAuthor"
+            />
+            <ElButton
+              type="primary"
+              :loading="saving"
+              :disabled="saving || !siteAuthorDraft.trim() || siteAuthorDraft.trim() === siteAuthor"
+              @click="saveSiteAuthor"
+            >
+              保存
+            </ElButton>
+          </div>
+        </div>
+      </section>
+
       <section class="settings-panel">
         <header><span>评论区</span></header>
 
@@ -813,6 +855,18 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+/* 站点作者名输入与保存按钮并排靠右，窄屏时输入框自适应宽度。 */
+.site-author-edit {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.site-author-input {
+  width: 200px;
+}
+
 .ssg-mode-copy {
   flex: 1;
 }
@@ -872,6 +926,15 @@ html:not(.dark) .ssg-status-tag.el-tag--info {
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .site-author-edit {
+    width: 100%;
+  }
+
+  .site-author-input {
+    flex: 1;
+    width: auto;
   }
 }
 .auth-settings-panel > header .el-button {

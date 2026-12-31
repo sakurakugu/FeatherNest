@@ -86,7 +86,7 @@ async function handleLogout() {
         <div class="identity-copy">
           <span class="identity-label">用户名</span>
           <ElInput v-model="profileForm.username" class="identity-input" />
-          <span class="identity-hint">用于登录和全站展示</span>
+          <span class="identity-hint">用于登录</span>
         </div>
       </div>
 

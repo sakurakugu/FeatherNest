@@ -15,7 +15,7 @@ import {
   ElSkeleton,
   ElTooltip,
 } from 'element-plus'
-import { Delete, Filter, Plus, RefreshLeft, Search } from '@element-plus/icons-vue'
+import { ArrowLeft, Delete, Filter, Plus, RefreshLeft, Search } from '@element-plus/icons-vue'
 import { 获取API错误消息 } from '@feathernest/api'
 import {
   BaseDialog,
@@ -710,7 +710,8 @@ onBeforeUnmount(() => {
           type="button"
           @click="router.push(props.backTo)"
         >
-          ← 返回
+          <ElIcon><ArrowLeft /></ElIcon>
+          <span>返回</span>
         </button>
         <h1>{{ 回收站模式 ? '回收站' : '动态管理' }}</h1>
         <p>{{ 页头统计 }}</p>

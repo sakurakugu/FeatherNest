@@ -8,7 +8,7 @@ import { 点赞动态, 记录动态浏览, 取消点赞动态 } from '@featherne
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
 import MarkdownRenderer from '@feathernest/module-articles/components/Markdown渲染器.vue'
 import { UniversalAvatar, 默认头像地址 } from '@feathernest/ui'
-import { 站点作者名 } from '../constants/siteProfile'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import type { FeedMomentRecord } from '../feed'
 
 const props = defineProps<{
@@ -19,6 +19,7 @@ const emit = defineEmits<{
   click: [id: string]
 }>()
 
+const 站点作者名 = 使用站点作者名()
 const cardRef = ref<globalThis.HTMLElement | null>(null)
 const likeLoading = ref(false)
 const localLikeCount = ref(props.moment.like_count)

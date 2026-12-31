@@ -12,10 +12,11 @@ from app.core.config import settings
 from app.modules.articles.credit import 解析文章署名链接
 from app.modules.articles.schemas import 文章列表项
 from app.modules.feed.schemas import FeedItemRead
+from app.modules.system.models import DEFAULT_SITE_AUTHOR
 
 默认站点标题 = "Sakurakuguの小窝"
 默认站点描述 = "动态流"
-默认作者名 = "Sakurakugu"
+默认作者名 = DEFAULT_SITE_AUTHOR
 
 # XML 1.0 不允许的控制字符，移除后再写入文本节点，避免整个订阅源无法解析。
 _XML非法字符 = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\uFDD0-\uFDEF\uFFFE\uFFFF]")
@@ -161,8 +162,9 @@ def 构建Atom_XML(
             SubElement(node, "category", {"term": "转载", "label": "转载"})
         entry_author = SubElement(node, "author")
         自定义作者名 = 解析文章署名链接(getattr(article, "author_name", None)).text
+        # 未设置文章署名的普通文章使用站点作者名，不再回退到登录用户名。
         SubElement(entry_author, "name").text = _清理XML文本(
-            自定义作者名 or getattr(article.author, "username", "") or author_name,
+            自定义作者名 or author_name,
         )
         SubElement(node, "summary", {"type": "text"}).text = _清理XML文本(
             _带转载说明的摘要(article.excerpt or "", 转载来源)

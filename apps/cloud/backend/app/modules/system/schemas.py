@@ -6,7 +6,9 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.modules.system.models import DEFAULT_SITE_AUTHOR
 
 SSG更新模式 = Literal["on_publish", "scheduled"]
 
@@ -138,6 +140,7 @@ class 健康检查信息(BaseModel):
 class 系统设置信息(BaseModel):
     """系统设置数据响应。"""
 
+    site_author: str = DEFAULT_SITE_AUTHOR
     comments_enabled: bool = False
     comments_hidden: bool = True
     comments_require_approval: bool = True
@@ -151,6 +154,7 @@ class 系统设置信息(BaseModel):
 class 公开系统设置信息(BaseModel):
     """公开可见的系统设置，不包含仅后台可见的运维配置。"""
 
+    site_author: str = DEFAULT_SITE_AUTHOR
     comments_enabled: bool = False
     comments_hidden: bool = True
     tools_enabled: bool = False
@@ -160,6 +164,7 @@ class 公开系统设置信息(BaseModel):
 class 系统设置更新(BaseModel):
     """系统设置更新请求。"""
 
+    site_author: str | None = Field(default=None, min_length=1, max_length=40)
     comments_enabled: bool | None = None
     comments_hidden: bool | None = None
     comments_require_approval: bool | None = None
@@ -168,6 +173,17 @@ class 系统设置更新(BaseModel):
     feed_show_unpublished: bool | None = None
     ssg_update_mode: SSG更新模式 | None = None
     ssg_schedule_interval_minutes: int | None = Field(default=None, ge=5, le=1440)
+
+    @field_validator("site_author")
+    @classmethod
+    def 校验站点作者名(cls, value: str | None) -> str | None:
+        """去除首尾空白，拒绝纯空白作者名。"""
+        if value is None:
+            return None
+        文本 = value.strip()
+        if not 文本:
+            raise ValueError("站点作者名不能为空")
+        return 文本
 
 
 class SSG重建请求(BaseModel):

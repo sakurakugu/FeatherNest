@@ -1,3 +1,4 @@
+import { DEFAULT_SITE_AUTHOR } from '../siteProfile'
 import type { AdminSettings, SSGUpdateMode } from './types'
 
 /** 后台系统设置草稿：间隔保留为文本，便于提交前校验是否为合法整数。 */
@@ -24,6 +25,7 @@ export const SSG_INTERVAL_PRESETS: string[][] = [
 /** 将云端设置整理为可编辑草稿，缺失字段按云端页面默认值处理。 */
 export function adminDraftFromSettings(data: AdminSettings): AdminDraft {
   return {
+    site_author: (data.site_author || '').trim() || DEFAULT_SITE_AUTHOR,
     comments_enabled: data.comments_enabled !== false,
     comments_hidden: data.comments_hidden === true,
     comments_require_approval: data.comments_require_approval !== false,
@@ -38,6 +40,7 @@ export function adminDraftFromSettings(data: AdminSettings): AdminDraft {
 /** 比较草稿与基准设置是否一致（忽略间隔两侧空白）。 */
 export function adminDraftEquals(left: AdminDraft, right: AdminDraft): boolean {
   return (
+    left.site_author.trim() === right.site_author.trim() &&
     left.comments_enabled === right.comments_enabled &&
     left.comments_hidden === right.comments_hidden &&
     left.comments_require_approval === right.comments_require_approval &&
@@ -52,6 +55,9 @@ export function adminDraftEquals(left: AdminDraft, right: AdminDraft): boolean {
 /** 提交前校验，镜像后端对更新模式与定时检查间隔的约束。 */
 export function validateAdminDraft(draft: AdminDraft): string[] {
   const problems: string[] = []
+  const 作者名 = draft.site_author.trim()
+  if (!作者名) problems.push('站点作者名不能为空')
+  else if (作者名.length > 40) problems.push('站点作者名不能超过 40 个字符')
   if (draft.ssg_update_mode !== 'on_publish' && draft.ssg_update_mode !== 'scheduled')
     problems.push('增量更新方式只能是「发布后更新」或「定时更新」')
   const text = draft.ssg_schedule_interval_minutes.trim()
@@ -65,6 +71,7 @@ export function validateAdminDraft(draft: AdminDraft): string[] {
 export function buildAdminPayload(draft: AdminDraft): AdminSettings {
   const mode: SSGUpdateMode = draft.ssg_update_mode === 'scheduled' ? 'scheduled' : 'on_publish'
   return {
+    site_author: draft.site_author.trim(),
     comments_enabled: draft.comments_enabled,
     comments_hidden: draft.comments_hidden,
     comments_require_approval: draft.comments_require_approval,

@@ -12,6 +12,7 @@ import {
   SettingsSelect,
   SettingsSwitchRow
 } from './settings/ui'
+import { setSiteAuthor } from './siteProfile'
 import {
   SSG_INTERVAL_PRESETS,
   SSG_UPDATE_MODES,
@@ -27,6 +28,7 @@ import {
   validateAuthPayload,
   type AuthForm,
 } from './system-admin/auth'
+import { BackupSettings } from './system-admin/BackupSettings'
 import { ssgStatusDisplay, ssgSummary } from './system-admin/ssg'
 import type {
   AdminSettings,
@@ -36,7 +38,6 @@ import type {
   SSGStatus,
   SSGUpdateMode,
 } from './system-admin/types'
-import { BackupSettings } from './system-admin/BackupSettings'
 import {
   ErrorList,
   SecretField,
@@ -165,6 +166,7 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     try {
       const updated = await api<AdminSettings>('/system/settings', 'PATCH', patch)
       setAdminRow(updated)
+      setSiteAuthor(updated.site_author)
     } catch (error) {
       reportError(error)
       if (adminRow) setAdminDraft(adminDraftFromSettings(adminRow))
@@ -200,6 +202,23 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
     setAdminErrors([])
     changeAdmin({ ssg_schedule_interval_minutes: value })
     queueAdminPatch({ ssg_schedule_interval_minutes: minutes })
+  }
+
+  function saveAuthorName() {
+    if (!adminDraft || !adminRow) return
+    const 作者名 = adminDraft.site_author.trim()
+    if (!作者名) {
+      setAdminErrors(['站点作者名不能为空'])
+      return
+    }
+    if (作者名.length > 40) {
+      setAdminErrors(['站点作者名不能超过 40 个字符'])
+      return
+    }
+    if (作者名 === adminRow.site_author) return
+    setAdminErrors([])
+    setAdminDraft({ ...adminDraft, site_author: 作者名 })
+    queueAdminPatch({ site_author: 作者名 })
   }
 
   function changeAuth(patch: Partial<AuthForm>) {
@@ -284,6 +303,32 @@ export function SystemSettings({ section }: { section?: Tab } = {}) {
       {tab === 'general' &&
         (adminRow && adminDraft ? (
           <>
+            <SettingsSection title="站点展示" padded={false}>
+              <View style={{ paddingHorizontal: 16, paddingVertical: 13, gap: 10 }}>
+                <Label>站点作者名</Label>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Field
+                      value={adminDraft.site_author}
+                      onChangeText={(value) => changeAdmin({ site_author: value.slice(0, 40) })}
+                      placeholder="输入站点作者名"
+                      maxLength={40}
+                      editable={!adminLocked}
+                    />
+                  </View>
+                  <Button
+                    compact
+                    label={adminLocked ? '保存中…' : '保存'}
+                    disabled={
+                      adminLocked ||
+                      !adminDraft.site_author.trim() ||
+                      adminDraft.site_author.trim() === adminRow.site_author
+                    }
+                    onPress={saveAuthorName}
+                  />
+                </View>
+              </View>
+            </SettingsSection>
             <SettingsSection title="评论区" padded={false}>
               <SwitchRow
                 title="启用评论区"

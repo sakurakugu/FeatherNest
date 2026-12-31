@@ -10,6 +10,7 @@ import { AnnouncementsView } from './announcements'
 import { ArticleDetail } from './article'
 import { MomentDetail } from './moment'
 import type { CommentVisibilityMode, FeedFilters } from './helpers'
+import { setSiteAuthor } from '../siteProfile'
 
 type BlogRoute =
   | { name: 'feed' }
@@ -44,6 +45,11 @@ export function Blog() {
     (api) => api<PublicSettings>('/system/public-settings'),
     'blog:settings',
   )
+  const siteAuthor = settings.data?.site_author
+  // 主页设置刷新后同步站点作者名，评论区等组件随之更新。
+  useEffect(() => {
+    if (siteAuthor) setSiteAuthor(siteAuthor)
+  }, [siteAuthor])
 
   const push = useCallback((route: BlogRoute) => {
     setStack((prev) => [...prev, route])

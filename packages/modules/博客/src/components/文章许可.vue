@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
 import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { 解析文章署名链接 } from '@feathernest/module-articles'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 
 const props = defineProps<{
   title: string
@@ -13,6 +14,7 @@ const props = defineProps<{
   url?: string
 }>()
 
+const 站点作者名 = 使用站点作者名()
 const sourceLink = computed(() => 解析文章署名链接(props.sourceUrl))
 const 是转载 = computed(() => Boolean(sourceLink.value.text))
 
@@ -34,9 +36,9 @@ function formatDate(date: string | null | undefined) {
           target="_blank"
           rel="noopener noreferrer nofollow"
           class="license-value license-author-link"
-          >{{ author || 'Sakurakugu' }}</a
+          >{{ author || 站点作者名 }}</a
         >
-        <div v-else class="license-value">{{ author || 'Sakurakugu' }}</div>
+        <div v-else class="license-value">{{ author || 站点作者名 }}</div>
       </div>
       <div>
         <div class="license-label">发布于</div>

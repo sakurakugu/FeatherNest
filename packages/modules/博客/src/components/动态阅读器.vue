@@ -11,7 +11,7 @@ import MarkdownRenderer from '@feathernest/module-articles/components/Markdown�
 import { 使用设置存储 } from '@feathernest/domain/system'
 import { 格式化站点中文日期时间 } from '@feathernest/domain/site-config'
 import { 解析管理文件URL地址 } from '@feathernest/module-files'
-import { 站点作者名 } from '../constants/siteProfile'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import CommentsPanel from './评论面板.vue'
 
 const props = defineProps<{
@@ -21,6 +21,7 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const settings = 使用设置存储()
+const 站点作者名 = 使用站点作者名()
 
 const loading = ref(false)
 const likeLoading = ref(false)

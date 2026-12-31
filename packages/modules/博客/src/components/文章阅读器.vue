@@ -7,7 +7,7 @@ import ArticleReaderContentSection from './阅读器内容区.vue'
 import ArticleReaderFooterSection from './阅读器页脚.vue'
 import ArticleActionCard from './文章互动卡片.vue'
 import ArticleLicense from './文章许可.vue'
-import { 站点作者名 } from '../constants/siteProfile'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import ArticleReaderHeaderSection from './阅读器标题区.vue'
 import SeriesNav from './系列导航.vue'
 import CommentsPanel from './评论面板.vue'
@@ -18,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const settings = 使用设置存储()
+const 站点作者名 = 使用站点作者名()
 
 const emit = defineEmits<{
   back: []

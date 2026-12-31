@@ -13,6 +13,8 @@ import { MarkdownView, parseMarkdown } from './markdown'
 import { CommentsPanel } from './comments'
 import { DetailPage, ImagePreview } from './chrome'
 import { formatDateTime, imageSource, type CommentVisibilityMode } from './helpers'
+import { defaultAvatarUrl } from '../config'
+import { useSiteAuthor } from '../useSiteAuthor'
 
 export type MomentDetailProps = {
   id: string
@@ -22,6 +24,7 @@ export type MomentDetailProps = {
 
 export function MomentDetail({ id, onBack, commentVisibility }: MomentDetailProps) {
   const { colors: c } = useTheme()
+  const siteAuthorName = useSiteAuthor()
   const source = useData<PublishedMoment>(
     (api) => api<PublishedMoment>('/moments/public/' + encodeURIComponent(id)),
     id,
@@ -73,8 +76,6 @@ export function MomentDetail({ id, onBack, commentVisibility }: MomentDetailProp
     })
   }
 
-  const authorName = data?.user?.username || 'Sakurakugu'
-  const initial = authorName.trim().slice(0, 1) || '栖'
   const edited =
     data && Date.parse(data.last_edited_at) > Date.parse(data.published_at)
       ? data.last_edited_at
@@ -95,21 +96,14 @@ export function MomentDetail({ id, onBack, commentVisibility }: MomentDetailProp
           <View style={{ gap: 14 }}>
             <View style={[s.card, { backgroundColor: c.card }]}>
               <View style={s.row}>
-                <View
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 24,
-                    backgroundColor: c.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ color: c.text, fontSize: 20, fontWeight: '600' }}>{initial}</Text>
-                </View>
+                <Image
+                  source={{ uri: defaultAvatarUrl }}
+                  style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.border }}
+                  accessibilityLabel={siteAuthorName + '的头像'}
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>
-                    {authorName}
+                    {siteAuthorName}
                   </Text>
                   <Label>
                     {formatDateTime(data.published_at)}

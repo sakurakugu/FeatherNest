@@ -6,7 +6,8 @@ import * as Secure from 'expo-secure-store'
 import { isLoaded } from 'expo-font'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import Storage from '@react-native-async-storage/async-storage'
-import { cacheKey, logout, type Session } from './src/cloud'
+import { cacheKey, logout, request, type Session } from './src/cloud'
+import { setSiteAuthor } from './src/siteProfile'
 import { apiBase, sessionKey } from './src/config'
 import { Button } from './src/ui'
 import { Workspace } from './src/Workspace'
@@ -51,6 +52,18 @@ export default function App() {
   const { hue, dark } = useAppearance()
   const theme = useMemo(() => makeNavigationTheme(dark, hue), [dark, hue])
   const iconFont = useIconFont()
+  // 站点作者名由后台公开设置下发，启动时读取并缓存到内存，失败时沿用默认值。
+  useEffect(() => {
+    let active = true
+    void request<{ site_author?: string }>(apiBase, '/system/public-settings')
+      .then((data) => {
+        if (active) setSiteAuthor(data.site_author)
+      })
+      .catch(() => console.warn('[栖羽] 站点展示资料读取失败'))
+    return () => {
+      active = false
+    }
+  }, [])
   useEffect(() => {
     async function restore() {
       try {

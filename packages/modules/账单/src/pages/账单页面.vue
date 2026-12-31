@@ -47,6 +47,11 @@ import {
   更新账单记录,
   更新账单模板,
 } from '../api'
+import {
+  解析账单分类图标,
+  账单分类图标选项,
+  是预设账单分类图标,
+} from '../category-icons'
 import type {
   BillAccountPayload,
   BillAccountRecord,
@@ -464,9 +469,9 @@ function getPreviewColor(value: string): string {
   return preview.style.color ? normalized : '#94a3b8'
 }
 
-function getPreviewIcon(value: string): string {
-  const normalized = value.trim()
-  return normalized || 'folder'
+/** 月度分类汇总只带分类 ID，按 ID 在当前分类列表里取图标标识。 */
+function 按分类ID解析图标(categoryId: string) {
+  return 解析账单分类图标(categories.value.find((item) => item.id === categoryId)?.icon)
 }
 
 function syncFormTypeByAmount(formKind: 'record' | 'template', value: number | null) {
@@ -1089,7 +1094,14 @@ onMounted(async () => {
                     :key="category.id"
                     :label="category.name"
                     :value="category.id"
-                  />
+                  >
+                    <span class="bill-category-option">
+                      <ElIcon :style="{ color: category.color }">
+                        <component :is="解析账单分类图标(category.icon)" />
+                      </ElIcon>
+                      <span>{{ category.name }}</span>
+                    </span>
+                  </ElOption>
                 </ElSelect>
                 <ElInput
                   v-model="filters.keyword"
@@ -1191,7 +1203,12 @@ onMounted(async () => {
                         转入 {{ record.target_account.name }}
                       </span>
                     </div>
-                    <span class="manager-muted">{{ record.category?.name || '转账' }}</span>
+                    <span class="manager-muted bill-category-cell">
+                      <ElIcon v-if="record.category" :style="{ color: record.category.color }">
+                        <component :is="解析账单分类图标(record.category.icon)" />
+                      </ElIcon>
+                      <span>{{ record.category?.name || '转账' }}</span>
+                    </span>
                     <div class="meta-stack">
                       <span class="manager-truncate">{{ record.merchant || '未填写商户' }}</span>
                       <span v-if="record.template_title" class="manager-muted">
@@ -1293,10 +1310,9 @@ onMounted(async () => {
                     >
                       <div class="category-total-item__head">
                         <div class="category-total-item__name">
-                          <span
-                            class="category-color-dot"
-                            :style="{ backgroundColor: item.color }"
-                          />
+                          <ElIcon class="bill-category-icon" :style="{ color: item.color }">
+                            <component :is="按分类ID解析图标(item.category_id)" />
+                          </ElIcon>
                           <span>{{ item.name }}</span>
                         </div>
                         <span>{{ formatCurrency(item.amount_cent) }}</span>
@@ -1318,10 +1334,9 @@ onMounted(async () => {
                     >
                       <div class="category-total-item__head">
                         <div class="category-total-item__name">
-                          <span
-                            class="category-color-dot"
-                            :style="{ backgroundColor: item.color }"
-                          />
+                          <ElIcon class="bill-category-icon" :style="{ color: item.color }">
+                            <component :is="按分类ID解析图标(item.category_id)" />
+                          </ElIcon>
                           <span>{{ item.name }}</span>
                         </div>
                         <span>{{ formatCurrency(item.amount_cent) }}</span>
@@ -1394,10 +1409,9 @@ onMounted(async () => {
                   <div v-for="category in categories" :key="category.id" class="side-row">
                     <div class="side-row__main">
                       <div class="side-row__title">
-                        <span
-                          class="category-color-dot"
-                          :style="{ backgroundColor: category.color }"
-                        />
+                        <ElIcon class="bill-category-icon" :style="{ color: category.color }">
+                          <component :is="解析账单分类图标(category.icon)" />
+                        </ElIcon>
                         <strong>{{ category.name }}</strong>
                         <span
                           class="soft-tag"
@@ -1406,9 +1420,7 @@ onMounted(async () => {
                           {{ category.type === 'expense' ? '支出' : '收入' }}
                         </span>
                       </div>
-                      <span class="manager-muted"
-                        >排序 {{ category.sort_order }} · 图标 {{ category.icon }}</span
-                      >
+                      <span class="manager-muted">排序 {{ category.sort_order }}</span>
                     </div>
                     <div class="side-ops">
                       <button
@@ -1499,7 +1511,14 @@ onMounted(async () => {
               :key="category.id"
               :label="category.name"
               :value="category.id"
-            />
+            >
+              <span class="bill-category-option">
+                <ElIcon :style="{ color: category.color }">
+                  <component :is="解析账单分类图标(category.icon)" />
+                </ElIcon>
+                <span>{{ category.name }}</span>
+              </span>
+            </ElOption>
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="商户">
@@ -1631,12 +1650,30 @@ onMounted(async () => {
             </template>
           </ElInput>
         </ElFormItem>
-        <ElFormItem label="图标标识">
-          <ElInput v-model="categoryForm.icon" maxlength="40" placeholder="folder">
-            <template #append>
-              <span class="category-preview-inline">{{ getPreviewIcon(categoryForm.icon) }}</span>
-            </template>
-          </ElInput>
+        <ElFormItem label="图标">
+          <div class="bill-icon-picker" role="radiogroup" aria-label="分类图标">
+            <ElTooltip
+              v-for="option in 账单分类图标选项"
+              :key="option.value"
+              :content="option.label"
+              placement="top"
+            >
+              <button
+                type="button"
+                class="bill-icon-picker__item"
+                :class="{ 'is-active': categoryForm.icon === option.value }"
+                role="radio"
+                :aria-checked="categoryForm.icon === option.value"
+                :aria-label="option.label"
+                @click="categoryForm.icon = option.value"
+              >
+                <ElIcon><component :is="option.icon" /></ElIcon>
+              </button>
+            </ElTooltip>
+          </div>
+          <span v-if="!是预设账单分类图标(categoryForm.icon)" class="manager-muted">
+            当前自定义标识会按默认文件夹图标显示
+          </span>
         </ElFormItem>
         <ElFormItem label="排序">
           <ElInputNumber
@@ -1726,7 +1763,14 @@ onMounted(async () => {
               :key="category.id"
               :label="category.name"
               :value="category.id"
-            />
+            >
+              <span class="bill-category-option">
+                <ElIcon :style="{ color: category.color }">
+                  <component :is="解析账单分类图标(category.icon)" />
+                </ElIcon>
+                <span>{{ category.name }}</span>
+              </span>
+            </ElOption>
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="每月出账日">
@@ -2228,6 +2272,63 @@ onMounted(async () => {
   min-width: 0;
   color: var(--el-text-color-regular);
   font-size: 11px;
+}
+
+/* 分类图标：记录列、筛选项与分类排行共用，颜色跟随分类色。 */
+.bill-category-icon {
+  flex: none;
+  font-size: 14px;
+}
+
+.bill-category-cell,
+.bill-category-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bill-category-cell .el-icon,
+.bill-category-option .el-icon {
+  flex: none;
+}
+
+/* 分类弹窗里的图标选择器。 */
+.bill-icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.bill-icon-picker__item {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--el-border-color);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--manager-muted);
+  font-size: 18px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.bill-icon-picker__item:hover {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.bill-icon-picker__item.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .full-width {

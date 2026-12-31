@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { 使用认证存储 } from '@feathernest/domain/auth'
+import { 使用站点作者名 } from '@feathernest/module-blog'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
 import { siBilibili, siGithub } from 'simple-icons'
@@ -8,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import SubscriptionIcon from './订阅图标.vue'
 
 const auth = 使用认证存储()
+const 站点作者名 = 使用站点作者名()
 const route = useRoute()
 const router = useRouter()
 const pressProgress = ref(0)
@@ -151,7 +153,7 @@ onBeforeUnmount(() => {
       </router-link>
       <div class="profile-body">
         <div class="profile-info">
-          <h3 class="profile-name">Sakurakugu</h3>
+          <h3 class="profile-name">{{ 站点作者名 }}</h3>
           <div class="profile-divider" />
           <p class="profile-desc">个人网站</p>
         </div>

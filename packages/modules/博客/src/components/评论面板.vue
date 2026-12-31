@@ -16,6 +16,7 @@ import type {
   CommentView,
 } from '../comments/types'
 import CommentEditor from './评论编辑器.vue'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import ContentPagination from './ContentPagination.vue'
 
 /**
@@ -47,8 +48,8 @@ const 每页条数 = 10
 
 const 认证 = 使用认证存储()
 const 站长已登录 = computed(() => 认证.isAuthenticated)
-// 站长评论统一使用固定昵称，不显示登录用户名（与后端 comments/service.py 保持一致）。
-const 站长昵称 = 'Sakurakugu'
+// 站长评论昵称统一取站点作者名（后台系统设置 site_author），不显示登录用户名。
+const 站长昵称 = 使用站点作者名()
 const 是移动端 = useMediaQuery('(max-width: 576px)')
 const 头像尺寸 = computed(() => (是移动端.value ? 36 : 40))
 const 回复头像尺寸 = computed(() => (是移动端.value ? 28 : 32))

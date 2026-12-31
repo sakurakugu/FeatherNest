@@ -27,6 +27,8 @@ import {
 } from './helpers'
 import { MarkdownView, parseMarkdown } from './markdown'
 import { AnnouncementCarousel } from './announcements'
+import { defaultAvatarUrl } from '../config'
+import { useSiteAuthor } from '../useSiteAuthor'
 
 type FeedCard =
   | { kind: 'article'; article: FeedArticleRecord }
@@ -401,6 +403,7 @@ type MomentCardProps = { moment: FeedMomentRecord; onOpen: () => void }
 
 function MomentCard({ moment, onOpen }: MomentCardProps) {
   const { colors: c } = useTheme()
+  const siteAuthorName = useSiteAuthor()
   const { api, act, busy, session, signedIn, requireLogin } = useService()
   const [liked, setLiked] = useState(!!moment.liked)
   const [likeCount, setLikeCount] = useState(moment.like_count ?? 0)
@@ -427,26 +430,16 @@ function MomentCard({ moment, onOpen }: MomentCardProps) {
     })
   }
 
-  const authorName = moment.user?.username || 'Sakurakugu'
-  const initial = authorName.trim().slice(0, 1) || '栖'
-
   return (
     <Card open={onOpen}>
       <View style={s.row}>
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            backgroundColor: c.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: c.text, fontSize: 16 }}>{initial}</Text>
-        </View>
+        <Image
+          source={{ uri: defaultAvatarUrl }}
+          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.border }}
+          accessibilityLabel={siteAuthorName + '的头像'}
+        />
         <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{authorName}</Text>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{siteAuthorName}</Text>
           <Label>
             {formatDate(moment.published_at)}
             {moment.location ? ' · ' + moment.location : ''}

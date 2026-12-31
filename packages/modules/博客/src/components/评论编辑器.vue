@@ -5,6 +5,7 @@ import { onClickOutside } from '@vueuse/core'
 import { ElButton, ElInput, ElMessage } from 'element-plus'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { 发表评论 } from '../comments/api'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import type { CommentSubmitResult } from '../comments/types'
 
 /**
@@ -35,7 +36,7 @@ const props = withDefaults(
     parentId: null,
     replyToNickname: '',
     isAdmin: false,
-    adminNickname: 'Sakurakugu',
+    adminNickname: '',
     compact: false,
     showCancel: false,
   },
@@ -46,6 +47,9 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
+const 站点作者名 = 使用站点作者名()
+// 允许调用方覆盖展示昵称，否则取公开设置中的站点作者名。
+const 站长展示名 = computed(() => props.adminNickname?.trim() || 站点作者名.value)
 const 昵称存储键 = 'comment-author-name'
 const 邮箱存储键 = 'comment-author-email'
 const 内容最大长度 = 2000
@@ -196,7 +200,7 @@ function 保存作者信息() {
 /** 校验并返回可提交的身份字段 */
 function 校验身份(): { nickname: string; email: string | null } | null {
   if (props.isAdmin) {
-    return { nickname: props.adminNickname.trim() || 'Sakurakugu', email: null }
+    return { nickname: 站长展示名.value, email: null }
   }
 
   const 昵称值 = 昵称.value.trim()
@@ -349,7 +353,7 @@ onMounted(() => {
     <div v-else class="comment-editor-admin">
       <Icon icon="material-symbols:verified-user-rounded" aria-hidden="true" />
       <span>以站长身份评论</span>
-      <span class="comment-editor-admin-name">{{ props.adminNickname }}</span>
+      <span class="comment-editor-admin-name">{{ 站长展示名 }}</span>
     </div>
 
     <div class="comment-editor-content">

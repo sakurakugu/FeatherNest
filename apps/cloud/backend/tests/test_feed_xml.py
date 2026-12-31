@@ -81,7 +81,8 @@ class 订阅XML生成测试(unittest.TestCase):
         )
         self.assertEqual(entry.findtext("a:published", namespaces=ATOM_NS), "2026-01-02T03:04:05Z")
         self.assertEqual(entry.findtext("a:updated", namespaces=ATOM_NS), "2026-01-03T04:00:00Z")
-        self.assertEqual(entry.findtext("a:author/a:name", namespaces=ATOM_NS), "alice")
+        # 普通文章不再使用登录用户名，回退为站点作者名（此处为传入的 author_name）。
+        self.assertEqual(entry.findtext("a:author/a:name", namespaces=ATOM_NS), "Sakurakugu")
         self.assertEqual(entry.findtext("a:summary", namespaces=ATOM_NS), "摘要 <b>内容</b>")
         self.assertIsNone(entry.find("a:content", ATOM_NS))
 
@@ -118,6 +119,17 @@ class 订阅XML生成测试(unittest.TestCase):
         self.assertEqual(
             feed.findtext("a:entry/a:author/a:name", namespaces=ATOM_NS),
             "转载作者",
+        )
+
+    def test_Atom普通文章作者使用站点作者名而不是登录用户名(self):
+        items = [_文章条目(username="admin")]
+        with patch.object(settings, "SITE_URL", "https://example.test"):
+            feed = ET.fromstring(构建Atom_XML(items, author_name="小羽"))
+
+        self.assertEqual(feed.findtext("a:author/a:name", namespaces=ATOM_NS), "小羽")
+        self.assertEqual(
+            feed.findtext("a:entry/a:author/a:name", namespaces=ATOM_NS),
+            "小羽",
         )
 
     def test_RSS仍只输出文章且正常转义(self):

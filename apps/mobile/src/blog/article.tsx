@@ -15,6 +15,7 @@ import type {
 import { MarkdownView, parseMarkdown } from './markdown'
 import { CommentsPanel } from './comments'
 import { DetailPage, ImagePreview } from './chrome'
+import { useSiteAuthor } from '../useSiteAuthor'
 import {
   articleDate,
   formatDate,
@@ -48,6 +49,7 @@ export function ArticleDetail({
   commentVisibility,
 }: ArticleDetailProps) {
   const { colors: c } = useTheme()
+  const siteAuthorName = useSiteAuthor()
   const source = useData<ArticlePayload>(async (api) => {
     const key = encodeURIComponent(slug)
     const [article, related, meta] = await Promise.all([
@@ -198,7 +200,7 @@ export function ArticleDetail({
 
   const author = parseCredit(article?.author_name)
   const sourceCredit = parseCredit(article?.source_url)
-  const authorName = author.text || 'Sakurakugu'
+  const authorName = author.text || siteAuthorName
   const displayDate = article ? articleDate(article) : null
   const updatedDate =
     article && formatDate(article.last_edited_at) !== formatDate(displayDate)

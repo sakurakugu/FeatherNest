@@ -34,6 +34,7 @@ from app.modules.comments.schemas import (
     评论提交结果,
 )
 from app.modules.system.models import SYSTEM_SETTING_COMMENTS_REQUIRE_APPROVAL, 系统设置
+from app.modules.system.service import 读取站点作者名
 from app.shared.engagement import (
     单次标记键,
     单次添加集合成员,
@@ -49,8 +50,7 @@ from app.shared.kernel.pagination import PaginatedResponse
 logger = logging.getLogger(__name__)
 
 每页回复上限 = 200
-# 站长评论统一使用固定昵称，不暴露登录用户名。
-站长昵称 = "Sakurakugu"
+# 站长评论昵称统一取站点作者名（后台可配置），不暴露登录用户名。
 # 游客评论额度：按固定窗口计次，且只统计成功发布的评论。
 评论分钟额度 = 3
 评论小时额度 = 20
@@ -620,7 +620,7 @@ async def 创建评论(
         await 校验评论提交额度(ip_address)
 
     if 是否站长:
-        昵称 = 站长昵称
+        昵称 = await 读取站点作者名(db)
         邮箱 = None
         状态 = 评论状态.approved
     else:
@@ -748,7 +748,7 @@ async def 回复评论(
         被回复评论ID=目标评论.id,
         被回复评论父ID=目标评论.parent_id,
     )
-    昵称 = 站长昵称
+    昵称 = await 读取站点作者名(db)
     回复对象 = 评论(
         target_path=目标评论.target_path,
         target_title=目标评论.target_title,

@@ -5,7 +5,8 @@ import {
   获取评分展示,
   type MediaRecord,
 } from '@feathernest/module-media';
-import { ElSpace, ElTag } from 'element-plus';
+import { ElIcon, ElSpace, ElTag } from 'element-plus';
+import { Film } from '@element-plus/icons-vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { 使用视口 } from '../../../shared/composables/使用视口';
 
@@ -279,7 +280,7 @@ onBeforeUnmount(() => {
                     class="media-detail__cover"
                     referrerpolicy="no-referrer"
                   >
-                  <div v-else class="media-detail__cover media-detail__cover--empty">📖</div>
+                  <ElIcon v-else class="media-detail__cover media-detail__cover--empty"><Film /></ElIcon>
                 </div>
 
                 <div class="media-detail__content">

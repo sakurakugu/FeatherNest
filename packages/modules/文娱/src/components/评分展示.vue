@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon } from '@iconify/vue'
 import { StarFilled } from '@element-plus/icons-vue'
 import { ElIcon } from 'element-plus'
 import { computed } from 'vue'
@@ -44,7 +45,7 @@ const 展示 = computed(() => props.rating == null ? null : 获取评分展示(p
         </span>
       </span>
     </template>
-    <span v-else class="media-rating__special-icon" aria-hidden="true">{{ 展示.icon }}</span>
+    <Icon v-else :icon="展示.icon" class="media-rating__special-icon" aria-hidden="true" />
     <span v-if="showText" class="media-rating__text">{{ 展示.label }}</span>
   </div>
 </template>
@@ -101,11 +102,16 @@ const 展示 = computed(() => props.rating == null ? null : 获取评分展示(p
 }
 
 .media-rating__special-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
   font-size: 14px;
   line-height: 1;
 }
 
 .media-rating--compact .media-rating__special-icon {
+  width: 13px;
+  height: 13px;
   font-size: 13px;
 }
 

@@ -3,7 +3,7 @@ import { Icon } from '@iconify/vue'
 import { computed } from 'vue'
 import ArticleCoverImage from '@feathernest/module-articles/components/文章封面图片.vue'
 import { 获取文章显示日期, 解析文章署名链接, type ArticleRecord } from '@feathernest/module-articles'
-import { 站点作者名 } from '../constants/siteProfile'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import ArticleMeta from './文章元信息.vue'
 import { 格式化阅读时间 } from '../utils/阅读时间'
 
@@ -24,8 +24,9 @@ const 阅读模式图标: Record<'markdown' | 'mindmap', string> = {
   mindmap: 'material-symbols:account-tree-outline-rounded',
 }
 
+const 站点作者名 = 使用站点作者名()
 const authorLink = computed(() => 解析文章署名链接(props.article.author_name))
-const authorName = computed(() => authorLink.value.text || 站点作者名)
+const authorName = computed(() => authorLink.value.text || 站点作者名.value)
 const sourceLink = computed(() => 解析文章署名链接(props.article.source_url))
 
 const articleViewModeModel = computed(() => props.articleViewMode)

@@ -329,7 +329,7 @@ export function Accounts({ onOpenSessions }: { onOpenSessions?: () => void }) {
       <SettingsSection title="基础信息" padded={false}>
         <SettingsRow
           title="用户名"
-          description="用于登录和全站展示"
+          description="用于登录"
           rightOnTitle
           right={
             <View style={{ width: 150 }}>

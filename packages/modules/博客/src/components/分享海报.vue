@@ -5,7 +5,7 @@ import { 获取站点日期时间部件 } from '@feathernest/domain/site-config'
 import { ElButton, ElMessage } from 'element-plus'
 import QRCode from 'qrcode'
 import { nextTick, ref, watch } from 'vue'
-import { 站点作者名 } from '../constants/siteProfile'
+import { 使用站点作者名 } from '../composables/使用站点作者名'
 import { 构建樱花图标数据URL } from '../cherry-blossom'
 
 const props = defineProps<{
@@ -19,6 +19,7 @@ const props = defineProps<{
   avatar?: string | null
 }>()
 
+const 站点作者名 = 使用站点作者名()
 const showDialog = ref(false)
 const posterImage = ref<string | null>(null)
 const generating = ref(false)
@@ -529,7 +530,7 @@ async function generatePoster() {
     绘制海报背景(ctx, 布局)
     绘制封面与日期(ctx, 布局, 资源.coverImg, 资源.logoImg, 解析发布日期(props.pubDate))
     const footerY = 绘制正文(ctx, 布局)
-    const 是否本人作者 = props.author.trim() === 站点作者名
+    const 是否本人作者 = props.author.trim() === 站点作者名.value
     const 头像画布 = 是否本人作者
       ? 生成头像画布({
           size: 64 * scale,

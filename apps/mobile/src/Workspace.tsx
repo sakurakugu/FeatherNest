@@ -16,6 +16,7 @@ import { BlogManage } from './BlogManage'
 import { Unauthorized, type Session } from './cloud'
 import { CommentsManage } from './CommentsManage'
 import { apiBase, defaultAvatarUrl } from './config'
+import { useSiteAuthor } from './useSiteAuthor'
 import { usePush, useScanLogin } from './Devices'
 import { featureGroups, type Feature } from './features'
 import { Files } from './Files'
@@ -443,6 +444,7 @@ function ProfileStats({ refreshSignal }: { refreshSignal: number }) {
 
 function Profile() {
   const { colors: c, dark } = useTheme()
+  const siteAuthorName = useSiteAuthor()
   const { session, signedIn, requireLogin } = useService()
   const { scan: startScan } = useScanLogin()
   const open = useOpen()
@@ -488,7 +490,8 @@ function Profile() {
     setTimeout(() => setRefreshing(false), 500)
   }
 
-  const displayName = session?.user.username || '游客'
+  // 登录用户名仅用于认证，前台展示固定站点作者名，与云端博客保持一致。
+  const displayName = signedIn ? siteAuthorName : '游客'
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
