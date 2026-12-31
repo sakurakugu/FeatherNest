@@ -235,17 +235,14 @@ export function FeedView(props: FeedViewProps) {
             onSubmit={props.onSubmitSearch}
           />
       </SearchFilterRow>
-      <View style={s.row}>
-        <View style={{ flex: 1 }}>
-          <Button plain label="文章归档" onPress={props.onArchive} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            plain
-            label={'全部公告' + (props.announcements.length ? '（' + props.announcements.length + '）' : '')}
-            onPress={props.onAnnouncements}
-          />
-        </View>
+      <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+        <Button compact outline label="文章归档" onPress={props.onArchive} />
+        <Button
+          compact
+          outline
+          label={'全部公告' + (props.announcements.length ? '（' + props.announcements.length + '）' : '')}
+          onPress={props.onAnnouncements}
+        />
       </View>
       {props.searchMode === 'global' ? (
         <GlobalSearch
@@ -262,7 +259,6 @@ export function FeedView(props: FeedViewProps) {
         <AnnouncementCarousel
           items={props.announcements}
           loading={props.announcementSource.loading}
-          onOpenAll={props.onAnnouncements}
         />
       )}
       {data && !loading && <Label>共 {data.total} 条内容</Label>}

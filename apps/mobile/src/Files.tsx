@@ -1041,6 +1041,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
           </View>
           <View style={{ flex: 1 }}>
             <Button
+              outline
               label={uploading ? '正在上传…' : '上传图片'}
               disabled={busy || uploading || !canUpload}
               onPress={() => pickAndUpload('image')}
@@ -1048,6 +1049,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
           </View>
           <View style={{ flex: 1 }}>
             <Button
+              outline
               label="新建文件夹"
               disabled={busy || !canCreateFolder}
               onPress={() => {
@@ -1058,33 +1060,30 @@ export function Files({ onOpenProtocols }: FilesProps) {
             />
           </View>
         </View>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button
-              plain
-              label={multi ? '退出多选' : '多选'}
-              disabled={!selectionEnabled || busy}
-              onPress={() => {
-                if (!selectionEnabled) return
-                if (multi) exitSelection()
-                else {
-                  setMulti(true)
-                  setSelected([])
-                }
-              }}
-            />
-          </View>
+        <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
+          <Button
+            compact
+            plain
+            label={multi ? '退出多选' : '多选'}
+            disabled={!selectionEnabled || busy}
+            onPress={() => {
+              if (!selectionEnabled) return
+              if (multi) exitSelection()
+              else {
+                setMulti(true)
+                setSelected([])
+              }
+            }}
+          />
           {onOpenProtocols && (
-            <View style={{ flexGrow: 2, flexBasis: 220 }}>
-              <Button plain label="协议与凭证（WebDAV / S3 / Git）" onPress={onOpenProtocols} />
-            </View>
+            <Button compact plain label="协议与凭证" onPress={onOpenProtocols} />
           )}
         </View>
         {!canUpload && view === 'files' && globalSearch && (
           <Label>跨目录搜索时不能上传或新建文件夹，请将搜索范围切回当前目录。</Label>
         )}
         {view === 'files' && !globalSearch && (
-          <Label>每次上传选择一个文件或图片；Android 端暂不支持一次选择整个目录。</Label>
+          <Label>一次选择一个文件或图片，暂不支持选择整个目录。</Label>
         )}
 
         {view === 'files' && !globalSearch && data?.kind === 'list' && (

@@ -13,7 +13,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTheme } from '@react-navigation/native'
-import { Label } from '../parts'
+import { useLoadErrorToast } from '../toast'
 import { styles as s } from '../ui'
 import type { LoadSource } from './helpers'
 
@@ -28,6 +28,7 @@ export function DetailPage({
   scrollRef?: React.RefObject<ScrollViewInstance | null>
 }) {
   const { colors: c } = useTheme()
+  useLoadErrorToast(source?.error)
   return (
     <SafeAreaView
       edges={['left', 'right', 'bottom']}
@@ -47,7 +48,6 @@ export function DetailPage({
           ) : undefined
         }
       >
-        {!!source?.error && <Label>{source.error}，下拉重试</Label>}
         {children}
       </ScrollView>
     </SafeAreaView>

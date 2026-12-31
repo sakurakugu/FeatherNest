@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, Clipboard, ScrollView, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTheme } from '@react-navigation/native'
+import { themeTint, useAppearance } from '../appearance'
 import { Access } from '../parts'
 import { Field } from '../ui'
 import { ActionButton, EmptyHint, Notice, ProgressBar, ToolCard } from './controls'
@@ -76,6 +77,7 @@ function CapabilityRow({ ok, label, detail }: { ok: boolean; label: string; deta
 
 export function FileTransfer(props: FileTransferProps = {}) {
   const { colors: c } = useTheme()
+  const { hue } = useAppearance()
   const access = useContext(Access)
   const apiBase = props.apiBase ?? access?.session.base ?? ''
   const token = props.token ?? access?.session.token ?? ''
@@ -281,7 +283,7 @@ export function FileTransfer(props: FileTransferProps = {}) {
         style={{
           borderWidth: 1,
           borderColor: active ? c.primary : c.border,
-          backgroundColor: active ? c.primary + '18' : 'transparent',
+          backgroundColor: active ? themeTint(hue, 0.14) : 'transparent',
           borderRadius: 14,
           padding: 12,
           flexDirection: 'row',

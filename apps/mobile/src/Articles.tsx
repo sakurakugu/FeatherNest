@@ -547,6 +547,18 @@ export function Articles() {
 
   function renderItem(item: ArticleListItem) {
     const isOpen = expandedId === item.id
+    // 创建与最后编辑一致时只显示一次时间；跨天时创建时间省略同一年份，避免折行。
+    const editedText = formatDateTime(item.last_edited_at)
+    const createdText = formatDateTime(item.article_created_at || item.created_at)
+    const timeText =
+      editedText === createdText
+        ? '发布于 ' + createdText
+        : '编辑于 ' +
+          editedText +
+          ' · 创建于 ' +
+          (editedText.slice(0, 4) === createdText.slice(0, 4)
+            ? createdText.slice(5)
+            : createdText)
     return (
       <Card key={item.id}>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
@@ -581,10 +593,7 @@ export function Articles() {
             {'系列：' + item.series + (item.series_order != null ? ' · 序号 ' + item.series_order : '')}
           </Label>
         ) : null}
-        <Label>
-          编辑于 {formatDateTime(item.last_edited_at)} · 创建于{' '}
-          {formatDateTime(item.article_created_at || item.created_at)}
-        </Label>
+        <Label>{timeText}</Label>
         {item.converted_items.length > 0 ? (
           <Label>
             已转：

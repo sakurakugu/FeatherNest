@@ -536,6 +536,17 @@ export function Moments() {
   function renderMoment(x: UserMoment) {
     const text = summaryText(x.content, view === 'cards' ? 140 : 80) || '（空内容）'
     const images = x.images || []
+    const publishedText = formatTime(x.published_at)
+    const editedText = formatTime(x.last_edited_at)
+    const timeText =
+      publishedText === editedText
+        ? '发布于 ' + publishedText
+        : '发布于 ' +
+          publishedText +
+          ' · 编辑 ' +
+          (publishedText.slice(0, 4) === editedText.slice(0, 4)
+            ? editedText.slice(5)
+            : editedText)
     return (
       <Card key={x.id}>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
@@ -570,25 +581,21 @@ export function Moments() {
             {images.length > 4 && <Label>{'+' + (images.length - 4)}</Label>}
           </View>
         )}
-        <Label>
-          {trash
-            ? '删除于 ' + formatTime(x.deleted_at)
-            : '发布于 ' + formatTime(x.published_at) + ' · 最近编辑 ' + formatTime(x.last_edited_at)}
-        </Label>
+        <Label>{trash ? '删除于 ' + formatTime(x.deleted_at) : timeText}</Label>
         <Label>{'浏览 ' + x.view_count + ' · 赞 ' + x.like_count}</Label>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           {trash ? (
             <>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flexGrow: 1, flexBasis: 0 }}>
                 <Button plain label="恢复" disabled={busy} onPress={() => restoreMoment(x)} />
               </View>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flexGrow: 1, flexBasis: 0 }}>
                 <Button plain label="彻底删除" disabled={busy} onPress={() => removeOrRestore(x)} />
               </View>
             </>
           ) : (
             <>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flexGrow: 1, flexBasis: 0 }}>
                 <Button
                   plain
                   label={x.pinned ? '取消置顶' : '置顶'}
@@ -596,10 +603,10 @@ export function Moments() {
                   onPress={() => togglePin(x)}
                 />
               </View>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flexGrow: 1, flexBasis: 0 }}>
                 <Button plain label="编辑" disabled={busy} onPress={() => openEdit(x)} />
               </View>
-              <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <View style={{ flexGrow: 1, flexBasis: 0 }}>
                 <Button plain label="移入回收站" disabled={busy} onPress={() => removeOrRestore(x)} />
               </View>
             </>

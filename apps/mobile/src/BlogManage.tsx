@@ -197,20 +197,19 @@ export function BlogManage() {
           {articleDisplayTitle(item.title)}
         </Text>
         {pub && pub.title !== item.title ? <Label>发布标题：{pub.title}</Label> : null}
-        <Label>状态：{blogStatusLabel(item)}</Label>
         <Label>
-          {formatWordCount(item.word_count)}
-          {pub ? ' · 发布 ' + formatWordCount(pub.word_count) : ''}
+          {blogStatusLabel(item)} · {formatWordCount(item.word_count)}
+          {pub && pub.word_count !== item.word_count
+            ? '（发布 ' + formatWordCount(pub.word_count) + '）'
+            : ''}
         </Label>
         {pub ? (
           <Label>
-            第 {pub.version} 版 · 阅读 {pub.view_count} · 点赞 {pub.like_count}
+            第 {pub.version} 版 · 阅读 {pub.view_count} · 点赞 {pub.like_count} ·{' '}
+            {formatDateTime(pub.updated_at)} 更新
           </Label>
         ) : null}
-        {pub ? (
-          <Label>发布更新 {formatDateTime(pub.updated_at)}</Label>
-        ) : null}
-        <Label bold>可见性</Label>
+        <Label>可见性</Label>
         <Choices
           items={[
             ['public', '公开'],
@@ -220,7 +219,7 @@ export function BlogManage() {
           onChange={(value) => changeVisibility(item, value as BlogVisibility)}
         />
         {!pub ? <Label>未发布，选定可见性后点“发布”生效。</Label> : null}
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
           <Button
             plain
             label="预览"
@@ -228,6 +227,8 @@ export function BlogManage() {
           />
           <Button plain label="编辑" onPress={() => setEditor({ id: item.id })} />
           <Button
+            compact
+            outline
             disabled={busy || !blogCanPublish(item)}
             label={blogPublishLabel(item)}
             onPress={() => publish(item)}

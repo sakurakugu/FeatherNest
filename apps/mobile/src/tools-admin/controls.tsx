@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import { themeTint, useAppearance } from '../appearance'
 
 export function ToolCard({
   title,
@@ -50,6 +51,7 @@ export function ChipGroup<T extends string>({
   disabled?: boolean
 }) {
   const { colors: c } = useTheme()
+  const { hue } = useAppearance()
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map(([id, label]) => {
@@ -69,7 +71,7 @@ export function ChipGroup<T extends string>({
               borderRadius: 14,
               borderWidth: 1,
               borderColor: active ? c.primary : c.border,
-              backgroundColor: active ? c.primary + '22' : 'transparent',
+              backgroundColor: active ? themeTint(hue, 0.18) : 'transparent',
               opacity: disabled ? 0.45 : 1,
             }}
           >
@@ -104,9 +106,23 @@ export function ActionButton({
 }) {
   const { colors: c, dark } = useTheme()
   const blocked = disabled || busy
-  const background = tone === 'primary' ? c.primary : tone === 'danger' ? '#c54343' : c.border
-  const foreground =
-    tone === 'soft' ? c.text : tone === 'danger' ? '#fff' : dark ? '#10332c' : '#fff'
+  // 禁用态统一改为边框色底和正文色字，保持可读，不再整体压低透明度。
+  const background = blocked
+    ? c.border
+    : tone === 'primary'
+      ? c.primary
+      : tone === 'danger'
+        ? '#c54343'
+        : c.border
+  const foreground = blocked
+    ? c.text
+    : tone === 'soft'
+      ? c.text
+      : tone === 'danger'
+        ? '#fff'
+        : dark
+          ? '#10332c'
+          : '#fff'
   return (
     <Pressable
       accessibilityRole="button"
@@ -122,7 +138,7 @@ export function ActionButton({
         justifyContent: 'center',
         borderRadius: compact ? 13 : 16,
         backgroundColor: background,
-        opacity: blocked ? 0.42 : pressed ? 0.72 : 1,
+        opacity: blocked ? 0.7 : pressed ? 0.72 : 1,
         flexDirection: 'row',
         gap: 7,
       })}

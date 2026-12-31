@@ -456,7 +456,7 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
           {项.is_deleted && <Label>已删除</Label>}
         </View>
 
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
           {回收站 ? (
             <>
               <Button plain label="恢复" disabled={busy} onPress={() => 恢复(项)} />

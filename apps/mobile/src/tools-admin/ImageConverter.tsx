@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
+import { themeTint, useAppearance } from '../appearance'
 import { Field } from '../ui'
 import { ActionButton, ChipGroup, EmptyHint, KeyValueRows, Notice, ToolCard, ValueSlider } from './controls'
 import { encodeImage, formatBytes, mimeExtension, type ExportMime } from './imageCodec'
@@ -36,6 +37,7 @@ function baseName(name: string): string {
 
 export function ImageConverter() {
   const { colors: c } = useTheme()
+  const { hue } = useAppearance()
   const [items, setItems] = useState<ConvertItem[]>([])
   const [activeId, setActiveId] = useState('')
   const [format, setFormat] = useState<ExportMime>('image/png')
@@ -177,7 +179,7 @@ export function ImageConverter() {
           borderRadius: 14,
           borderWidth: 1,
           borderColor: activeItem ? c.primary : 'transparent',
-          backgroundColor: activeItem ? c.primary + '18' : 'transparent',
+          backgroundColor: activeItem ? themeTint(hue, 0.14) : 'transparent',
         }}
       >
         <Image
@@ -218,7 +220,7 @@ export function ImageConverter() {
           borderWidth: 1,
           borderColor: activeItem ? c.primary : c.border,
           overflow: 'hidden',
-          backgroundColor: activeItem ? c.primary + '12' : 'transparent',
+          backgroundColor: activeItem ? themeTint(hue, 0.1) : 'transparent',
         }}
       >
         <Image

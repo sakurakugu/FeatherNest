@@ -901,40 +901,34 @@ export function ScheduledTasks() {
                         task.timezone}
                     </Label>
                     <Label>{'下次执行：' + formatTime(task.next_run_at)}</Label>
-                    <View style={s.row}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          label="立即运行"
-                          disabled={busy}
-                          onPress={() => runNow(task)}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          plain
-                          label="编辑"
-                          disabled={busy}
-                          onPress={() => openTask(task)}
-                        />
-                      </View>
-                    </View>
-                    <View style={s.row}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          plain
-                          label={task.enabled ? '停用' : '启用'}
-                          disabled={busy}
-                          onPress={() => toggleTask(task)}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          plain
-                          label="删除"
-                          disabled={busy}
-                          onPress={() => removeTask(task)}
-                        />
-                      </View>
+                    <View style={[s.row, { flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }]}>
+                      <Button
+                        compact
+                        label="立即运行"
+                        disabled={busy}
+                        onPress={() => runNow(task)}
+                      />
+                      <Button
+                        compact
+                        plain
+                        label="编辑"
+                        disabled={busy}
+                        onPress={() => openTask(task)}
+                      />
+                      <Button
+                        compact
+                        plain
+                        label={task.enabled ? '停用' : '启用'}
+                        disabled={busy}
+                        onPress={() => toggleTask(task)}
+                      />
+                      <Button
+                        compact
+                        plain
+                        label="删除"
+                        disabled={busy}
+                        onPress={() => removeTask(task)}
+                      />
                     </View>
                   </Card>
                 ))}

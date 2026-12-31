@@ -306,15 +306,16 @@ export function AnnouncementsManage() {
           <Label>这条公告只有标题。</Label>
         )}
         <Label>
-          {trash
-            ? '删除于 ' +
-              formatDateTime(record.deleted_at) +
-              ' · 创建于 ' +
-              formatDateTime(record.created_at)
-            : '创建于 ' +
-              formatDateTime(record.created_at) +
-              ' · 更新于 ' +
-              formatDateTime(record.updated_at)}
+          {(() => {
+            const created = formatDateTime(record.created_at)
+            if (trash) {
+              return '删除于 ' + formatDateTime(record.deleted_at) + ' · 创建于 ' + created.slice(5)
+            }
+            const updated = formatDateTime(record.updated_at)
+            return created === updated
+              ? '创建于 ' + created
+              : '更新于 ' + updated + ' · 创建于 ' + created.slice(5)
+          })()}
         </Label>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           {trash ? (

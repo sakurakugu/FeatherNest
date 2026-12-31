@@ -535,10 +535,11 @@ export function SearchFilterRow({
         {anchor
           ? (() => {
               const window = Dimensions.get('window')
-              const width = Math.min(Math.max(anchor.width, 300), window.width - 16)
-              const left = Math.max(8, Math.min(window.width - width - 8, anchor.x))
+              // 浮层跟随屏幕宽度，长分类名可以更宽松地横向排布，不再被挤成单列。
+              const width = Math.max(260, window.width - 16)
+              const left = 8
               const top = anchor.y + anchor.height + 4
-              const maxHeight = Math.max(180, window.height - top - 16)
+              const maxHeight = Math.max(180, window.height - top - 24)
               return (
                 <View
                   style={{

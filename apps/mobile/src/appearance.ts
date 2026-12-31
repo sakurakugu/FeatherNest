@@ -117,6 +117,11 @@ export function oklchToRgba(lightness: number, chroma: number, hue: number, alph
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+/** 当前主题色的半透明版本，用于图标底板和选中项的浅色高亮，避免直接拼接颜色字符串。 */
+export function themeTint(hue: number, alpha: number) {
+  return oklchToRgba(0.7, 0.14, hue, alpha)
+}
+
 /** 把主题色转成带透明度的 hsla，React Native 不支持在颜色字符串后直接拼接透明度。 */
 export function withAlpha(hue: number, saturation: number, lightness: number, alpha: number) {
   return 'hsla(' + hue + ', ' + saturation + '%, ' + lightness + '%, ' + alpha + ')'

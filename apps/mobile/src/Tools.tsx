@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { themeTint, useAppearance } from './appearance'
 import { ActionButton } from './tools-admin/controls'
 import { ImageTools } from './tools-admin/ImageTools'
 import { FileTransfer } from './tools-admin/FileTransfer'
@@ -36,29 +37,30 @@ function ToolEntry({
   footnote?: string
 }) {
   const { colors: c } = useTheme()
+  const { hue } = useAppearance()
   return (
-    <View style={{ backgroundColor: c.card, borderRadius: 24, padding: 18, gap: 14 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+    <View style={{ backgroundColor: c.card, borderRadius: 20, padding: 16, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View
           style={{
-            width: 58,
-            height: 58,
-            borderRadius: 20,
+            width: 48,
+            height: 48,
+            borderRadius: 16,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: c.primary + '22',
+            backgroundColor: themeTint(hue, 0.16),
           }}
         >
-          <Ionicons name={icon} size={28} color={c.primary} />
+          <Ionicons name={icon} size={24} color={c.primary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 21, fontWeight: '700' }}>{title}</Text>
+          <Text style={{ color: c.text, fontSize: 19, fontWeight: '700' }}>{title}</Text>
           <Text style={{ color: c.text, opacity: 0.6, fontSize: 12, marginTop: 4 }}>
             {tags.join(' · ')}
           </Text>
         </View>
       </View>
-      <Text style={{ color: c.text, opacity: 0.78, fontSize: 14, lineHeight: 21 }}>{description}</Text>
+      <Text style={{ color: c.text, opacity: 0.74, fontSize: 13, lineHeight: 20 }}>{description}</Text>
       {!!footnote && (
         <Text style={{ color: c.text, opacity: 0.55, fontSize: 12, lineHeight: 18 }}>{footnote}</Text>
       )}
@@ -108,10 +110,10 @@ export function Tools(props: ToolsProps = {}) {
 
   return (
     <SafeAreaView edges={['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: c.background }}>
-      <ScrollView contentContainerStyle={{ padding: 18, gap: 16, paddingBottom: 40 }}>
-        <View style={{ gap: 8, paddingTop: 4 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 }}>
+        <View style={{ gap: 6, paddingTop: 2 }}>
           <Text style={{ color: c.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>工具首页</Text>
-          <Text style={{ color: c.text, fontSize: 30, fontWeight: '700', lineHeight: 36 }}>
+          <Text style={{ color: c.text, fontSize: 24, fontWeight: '700', lineHeight: 30 }}>
             把常用能力整理成明确入口
           </Text>
           <Text style={{ color: c.text, opacity: 0.65, fontSize: 14, lineHeight: 22 }}>

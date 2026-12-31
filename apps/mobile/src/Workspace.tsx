@@ -2,8 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useIsFocused, useTheme } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { Alert, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Image, Pressable, RefreshControl, ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Accounts } from './Accounts'
 import { AIManage } from './AIManage'
@@ -451,6 +451,12 @@ function Profile() {
   const signOut = useContext(SignOutContext)
   const [refreshing, setRefreshing] = useState(false)
   const [statsSignal, setStatsSignal] = useState(0)
+  const listRef = useRef<ScrollViewInstance>(null)
+
+  // 登录状态切换后头部高度会变化，把列表滚回顶部，避免保留旧滚动位置导致首行图标像是被裁切。
+  useEffect(() => {
+    listRef.current?.scrollTo({ y: 0, animated: false })
+  }, [signedIn])
 
   function handleOpen(name: Feature) {
     if (!signedIn && !isPublicFeature(name)) {
@@ -583,6 +589,7 @@ function Profile() {
 
       </View>
       <ScrollView
+        ref={listRef}
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 28 }}
         refreshControl={
           <RefreshControl

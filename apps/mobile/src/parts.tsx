@@ -21,6 +21,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { Unauthorized, type Session } from './cloud'
 import { client } from './features'
 import { Button, styles as s } from './ui'
+import { useLoadErrorToast } from './toast'
 export type AccessValue = {
   session: Session
   signedIn: boolean
@@ -95,6 +96,7 @@ export function Page({
   source?: { loading: boolean; error: string; reload: () => void }
 }) {
   const { colors: c } = useTheme()
+  useLoadErrorToast(source?.error)
   return (
     <SafeAreaView
       edges={['left', 'right', 'bottom']}
@@ -113,7 +115,6 @@ export function Page({
           ) : undefined
         }
       >
-        {!!source?.error && <Label>{source.error}，下拉重试</Label>}
         {children}
       </ScrollView>
     </SafeAreaView>

@@ -161,8 +161,12 @@ export function VisitorRecords() {
             <Text numberOfLines={2} style={[s.small, { color: c.text }]}>
               {记录.user_agent || '未知设备'}
             </Text>
-            <Label>{'首次访问：' + 格式化时间(记录.first_visited_at, true)}</Label>
-            <Label>{'最近访问：' + 格式化时间(记录.last_visited_at, true)}</Label>
+            <Label>
+              {'最近 ' +
+                格式化时间(记录.last_visited_at, true).slice(0, 16) +
+                ' · 首次 ' +
+                格式化时间(记录.first_visited_at, true).slice(0, 16)}
+            </Label>
             <Button plain label="查看详情" onPress={() => set详情(记录)} />
           </Card>
         ))}

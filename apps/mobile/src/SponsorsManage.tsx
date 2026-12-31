@@ -260,7 +260,7 @@ export function SponsorsManage() {
 
   function renderMethod(method: 赞赏方式, index: number) {
     const fallbackMark = (
-      <Text style={{ color: c.text, fontSize: 28, fontWeight: '700' }}>
+      <Text style={{ color: c.primary, fontSize: 24, fontWeight: '700' }}>
         {methodMark(method.name)}
       </Text>
     )
@@ -269,9 +269,9 @@ export function SponsorsManage() {
         <View style={[s.row, { alignItems: 'flex-start' }]}>
           <View
             style={{
-              width: 88,
-              height: 88,
-              borderRadius: 14,
+              width: 64,
+              height: 64,
+              borderRadius: 12,
               overflow: 'hidden',
               backgroundColor: c.background,
               alignItems: 'center',
@@ -281,7 +281,7 @@ export function SponsorsManage() {
             {method.qr_code ? (
               <RemoteImage
                 uri={method.qr_code}
-                style={{ width: 88, height: 88 }}
+                style={{ width: 64, height: 64 }}
                 fallback={fallbackMark}
               />
             ) : (
@@ -293,7 +293,6 @@ export function SponsorsManage() {
               {method.name || '未命名方式'}
             </Text>
             <Label>{method.description || '未填写说明'}</Label>
-            {method.icon ? <Label>Iconify：{method.icon}</Label> : null}
             {method.link ? (
               <Text
                 accessibilityRole="link"
@@ -303,7 +302,6 @@ export function SponsorsManage() {
                 {method.link}
               </Text>
             ) : null}
-            <Label>{method.enabled ? '启用中' : '已停用'}</Label>
           </View>
         </View>
         <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -315,7 +313,7 @@ export function SponsorsManage() {
             onValueChange={(enabled) => toggleMethod(index, enabled)}
           />
         </View>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
           <Button
             plain
             label="上移"

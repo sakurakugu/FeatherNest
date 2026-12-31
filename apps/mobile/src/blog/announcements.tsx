@@ -14,10 +14,9 @@ const CLOSED_KEY = 'blogClosedAnnouncements'
 export type AnnouncementCarouselProps = {
   items: AnnouncementRecord[]
   loading: boolean
-  onOpenAll: () => void
 }
 
-export function AnnouncementCarousel({ items, loading, onOpenAll }: AnnouncementCarouselProps) {
+export function AnnouncementCarousel({ items, loading }: AnnouncementCarouselProps) {
   const { colors: c } = useTheme()
   const [closed, setClosed] = useState<string[] | null>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
@@ -69,27 +68,29 @@ export function AnnouncementCarousel({ items, loading, onOpenAll }: Announcement
   return (
     <View style={[s.card, { backgroundColor: c.card }]}>
       <View style={[s.row, { justifyContent: 'space-between' }]}>
-        <Label bold>公告</Label>
-        <Button
-          plain
-          label={'全部公告' + (items.length ? '（' + items.length + '）' : '')}
-          onPress={onOpenAll}
-        />
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>公告</Text>
+        <Label>{items.length} 条</Label>
       </View>
       {visible.map((item) => {
         const hasContent = item.content.trim().length > 0
         const isOpen = !!expanded[item.id]
         return (
-          <View key={item.id} style={{ gap: 6, marginTop: 6 }}>
-            <Pressable onPress={() => hasContent && setExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}>
-              <Label bold>{item.title}</Label>
+          <View key={item.id} style={{ gap: 4 }}>
+            <Pressable
+              onPress={() => hasContent && setExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+            >
+              <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 21 }}>
+                {item.title}
+              </Text>
               <Label>{formatDate(item.created_at)}{hasContent ? (isOpen ? ' · 点击收起' : ' · 点击展开') : ''}</Label>
             </Pressable>
             {hasContent && isOpen && (
               <Text style={{ color: c.text, fontSize: 14, lineHeight: 21 }}>{item.content}</Text>
             )}
             {(isOpen || !hasContent) && (
-              <Button plain label="不再显示" onPress={() => dismiss(String(item.id))} />
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Button compact plain label="不再显示" onPress={() => dismiss(String(item.id))} />
+              </View>
             )}
           </View>
         )

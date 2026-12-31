@@ -396,7 +396,7 @@ export function MediaManage({ onOpenSources, onCountChange }: MediaManageProps =
             ? '删除于 ' + formatDateTime(record.deleted_at)
             : '更新于 ' + formatDateTime(record.updated_at)}
         </Text>
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
+        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
           {trash ? (
             <>
               <View style={{ flexGrow: 1, flexBasis: 100 }}>

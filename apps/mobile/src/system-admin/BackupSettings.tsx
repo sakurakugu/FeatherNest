@@ -27,7 +27,7 @@ import type { BackupRecord, BackupTarget, R2Config, R2Jurisdiction, R2Summary } 
 
 /** 后台数据备份：选择保存位置、配置 R2、查看历史并管理记录。 */
 export function BackupSettings() {
-  const { colors: c } = useTheme()
+  const { colors: c, dark } = useTheme()
   const { api, act, busy, signedIn } = useService()
   const access = useContext(Access)
   const [records, setRecords] = useState<BackupRecord[] | null>(null)
@@ -220,7 +220,7 @@ export function BackupSettings() {
         {!records && loading ? (
           <SettingsRow title="正在读取备份记录…" last />
         ) : records && records.length ? (
-          records.map((item) => {
+          records.map((item, index) => {
             const hasLocalFile = item.target === 'local' && item.status === 'success'
             const statusLabel = backupStatusLabel(item.status)
             const detail =
@@ -238,8 +238,9 @@ export function BackupSettings() {
                   paddingTop: 13,
                   paddingBottom: 12,
                   gap: 5,
-                  borderBottomWidth: 1,
-                  borderBottomColor: c.border,
+                  // 与保存位置内设置行之间的分割线保持一致，最后一条不画底边。
+                  borderBottomWidth: index === records.length - 1 ? 0 : 1,
+                  borderBottomColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)',
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>

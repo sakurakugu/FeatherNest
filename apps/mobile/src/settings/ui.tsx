@@ -15,6 +15,7 @@ import {
 import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { ToggleSwitch } from '../ToggleSwitch'
+import { useLoadErrorToast } from '../toast'
 
 type LoadSource = { loading: boolean; error: string; reload: () => void }
 
@@ -29,6 +30,7 @@ export function SettingsPage({
   scrollEnabled?: boolean
 }) {
   const { colors: c } = useTheme()
+  useLoadErrorToast(source?.error)
   return (
     <ScrollView
       scrollEnabled={scrollEnabled}
@@ -50,9 +52,6 @@ export function SettingsPage({
         ) : undefined
       }
     >
-      {!!source?.error && (
-        <Text style={{ color: c.notification, fontSize: 14 }}>{source.error}，下拉重试</Text>
-      )}
       {children}
     </ScrollView>
   )

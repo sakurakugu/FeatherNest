@@ -362,12 +362,14 @@ export function FriendLinksManage() {
         <Label>{link.description || '暂无描述'}</Label>
         {contact ? <Label>联系人：{contact}</Label> : null}
         <Label>
-          {trash
-            ? '删除于 ' + formatDateTime(link.deleted_at)
-            : '创建于 ' +
-              formatDateTime(link.created_at) +
-              ' · 更新于 ' +
-              formatDateTime(link.updated_at)}
+          {(() => {
+            if (trash) return '删除于 ' + formatDateTime(link.deleted_at)
+            const created = formatDateTime(link.created_at)
+            const updated = formatDateTime(link.updated_at)
+            return created === updated
+              ? '创建于 ' + created
+              : '更新于 ' + updated + ' · 创建于 ' + created.slice(5)
+          })()}
         </Label>
         <View style={[s.row, { flexWrap: 'wrap' }]}>
           {!trash && link.status === 'pending' ? (
