@@ -21,6 +21,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { Unauthorized, type Session } from './cloud'
 import { client } from './features'
 import { Button, styles as s } from './ui'
+import { SelectionMenu, type SelectionMenuProps } from './selection'
 import { useLoadErrorToast } from './toast'
 export type AccessValue = {
   session: Session
@@ -91,10 +92,14 @@ export function useData<T>(load: (api: ReturnType<typeof client>) => Promise<T>,
 export function Page({
   children,
   source,
+  selection,
 }: {
+  selection?: SelectionMenuProps
   children: React.ReactNode
   source?: { loading: boolean; error: string; reload: () => void }
 }) {
+  const insets = useSafeAreaInsets()
+  const [menuHeight, setMenuHeight] = useState(0)
   const { colors: c } = useTheme()
   useLoadErrorToast(source?.error)
   return (
@@ -103,8 +108,9 @@ export function Page({
       style={{ flex: 1, backgroundColor: c.background }}
     >
       <ScrollView
+        maintainVisibleContentPosition={selection ? { minIndexForVisible: 0 } : undefined}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, !!selection?.count && { paddingBottom: menuHeight + 28 }]}
         refreshControl={
           source ? (
             <RefreshControl
@@ -117,6 +123,9 @@ export function Page({
       >
         {children}
       </ScrollView>
+      {!!selection?.count && (
+        <SelectionMenu menu={selection} bottom={insets.bottom} onHeight={setMenuHeight} />
+      )}
     </SafeAreaView>
   )
 }
@@ -126,8 +135,10 @@ export function Sheet({
   title,
   busy,
   action,
+  selection,
 }: {
   children: React.ReactNode
+  selection?: SelectionMenuProps
   close: () => void
   title: string
   busy: boolean
@@ -148,6 +159,7 @@ export function Sheet({
   const insets = useSafeAreaInsets()
   const [keyboardHeight, setKeyboardHeight] = useState(0)
   const [headerHeight, setHeaderHeight] = useState(0)
+  const [menuHeight, setMenuHeight] = useState(0)
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
@@ -366,17 +378,21 @@ export function Sheet({
               </View>
               <ScrollView
                 style={{ maxHeight: contentMaxHeight }}
+                maintainVisibleContentPosition={selection ? { minIndexForVisible: 0 } : undefined}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                 contentContainerStyle={{
                   paddingHorizontal: 18,
                   paddingTop: 16,
-                  paddingBottom: 40,
+                  paddingBottom: selection?.count ? menuHeight + 28 : 40,
                   gap: 16,
                 }}
               >
                 {children}
               </ScrollView>
+              {!!selection?.count && (
+                <SelectionMenu menu={selection} bottom={bottomInset} onHeight={setMenuHeight} />
+              )}
             </View>
           </Animated.View>
         </View>

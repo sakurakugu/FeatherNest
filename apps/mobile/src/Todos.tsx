@@ -6,6 +6,7 @@ import { SearchFilterRow, SearchInput } from './searchFilter'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Access, Choices, Label, Page, confirm, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
+import { useCardSelection } from './selection'
 import { useTodos } from './useTodos'
 import { client } from './features'
 import { Unauthorized, type Change, type Todo, type TodoStatus } from './cloud'
@@ -95,8 +96,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   const [pinFilter, setPinFilter] = useState<TodoPinFilter>('all')
   const [recurrenceFilter, setRecurrenceFilter] = useState<TodoRecurrenceFilter>('all')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [selectMode, setSelectMode] = useState(false)
-  const [selected, setSelected] = useState<string[]>([])
   const [editForm, setEditForm] = useState<TodoFormState>()
   const [importantForm, setImportantForm] = useState<ImportantFormState>()
   const [transferOpen, setTransferOpen] = useState(false)
@@ -109,6 +108,12 @@ function TodoPage({ inStack }: { inStack: boolean }) {
     const source = recycle ? state.deleted : state.items
     const list = source.filter((todo) => {
       if (isImportantDay(todo) !== important) return false
+      if (
+        view === 'gantt' &&
+        !todo.start_date &&
+        !todo.end_date &&
+        (!todo.recurrence_type || todo.recurrence_type === 'none')
+      ) return false
       if (
         !matchesAdvanced(todo, {
           search,
@@ -125,6 +130,7 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   }, [
     state.items,
     state.deleted,
+    view,
     recycle,
     important,
     search,
@@ -135,11 +141,12 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   ])
 
   const tags = useMemo(() => suggestableTags(state.items), [state.items])
+  const selection = useCardSelection(filtered.map((todo) => todo.id), isBusy)
+  const { selected, selecting: selectMode, clear: exitSelect } = selection
 
   // 切换视图或回收站时，旧的临时选择失效。
   useEffect(() => {
-    setSelectMode(false)
-    setSelected([])
+    exitSelect()
   }, [view, recycle])
 
   // 进入回收站时始终重新读取，保证恢复/删除后数据准确。
@@ -159,15 +166,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
       void state.runDeleted()
     }
   }, [recycle, state.deletedReady, state.deletedBusy, state.deletedError, state.busy])
-
-  // 把选择限制在当前可见的待办中。
-  useEffect(() => {
-    const visible = new Set(filtered.map((todo) => todo.id))
-    setSelected((prev) => {
-      const next = prev.filter((id) => visible.has(id))
-      return next.length === prev.length ? prev : next
-    })
-  }, [filtered])
 
   function reload() {
     void (async () => {
@@ -205,23 +203,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
     setSelectedTags([])
   }
 
-  function exitSelect() {
-    setSelectMode(false)
-    setSelected([])
-  }
-
-  function enterSelect(todo: Todo) {
-    setSelectMode(true)
-    setSelected((prev) => (prev.includes(todo.id) ? prev : [...prev, todo.id]))
-  }
-
-  function toggleSelect(todo: Todo) {
-    setSelectMode(true)
-    setSelected((prev) =>
-      prev.includes(todo.id) ? prev.filter((id) => id !== todo.id) : [...prev, todo.id],
-    )
-  }
-
   function editTodo(todo: Todo) {
     if (isImportantDay(todo)) {
       setEditForm(undefined)
@@ -242,7 +223,7 @@ function TodoPage({ inStack }: { inStack: boolean }) {
     }
   }, [important])
 
-  const showCreate = !recycle
+  const showCreate = !recycle && !selectMode
   const showFab = showCreate && !inStack
   const extraFilterCount =
     (pinFilter !== 'all' ? 1 : 0) +
@@ -306,7 +287,7 @@ function TodoPage({ inStack }: { inStack: boolean }) {
     const map = new Map<string, Todo>()
     for (const todo of state.items) map.set(todo.id, todo)
     for (const todo of state.deleted) map.set(todo.id, todo)
-    return selected.map((id) => map.get(id)).filter((todo): todo is Todo => !!todo)
+    return [...selected].map((id) => map.get(id)).filter((todo): todo is Todo => !!todo)
   }
 
   async function batchRun(
@@ -375,17 +356,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
         if (ok) exitSelect()
       })()
     })
-  }
-
-  function toggleSelectAll() {
-    const allSelected =
-      filtered.length > 0 && filtered.every((todo) => selected.includes(todo.id))
-    if (allSelected) {
-      const visible = new Set(filtered.map((todo) => todo.id))
-      setSelected((prev) => prev.filter((id) => !visible.has(id)))
-      return
-    }
-    setSelected(filtered.map((todo) => todo.id))
   }
 
   function changeInclude(value: boolean) {
@@ -475,8 +445,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   }
 
   const selectedList = selectedTodos()
-  const allVisibleSelected =
-    filtered.length > 0 && filtered.every((todo) => selected.includes(todo.id))
   const hasSelectedNeedingPin = selectedList.some((todo) => !todo.is_pinned)
   const hasSelectedNeedingDone = selectedList.some((todo) => todo.status !== 'done')
 
@@ -485,11 +453,8 @@ function TodoPage({ inStack }: { inStack: boolean }) {
     selectMode,
     selected,
     busy: isBusy,
-    onPress: (todo) => {
-      if (selectMode) toggleSelect(todo)
-      else if (!recycle) editTodo(todo)
-    },
-    onLongPress: enterSelect,
+    cardProps: (todo, open) =>
+      selection.cardProps(todo.id, open ?? (recycle ? undefined : () => editTodo(todo))),
     onEdit: editTodo,
     onToggleStatus: (todo) => {
       void state.run({ kind: 'toggle', item: todo })
@@ -524,6 +489,28 @@ function TodoPage({ inStack }: { inStack: boolean }) {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
     <Page
+      selection={{
+        ...selection.menu,
+        selectAllLabel: '全选当前视图',
+        actions: recycle
+          ? [
+              { label: '恢复', icon: 'refresh-outline', onPress: batchRestore },
+              { label: '永久删除', icon: 'trash-outline', danger: true, onPress: batchPurge },
+            ]
+          : [
+              {
+                label: hasSelectedNeedingPin ? '置顶' : '取消置顶',
+                icon: 'pin-outline',
+                onPress: batchPin,
+              },
+              {
+                label: hasSelectedNeedingDone ? '设为完成' : '设为待办',
+                icon: hasSelectedNeedingDone ? 'checkmark-circle-outline' : 'ellipse-outline',
+                onPress: batchStatus,
+              },
+              { label: '删除', icon: 'trash-outline', danger: true, onPress: batchDelete },
+            ],
+      }}
       source={{
         loading: isBusy,
         error: state.error || state.deletedError,
@@ -613,16 +600,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
             />
           </>
         )}
-        {selectMode ? (
-          <Button label="退出多选" plain onPress={exitSelect} />
-        ) : (
-          <Button
-            label="多选"
-            plain
-            disabled={isBusy || !filtered.length}
-            onPress={() => setSelectMode(true)}
-          />
-        )}
         {inStack && showCreate && (
           <Button
             label={important ? '新建重要日' : '新建待办'}
@@ -646,54 +623,6 @@ function TodoPage({ inStack }: { inStack: boolean }) {
         <GanttView todos={filtered} api={api} actions={actions} />
       )}
       {view === 'important' && <ImportantDaysView todos={filtered} actions={actions} />}
-      {selectMode && (
-        <View style={[s.card, { backgroundColor: c.card }]}>
-          <View style={[s.row, { justifyContent: 'space-between' }]}>
-            <Label bold>已选择 {selected.length} 项</Label>
-            <Button
-              label={allVisibleSelected ? '取消全选' : '全选当前视图'}
-              plain
-              disabled={isBusy}
-              onPress={toggleSelectAll}
-            />
-            <Button label="退出多选" plain onPress={exitSelect} />
-          </View>
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            {recycle ? (
-              <>
-                <Button
-                  label="恢复"
-                  disabled={isBusy || !selectedList.length}
-                  onPress={batchRestore}
-                />
-                <Button
-                  label="永久删除"
-                  disabled={isBusy || !selectedList.length}
-                  onPress={batchPurge}
-                />
-              </>
-            ) : (
-              <>
-                <Button
-                  label={hasSelectedNeedingPin ? '置顶' : '取消置顶'}
-                  disabled={isBusy || !selectedList.length}
-                  onPress={batchPin}
-                />
-                <Button
-                  label={hasSelectedNeedingDone ? '设为完成' : '设为待办'}
-                  disabled={isBusy || !selectedList.length}
-                  onPress={batchStatus}
-                />
-                <Button
-                  label="删除"
-                  disabled={isBusy || !selectedList.length}
-                  onPress={batchDelete}
-                />
-              </>
-            )}
-          </View>
-        </View>
-      )}
       {editForm && (
         <TodoFormSheet
           initial={editForm}

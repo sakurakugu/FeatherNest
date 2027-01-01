@@ -1,9 +1,10 @@
 // 评论管理：状态与来源筛选、搜索、分页、回复折叠、审核、删除、批量操作与详情。
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Alert, Image, Linking, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
 import { SearchFilterRow, SearchInput } from './searchFilter'
+import { SelectionMark, useCardSelection } from './selection'
 import { Choices, Label, Page, Pager, Sheet, confirm, useData } from './parts'
 import {
   评论列表地址,
@@ -83,23 +84,19 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   const [搜索, set搜索] = useState(initialSearch.trim())
   const [排序字段, set排序字段] = useState<评论排序字段 | ''>('')
   const [排序方向, set排序方向] = useState<'asc' | 'desc'>('desc')
-  const [多选, set多选] = useState(false)
-  const [选中, set选中] = useState<string[]>([])
   const [展开回复, set展开回复] = useState<Record<string, boolean>>({})
   const [展开正文, set展开正文] = useState<Record<string, boolean>>({})
   const [详情, set详情] = useState<评论记录 | null>(null)
   const [回复目标, set回复目标] = useState<评论记录 | null>(null)
   const [回复内容, set回复内容] = useState('')
   const [提示, set提示] = useState('')
-  const 长按 = useRef(false)
 
   // 全站搜索带入的新关键词：同步输入框并回到第一页。
   useEffect(() => {
     set搜索输入(initialSearch)
     set搜索(initialSearch.trim())
     set页(1)
-    set多选(false)
-    set选中([])
+    退出多选()
     set展开回复({})
     set提示('')
   }, [initialSearch])
@@ -125,7 +122,8 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   const 线程 = 生成评论线程(条目)
   const 回收站 = 状态 === 'trash'
   const 总页数 = data?.pages ?? 0
-  const 全部选中 = 条目.length > 0 && 条目.every((项) => 选中.includes(项.id))
+  const 选择 = useCardSelection(条目.map((项) => 项.id), busy)
+  const { selected: 选中, selecting: 多选, clear: 退出多选 } = 选择
 
   // 删除或筛选后页码越界时回退到最后一页，与云端管理页一致。
   useEffect(() => {
@@ -136,18 +134,12 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   // 每次完整刷新后退出多选，避免残留看不见的已选项。
   useEffect(() => {
     if (!data) return
-    set多选(false)
-    set选中([])
+    退出多选()
   }, [data])
 
   useEffect(() => {
     if (data) onPendingChange?.(统计.pending)
   }, [data])
-
-  function 退出多选() {
-    set多选(false)
-    set选中([])
-  }
 
   function 页签计数(值: 评论筛选状态) {
     if (值 === '') return 统计.total
@@ -214,27 +206,6 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
     退出多选()
   }
 
-  function 进入多选(项?: 评论记录) {
-    if (回收站) return
-    set多选(true)
-    if (项 && !选中.includes(项.id)) set选中((旧) => [...旧, 项.id])
-  }
-
-  function 切换选中(id: string) {
-    if (!选中.includes(id)) {
-      set选中((旧) => [...旧, id])
-      return
-    }
-    const 剩余 = 选中.filter((项) => 项 !== id)
-    set选中(剩余)
-    if (!剩余.length) set多选(false)
-  }
-
-  function 切换全选() {
-    if (全部选中) set选中([])
-    else set选中(条目.map((项) => 项.id))
-  }
-
   function 打开页面(目标路径: string) {
     if (!目标路径) return
     void Linking.openURL(站点链接(session.base, 目标路径)).catch(() =>
@@ -281,11 +252,11 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   }
 
   function 批量(操作: 评论批量操作) {
-    if (!选中.length || busy) return
+    if (!选中.size || busy) return
     const 执行 = () =>
       void act(async () => {
         const 结果 = await api<{ updated: number }>('/comments/admin/batch', 'POST', {
-          ids: 选中,
+          ids: [...选中],
           action: 操作,
         })
         const 文案 = 操作 === 'approve' ? '通过' : 操作 === 'reject' ? '拒绝' : '删除'
@@ -327,32 +298,18 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
   }
 
   function 评论卡片(项: 评论记录, 是回复: boolean) {
-    const 已选 = 选中.includes(项.id)
+    const 已选 = 选中.has(项.id)
     const 已展开 = !!展开正文[项.id]
     const 可展开 = 项.content.length > 80
+    function 卡片手势(点击: () => void) {
+      return 回收站 ? { onPress: 点击 } : 选择.cardProps(项.id, 点击)
+    }
     return (
       <Pressable
         key={项.id}
-        delayLongPress={350}
+        {...卡片手势(() => set详情(项))}
         accessibilityRole={多选 ? 'checkbox' : 'button'}
-        accessibilityState={多选 ? { checked: 已选 } : undefined}
         accessibilityLabel={(多选 ? (已选 ? '取消选择 ' : '选择 ') : '查看评论详情：') + 项.nickname}
-        onPressIn={() => {
-          长按.current = false
-        }}
-        onLongPress={() => {
-          if (回收站) return
-          长按.current = true
-          进入多选(项)
-        }}
-        onPress={() => {
-          if (长按.current) {
-            长按.current = false
-            return
-          }
-          if (多选) 切换选中(项.id)
-          else set详情(项)
-        }}
         style={({ pressed }) => [
           s.card,
           {
@@ -364,6 +321,7 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
         ]}
       >
         <View style={[s.row, { alignItems: 'flex-start' }]}>
+          {多选 && <SelectionMark checked={已选} />}
           <评论头像 记录={项} 尺寸={是回复 ? 28 : 36} />
           <View style={{ flex: 1, gap: 2 }}>
             <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
@@ -412,10 +370,7 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
         )}
 
         <Pressable
-          onPress={() => {
-            if (多选) 切换选中(项.id)
-            else set展开正文((旧) => ({ ...旧, [项.id]: !旧[项.id] }))
-          }}
+          {...卡片手势(() => set展开正文((旧) => ({ ...旧, [项.id]: !旧[项.id] })))}
         >
           <Text
             style={{ color: c.text, fontSize: 15, lineHeight: 24 }}
@@ -436,13 +391,16 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
         )}
 
         <View style={{ gap: 2 }}>
-          <Pressable accessibilityRole="link" onPress={() => 打开页面(项.target_path)}>
+          <Pressable
+            {...卡片手势(() => 打开页面(项.target_path))}
+            accessibilityRole={多选 ? 'checkbox' : 'link'}
+          >
             <Text style={{ color: c.primary, fontSize: 14, fontWeight: '600' }}>
               {项.target_title?.trim() || '未命名页面'}
             </Text>
           </Pressable>
           <Text
-            selectable
+            selectable={!多选}
             numberOfLines={2}
             style={[s.small, { color: c.text }]}
           >
@@ -456,33 +414,35 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
           {项.is_deleted && <Label>已删除</Label>}
         </View>
 
-        <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
-          {回收站 ? (
-            <>
-              <Button plain label="恢复" disabled={busy} onPress={() => 恢复(项)} />
-              <Button plain label="彻底删除" disabled={busy} onPress={() => 删除(项, true)} />
-              <Button plain label="详情" onPress={() => set详情(项)} />
-            </>
-          ) : (
-            <>
-              <Button
-                plain
-                label="通过"
-                disabled={busy || 项.status === 'approved'}
-                onPress={() => 审核(项, 'approved')}
-              />
-              <Button
-                plain
-                label="拒绝"
-                disabled={busy || 项.status === 'rejected'}
-                onPress={() => 审核(项, 'rejected')}
-              />
-              <Button plain label="回复" disabled={busy} onPress={() => 打开回复(项)} />
-              <Button plain label="删除" disabled={busy} onPress={() => 删除(项, false)} />
-              <Button plain label="详情" onPress={() => set详情(项)} />
-            </>
-          )}
-        </View>
+        {!多选 && (
+          <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+            {回收站 ? (
+              <>
+                <Button plain label="恢复" disabled={busy} onPress={() => 恢复(项)} />
+                <Button plain label="彻底删除" disabled={busy} onPress={() => 删除(项, true)} />
+                <Button plain label="详情" onPress={() => set详情(项)} />
+              </>
+            ) : (
+              <>
+                <Button
+                  plain
+                  label="通过"
+                  disabled={busy || 项.status === 'approved'}
+                  onPress={() => 审核(项, 'approved')}
+                />
+                <Button
+                  plain
+                  label="拒绝"
+                  disabled={busy || 项.status === 'rejected'}
+                  onPress={() => 审核(项, 'rejected')}
+                />
+                <Button plain label="回复" disabled={busy} onPress={() => 打开回复(项)} />
+                <Button plain label="删除" disabled={busy} onPress={() => 删除(项, false)} />
+                <Button plain label="详情" onPress={() => set详情(项)} />
+              </>
+            )}
+          </View>
+        )}
       </Pressable>
     )
   }
@@ -492,7 +452,19 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
 
   return (
     <>
-      <Page source={source}>
+      <Page
+        source={source}
+        selection={{
+          ...选择.menu,
+          selectAllLabel: '全选本页',
+          hint: 线程.some((项) => 项.回复.length > 0) ? '全选包含本页已折叠的回复。' : undefined,
+          actions: [
+            { label: '通过', icon: 'checkmark-circle-outline', onPress: () => 批量('approve') },
+            { label: '拒绝', icon: 'close-circle-outline', onPress: () => 批量('reject') },
+            { label: '删除', icon: 'trash-outline', danger: true, onPress: () => 批量('delete') },
+          ],
+        }}
+      >
         <SearchFilterRow
           filter={{
             count: 筛选数,
@@ -613,36 +585,7 @@ export function CommentsManage({ initialSearch = '', onPendingChange }: Comments
               : '共 ' + 统计.total + ' 条评论 · ' + 统计.pending + ' 条待审核'
             : '正在读取评论…'}
         </Label>
-        {!回收站 && (
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            <Button
-              plain
-              label={多选 ? '退出多选' : '多选'}
-              onPress={() => (多选 ? 退出多选() : 进入多选())}
-            />
-          </View>
-        )}
         {!!提示 && <Label>{提示}</Label>}
-        {多选 && !回收站 && (
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>{'已选 ' + 选中.length + ' 项'}</Label>
-            <Button
-              plain
-              label={全部选中 ? '取消全选当前页' : '全选当前页'}
-              disabled={!条目.length}
-              onPress={切换全选}
-            />
-            {选中.length > 0 && (
-              <View style={[s.row, { flexWrap: 'wrap' }]}>
-                <Button label="批量通过" disabled={busy} onPress={() => 批量('approve')} />
-                <Button plain label="批量拒绝" disabled={busy} onPress={() => 批量('reject')} />
-                <Button plain label="批量删除" disabled={busy} onPress={() => 批量('delete')} />
-              </View>
-            )}
-            <Button plain label="退出多选" onPress={退出多选} />
-            <Label>长按任意评论也可进入多选；全选包含本页已折叠的回复。</Label>
-          </View>
-        )}
         {!!error && <Button plain label="重新加载" onPress={reload} />}
         {loading && !data && <Label>正在读取评论…</Label>}
         {!loading && !error && data && 条目.length === 0 && (

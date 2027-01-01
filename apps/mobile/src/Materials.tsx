@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Alert, Linking, NativeModules, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from './ui'
 import { SearchFilterRow, SearchInput } from './searchFilter'
+import { SelectionMark, useCardSelection } from './selection'
 import { Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { FolderPicker } from './content/MMFolderPicker'
 import {
@@ -116,8 +117,6 @@ export function Materials() {
   const [sortBy, setSortBy] = useState<MaterialSortField | ''>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
   const [statsVersion, setStatsVersion] = useState(0)
-  const [multi, setMulti] = useState(false)
-  const [selected, setSelected] = useState<string[]>([])
   const [more, setMore] = useState<MoreState>({ key: '', page: 1, pages: 1, items: [] })
   const [moreLoading, setMoreLoading] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
@@ -127,8 +126,6 @@ export function Materials() {
   const [uploadFolderPath, setUploadFolderPath] = useState('全部文件')
   const [folderOpen, setFolderOpen] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
-  // 长按进入多选后，松手触发的 onPress 需要被忽略，避免顺带打开编辑
-  const longPressed = useRef(false)
 
   function buildUrl(page: number) {
     const parts = [
@@ -191,18 +188,8 @@ export function Materials() {
   const totalPages = moreActive ? more.pages : (data?.pages ?? 0)
   const total = data?.total ?? 0
   const hasMore = currentPage < totalPages
-  const itemIdsKey = items.map((x) => x.id).join(',')
-
-  useEffect(() => {
-    if (!selected.length) return
-    const visible = new Set(itemIdsKey ? itemIdsKey.split(',') : [])
-    const next = selected.filter((id) => visible.has(id))
-    if (next.length !== selected.length) {
-      setSelected(next)
-      if (!next.length) setMulti(false)
-    }
-    // 只根据当前可见的资料裁剪选择，避免筛选后保留看不见的选中项
-  }, [itemIdsKey])
+  const selection = useCardSelection(items.map((item) => item.id), busy)
+  const { selected, selecting: multi, clear: exitMulti } = selection
 
   function refreshAll() {
     reload()
@@ -231,38 +218,6 @@ export function Materials() {
       })
     } finally {
       setMoreLoading(false)
-    }
-  }
-
-  function exitMulti() {
-    setMulti(false)
-    setSelected([])
-  }
-
-  function enterMulti(record?: MaterialRecord) {
-    setMulti(true)
-    if (record) {
-      setSelected((prev) => (prev.includes(record.id) ? prev : [...prev, record.id]))
-    }
-  }
-
-  function toggleSelected(id: string) {
-    const next = selected.includes(id)
-      ? selected.filter((x) => x !== id)
-      : [...selected, id]
-    setSelected(next)
-    if (!next.length) setMulti(false)
-  }
-
-  const allVisibleSelected =
-    items.length > 0 && items.every((x) => selected.includes(x.id))
-
-  function toggleSelectAll() {
-    if (allVisibleSelected) {
-      setSelected([])
-      setMulti(false)
-    } else {
-      setSelected(items.map((x) => x.id))
     }
   }
 
@@ -331,7 +286,7 @@ export function Materials() {
   }
 
   function batchDelete() {
-    if (!selected.length) return
+    if (!selected.size) return
     const ids = [...selected]
     confirm(
       trash ? '批量彻底删除选中的资料？' : '批量移入回收站？',
@@ -354,7 +309,7 @@ export function Materials() {
   }
 
   function batchStatus(next: MaterialStatus) {
-    if (!selected.length) return
+    if (!selected.size) return
     const ids = [...selected]
     void act(async () => {
       const result = await api<{ count: number }>('/materials/batch/status', 'POST', {
@@ -518,7 +473,7 @@ export function Materials() {
     .filter((name) => !parsedTags.includes(name))
 
   function recordCard(record: MaterialRecord) {
-    const checked = selected.includes(record.id)
+    const checked = selected.has(record.id)
     const title = record.title?.trim() || '未命名资料'
     const previewText = record.content_text || record.note || '暂无内容'
     const link = (record.content_text || '').trim()
@@ -528,26 +483,7 @@ export function Materials() {
     return (
       <Pressable
         key={record.id}
-        delayLongPress={450}
-        accessibilityRole={multi ? 'checkbox' : undefined}
-        accessibilityState={multi ? { checked } : undefined}
-        onPressIn={() => {
-          longPressed.current = false
-        }}
-        onLongPress={() => {
-          if (!multi) {
-            longPressed.current = true
-            enterMulti(record)
-          }
-        }}
-        onPress={() => {
-          if (longPressed.current) {
-            longPressed.current = false
-            return
-          }
-          if (multi) toggleSelected(record.id)
-          else if (!trash) openEdit(record)
-        }}
+        {...selection.cardProps(record.id, trash ? undefined : () => openEdit(record))}
         style={({ pressed }) => [
           s.card,
           {
@@ -559,7 +495,7 @@ export function Materials() {
         ]}
       >
         <View style={[s.row, { flexWrap: 'wrap' }]}>
-          {multi && <Label bold>{checked ? '已选择' : '未选择'}</Label>}
+          {multi && <SelectionMark checked={checked} />}
           <Label>{TYPE_LABEL[record.type] || record.type}</Label>
           <Label>{STATUS_LABEL[record.status] || record.status}</Label>
           {record.assets.length > 0 && <Label>{record.assets.length + ' 个附件'}</Label>}
@@ -587,12 +523,10 @@ export function Materials() {
             {images.map((asset) => (
               <Pressable
                 key={asset.id}
-                accessibilityRole="button"
-                accessibilityLabel={'预览图片 ' + asset.file.original_name}
-                onPress={() => {
-                  if (multi) toggleSelected(record.id)
-                  else setPreview(asset.file.thumbnail_url || asset.file.url)
-                }}
+                {...selection.cardProps(record.id, () =>
+                  setPreview(asset.file.thumbnail_url || asset.file.url),
+                )}
+                accessibilityLabel={(multi ? '选择资料 ' : '预览图片 ') + asset.file.original_name}
               >
                 <AuthImage
                   uri={asset.file.thumbnail_url || asset.file.url}
@@ -605,11 +539,10 @@ export function Materials() {
         {record.assets.map((asset) => (
           <Pressable
             key={asset.id}
-            accessibilityRole="link"
-            onPress={() => {
-              if (multi) toggleSelected(record.id)
-              else openUrl(resolveFileUrl(asset.file.url, session.base))
-            }}
+            {...selection.cardProps(record.id, () =>
+              openUrl(resolveFileUrl(asset.file.url, session.base)),
+            )}
+            accessibilityRole={multi ? 'checkbox' : 'link'}
           >
             <Text style={{ color: c.primary }}>{'附件：' + asset.file.original_name}</Text>
           </Pressable>
@@ -648,7 +581,24 @@ export function Materials() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <Page source={listSource}>
+      <Page
+        source={listSource}
+        selection={{
+          ...selection.menu,
+          selectAllLabel: '全选已加载',
+          actions: [
+            { label: '待整理', icon: 'time-outline', onPress: () => batchStatus('pending') },
+            { label: '已整理', icon: 'checkmark-circle-outline', onPress: () => batchStatus('active') },
+            { label: '归档', icon: 'archive-outline', onPress: () => batchStatus('archived') },
+            {
+              label: trash ? '永久删除' : '移入回收站',
+              icon: 'trash-outline',
+              danger: true,
+              onPress: batchDelete,
+            },
+          ],
+        }}
+      >
         <SearchFilterRow
           filter={{
             count: filterCount,
@@ -733,20 +683,7 @@ export function Materials() {
             ? '共 ' + counts.deleted + ' 条已删除资料'
             : '共 ' + counts.all + ' 条资料 · ' + counts.pending + ' 条待整理 · ' + counts.archived + ' 条已归档'}
         </Label>
-        <View style={s.row}>
-          {!trash && (
-            <View style={{ flex: 1 }}>
-              <Button label="新增资料" disabled={busy} onPress={openCreate} />
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Button
-              plain
-              label={multi ? '退出多选' : '多选'}
-              onPress={() => (multi ? exitMulti() : enterMulti())}
-            />
-          </View>
-        </View>
+        {!trash && <Button label="新增资料" disabled={busy} onPress={openCreate} />}
         <Choices
           items={[
             ['list', '列表'],
@@ -755,37 +692,6 @@ export function Materials() {
           value={view}
           onChange={(v) => setView(v as 'list' | 'cards')}
         />
-        {multi && (
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>{'已选 ' + selected.length + ' 项'}</Label>
-            <Button
-              label={allVisibleSelected ? '取消全选当前页' : '全选当前页'}
-              disabled={!items.length}
-              onPress={toggleSelectAll}
-            />
-            {selected.length > 0 && (
-              <>
-                <Label>批量修改状态</Label>
-                <Choices
-                  items={[
-                    ['pending', '设为待整理'],
-                    ['active', '设为已整理'],
-                    ['archived', '设为已归档'],
-                  ]}
-                  value=""
-                  onChange={(v) => batchStatus(v as MaterialStatus)}
-                />
-                <Button
-                  label={trash ? '批量永久删除' : '批量移入回收站'}
-                  disabled={busy}
-                  onPress={batchDelete}
-                />
-              </>
-            )}
-            <Button plain label="退出多选" onPress={exitMulti} />
-            <Label>提示：长按任意资料也可进入多选。</Label>
-          </View>
-        )}
         {loading && <Label>正在读取资料…</Label>}
         {!loading && !error && items.length === 0 && (
           <Label>{trash ? '回收站暂无资料' : '暂无符合条件的资料'}</Label>

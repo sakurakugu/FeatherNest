@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
-import { Alert, Clipboard, NativeModules, Share, Text, View } from 'react-native'
+import { Alert, Clipboard, NativeModules, Pressable, Share, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
-import { Card, Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
+import { SelectionMark, useCardSelection } from './selection'
+import { Choices, Label, Page, Pager, Sheet, confirm, useData, useService } from './parts'
 import { Button, Field, styles as s } from './ui'
 import { SearchFilterRow, SearchInput } from './searchFilter'
 import type {
@@ -32,7 +33,7 @@ import {
   type ArticleListItem,
   type ArticleStatusFilter,
 } from './articles/common'
-import { Badge, CheckMark, Chip } from './articles/widgets'
+import { Badge, Chip } from './articles/widgets'
 import { ArticlePreview } from './articles/ArticlePreview'
 import { ArticleEditor } from './articles/ArticleEditor'
 
@@ -56,7 +57,6 @@ export function Articles() {
   const [tagFilter, setTagFilter] = useState<string[]>([])
   const [sortBy, setSortBy] = useState<'' | ArticleSortField>('')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [selected, setSelected] = useState<string[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [editor, setEditor] = useState<{ id?: string } | null>(null)
   const [preview, setPreview] = useState<ArticleRecord | null>(null)
@@ -99,7 +99,9 @@ export function Articles() {
     categories = categorySource.data ?? [],
     tags = tagSource.data ?? []
   const items = list.data?.items ?? []
-  const selectedItems = items.filter((item) => selected.includes(item.id))
+  const selection = useCardSelection(items.map((item) => item.id), busy)
+  const { selected, selecting } = selection
+  const selectedItems = items.filter((item) => selected.has(item.id))
   const filterCount =
     (trash ? 1 : 0) +
     (statusFilter ? 1 : 0) +
@@ -109,7 +111,7 @@ export function Articles() {
     (sortBy ? 1 : 0)
   function resetPaging() {
     setPage(1)
-    setSelected([])
+    selection.clear()
     setExpandedId(null)
   }
 
@@ -368,14 +370,10 @@ export function Articles() {
     })
   }
 
-  function toggleSelect(id: string) {
-    setSelected((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    )
-  }
-
-  function toggleSelectAll() {
-    setSelected(selected.length === items.length ? [] : items.map((item) => item.id))
+  function openBulkTags(mode: 'add' | 'remove') {
+    setBulkTagMode(mode)
+    setBulkTagIds([])
+    setBulk('tags')
   }
 
   /** 批量操作：逐篇调用既有接口，统计成功与失败后统一刷新列表。 */
@@ -395,7 +393,7 @@ export function Articles() {
         failures.push(articleDisplayTitle(item.title) + '：' + errorMessage(error))
       }
     }
-    setSelected([])
+    selection.clear()
     if (removed && page > 1 && targets.length === items.length) {
       setPage(page - 1)
       categorySource.reload()
@@ -483,7 +481,7 @@ export function Articles() {
         failures.push(articleDisplayTitle(item.title) + '：' + errorMessage(error))
       }
     }
-    setSelected([])
+    selection.clear()
     if (failures.length) {
       throw Error(
         label + '：成功 ' + ok + ' 篇，失败 ' + failures.length + ' 篇。' + failures.slice(0, 3).join('；'),
@@ -559,27 +557,33 @@ export function Articles() {
           (editedText.slice(0, 4) === createdText.slice(0, 4)
             ? createdText.slice(5)
             : createdText)
+    const checked = selected.has(item.id)
     return (
-      <Card key={item.id}>
+      <Pressable
+        key={item.id}
+        {...selection.cardProps(item.id, () => {
+          if (trash) void openPreview(item)
+          else setEditor({ id: item.id })
+        })}
+        style={({ pressed }) => [
+          s.card,
+          {
+            backgroundColor: c.card,
+            opacity: pressed ? 0.75 : 1,
+            borderWidth: checked ? 1 : 0,
+            borderColor: c.primary,
+          },
+        ]}
+      >
         <View style={[s.row, { flexWrap: 'wrap' }]}>
-          <CheckMark
-            checked={selected.includes(item.id)}
-            label={selected.includes(item.id) ? '已选择' : '选择'}
-            onPress={() => toggleSelect(item.id)}
-          />
+          {selecting && <SelectionMark checked={checked} />}
           {item.pinned ? <Badge label="置顶" /> : null}
           {item.source_url ? <Badge label="转载" /> : null}
           <Badge label={ARTICLE_STATUS_LABEL[item.status] ?? item.status} />
           <Badge label={ORGANIZATION_LABEL[item.organization_state] ?? item.organization_state} />
           {item.has_unpublished_changes ? <Badge label="有未发布修改" /> : null}
         </View>
-        <Text
-          style={{ color: c.text, fontSize: 17, fontWeight: '600' }}
-          onPress={() => {
-            if (trash) void openPreview(item)
-            else setEditor({ id: item.id })
-          }}
-        >
+        <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
           {articleDisplayTitle(item.title)}
         </Text>
         <Label>
@@ -602,21 +606,23 @@ export function Articles() {
               .join('、')}
           </Label>
         ) : null}
-        <View style={[s.row, { flexWrap: 'wrap' }]}>
-          {trash ? (
-            <Button plain label="预览" onPress={() => void openPreview(item)} />
-          ) : (
-            <Button plain label="编辑" onPress={() => setEditor({ id: item.id })} />
-          )}
-          {!trash && <Button plain label="预览" onPress={() => void openPreview(item)} />}
-          {trash && <Button plain label="恢复" onPress={() => restoreItem(item)} />}
-          <Button
-            plain
-            label={isOpen ? '收起操作' : '更多操作'}
-            onPress={() => setExpandedId(isOpen ? null : item.id)}
-          />
-        </View>
-        {isOpen && (
+        {!selecting && (
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
+            {trash ? (
+              <Button plain label="预览" onPress={() => void openPreview(item)} />
+            ) : (
+              <Button plain label="编辑" onPress={() => setEditor({ id: item.id })} />
+            )}
+            {!trash && <Button plain label="预览" onPress={() => void openPreview(item)} />}
+            {trash && <Button plain label="恢复" onPress={() => restoreItem(item)} />}
+            <Button
+              plain
+              label={isOpen ? '收起操作' : '更多操作'}
+              onPress={() => setExpandedId(isOpen ? null : item.id)}
+            />
+          </View>
+        )}
+        {!selecting && isOpen && (
           <View style={{ gap: 10 }}>
             <Button plain label="复制文章链接" onPress={() => copyItemLink(item)} />
             {!trash && (
@@ -665,12 +671,32 @@ export function Articles() {
             )}
           </View>
         )}
-      </Card>
+      </Pressable>
     )
   }
 
   return (
-    <Page source={list}>
+    <Page
+      source={list}
+      selection={{
+        ...selection.menu,
+        selectAllLabel: '全选本页',
+        actions: trash
+          ? [
+              { label: '恢复', icon: 'refresh-outline', onPress: bulkRestore },
+              { label: '彻底删除', icon: 'trash-outline', danger: true, onPress: bulkDelete },
+            ]
+          : [
+              { label: '整理状态', icon: 'list-outline', onPress: () => setBulk('organization') },
+              { label: '置顶', icon: 'pin-outline', onPress: () => bulkPin(true) },
+              { label: '取消置顶', icon: 'remove-circle-outline', onPress: () => bulkPin(false) },
+              { label: '可见性', icon: 'eye-outline', onPress: () => setBulk('visibility') },
+              { label: '添加标签', icon: 'pricetags-outline', onPress: () => openBulkTags('add') },
+              { label: '移除标签', icon: 'pricetag-outline', onPress: () => openBulkTags('remove') },
+              { label: '移入回收站', icon: 'trash-outline', danger: true, onPress: bulkDelete },
+            ],
+      }}
+    >
       <SearchFilterRow
         filter={{
           count: filterCount,
@@ -780,51 +806,6 @@ export function Articles() {
         {!trash && <Button plain label="快速记录" onPress={() => setQuickOpen(true)} />}
         {!trash && <Button plain label="迁移 / 导入导出" onPress={() => setTransferOpen(true)} />}
       </View>
-      {selected.length > 0 && (
-        <Card>
-          <Label bold>已选 {selected.length} 篇</Label>
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            <Button
-              plain
-              label={selected.length === items.length ? '取消全选' : '全选本页'}
-              onPress={toggleSelectAll}
-            />
-            <Button plain label="清空选择" onPress={() => setSelected([])} />
-            {trash ? (
-              <>
-                <Button plain label="批量恢复" onPress={bulkRestore} />
-                <Button plain label="批量彻底删除" onPress={bulkDelete} />
-              </>
-            ) : (
-              <>
-                <Button plain label="批量整理状态" onPress={() => setBulk('organization')} />
-                <Button plain label="批量置顶" onPress={() => bulkPin(true)} />
-                <Button plain label="批量取消置顶" onPress={() => bulkPin(false)} />
-                <Button
-                  plain
-                  label="批量加标签"
-                  onPress={() => {
-                    setBulkTagMode('add')
-                    setBulkTagIds([])
-                    setBulk('tags')
-                  }}
-                />
-                <Button
-                  plain
-                  label="批量移除标签"
-                  onPress={() => {
-                    setBulkTagMode('remove')
-                    setBulkTagIds([])
-                    setBulk('tags')
-                  }}
-                />
-                <Button plain label="批量设置可见性" onPress={() => setBulk('visibility')} />
-                <Button plain label="批量移入回收站" onPress={bulkDelete} />
-              </>
-            )}
-          </View>
-        </Card>
-      )}
       {list.loading && !list.data && <Label>正在读取文章…</Label>}
       {list.data && list.data.items.length === 0 && (
         <Label>{trash ? '回收站里还没有文章' : '还没有文章'}</Label>
@@ -835,7 +816,7 @@ export function Articles() {
         total={list.data?.pages ?? 0}
         set={(next) => {
           setPage(next)
-          setSelected([])
+          selection.clear()
           setExpandedId(null)
         }}
       />
@@ -990,7 +971,7 @@ export function Articles() {
           }}
           close={() => setBulk(null)}
         >
-          <Label>将已选的 {selected.length} 篇文章设为：</Label>
+          <Label>将已选的 {selected.size} 篇文章设为：</Label>
           <Choices
             items={ARTICLE_ORG_OPTIONS}
             value={bulkOrg}
@@ -1040,7 +1021,7 @@ export function Articles() {
           }}
           close={() => setBulk(null)}
         >
-          <Label>将已选的 {selected.length} 篇文章设为：</Label>
+          <Label>将已选的 {selected.size} 篇文章设为：</Label>
           <Choices
             items={ARTICLE_VISIBILITY_OPTIONS}
             value={bulkVisibility}

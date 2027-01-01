@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Button, Field, styles as s } from '../ui'
 import { Choices, Label, Pager, Sheet, useService } from '../parts'
+import { SelectionMark, useCardSelection } from '../selection'
 import {
   MEDIA_TYPE_LABEL,
   mediaStatusLabel,
@@ -117,7 +118,6 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
   const [syncResult, setSyncResult] = useState<ExternalImportSyncResult | null>(null)
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
-  const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({})
   const [showMerged, setShowMerged] = useState(false)
   const [committing, setCommitting] = useState(false)
@@ -150,29 +150,22 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   )
-  const selectedCount = reviewItems.reduce(
-    (count, candidate) => count + (checked[keyOf(candidate)] ? 1 : 0),
-    0,
-  )
-  const allOnPage =
-    currentItems.length > 0 && currentItems.every((candidate) => checked[keyOf(candidate)])
-  const someOnPage = currentItems.some((candidate) => checked[keyOf(candidate)])
+  const sheetBusy = busy || syncing || committing
+  const selection = useCardSelection(reviewItems.map(keyOf), sheetBusy)
+  const pageIds = currentItems.map(keyOf)
+  const allOnPage = pageIds.length > 0 && pageIds.every((key) => selection.selected.has(key))
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages)
   }, [page, totalPages])
 
-  const sheetBusy = busy || syncing || committing
-
   function initReview(items: ExternalImportCandidate[]) {
-    const nextChecked: Record<string, boolean> = {}
     const nextTargets: Record<string, string> = {}
     for (const candidate of items) {
       const key = keyOf(candidate)
-      nextChecked[key] = true
       nextTargets[key] = NEW_TARGET
     }
-    setChecked(nextChecked)
+    selection.clear()
     setMergeTargets(nextTargets)
     setKeyword('')
     setPage(1)
@@ -185,7 +178,7 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
     setCommitResult(null)
     setKeyword('')
     setPage(1)
-    setChecked({})
+    selection.clear()
     setMergeTargets({})
     setShowMerged(false)
   }
@@ -195,40 +188,11 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
     resetFlow()
   }
 
-  function toggleItem(candidate: ExternalImportCandidate) {
-    setChecked((prev) => ({ ...prev, [keyOf(candidate)]: !prev[keyOf(candidate)] }))
-  }
-
   function setMergeTarget(candidate: ExternalImportCandidate, value: string) {
     setMergeTargets((prev) => ({
       ...prev,
       [keyOf(candidate)]: value || NEW_TARGET,
     }))
-  }
-
-  function togglePage() {
-    const next = !allOnPage
-    setChecked((prev) => {
-      const copy = { ...prev }
-      for (const candidate of currentItems) copy[keyOf(candidate)] = next
-      return copy
-    })
-  }
-
-  function selectFiltered() {
-    setChecked((prev) => {
-      const copy = { ...prev }
-      for (const candidate of filtered) copy[keyOf(candidate)] = true
-      return copy
-    })
-  }
-
-  function clearSelection() {
-    setChecked((prev) => {
-      const copy = { ...prev }
-      for (const candidate of reviewItems) copy[keyOf(candidate)] = false
-      return copy
-    })
   }
 
   function syncBilibili() {
@@ -265,9 +229,9 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
 
   function commitSelected() {
     if (committing) return
-    const selected = reviewItems.filter((candidate) => checked[keyOf(candidate)])
+    const selected = reviewItems.filter((candidate) => selection.selected.has(keyOf(candidate)))
     if (selected.length === 0) {
-      Alert.alert('无法导入', '请先勾选要导入的作品')
+      Alert.alert('无法导入', '请先长按选择要导入的作品')
       return
     }
     if (selected.length > 2000) {
@@ -299,6 +263,7 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
         const result = await api<ExternalImportCommitResult>('/media/import/commit', 'POST', {
           items,
         })
+        selection.clear()
         setCommitResult(result)
         setStage('done')
         onImported()
@@ -308,18 +273,32 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
     })
   }
 
-  const footerNote = syncing
-    ? '正在读取 B站追番…'
-    : committing
-      ? '正在写入本地作品…'
-      : !syncResult
-        ? '输入 UID 后开始同步'
-        : reviewItems.length === 0
-          ? '已有条目已自动合并，没有待审阅的新条目'
-          : '已选 ' + selectedCount + ' / ' + reviewItems.length + ' 条待审阅作品'
-
   return (
-    <Sheet title="导入外部作品" busy={sheetBusy} close={onClose}>
+    <Sheet
+      title="导入外部作品"
+      busy={sheetBusy}
+      close={onClose}
+      selection={{
+        ...selection.menu,
+        allSelected: allOnPage,
+        selectAllLabel: '全选本页',
+        selectAllDisabled: !currentItems.length,
+        onToggleAll: () => selection.setGroup(pageIds, !allOnPage),
+        actions: [
+          {
+            label: '全选筛选结果',
+            icon: 'checkbox-outline',
+            disabled: !filtered.length,
+            onPress: () => selection.setGroup(filtered.map(keyOf), true),
+          },
+          {
+            label: committing ? '正在导入…' : '导入所选',
+            icon: 'download-outline',
+            onPress: commitSelected,
+          },
+        ],
+      }}
+    >
       {stage === 'source' && (
         <>
           <Label bold>选择导入来源</Label>
@@ -378,7 +357,7 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
             相同来源自动合并：只补全为空的简介、分类、发行日期和封面，不覆盖本地评分、状态及个人标签。
           </Label>
           <Label>
-            其他条目先预览：下方勾选确认后才会写入；如果本地有同名作品，可以逐条选择合并或新建。
+            其他作品可先预览，选择后点「导入所选」写入。
           </Label>
 
           {syncResult && (
@@ -429,18 +408,8 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                 <>
                   <Label bold>待审阅的新作品</Label>
                   <Label>
-                    勾选确认后才会写入。同名提示只是候选，不会自动按标题合并。
+                    长按作品卡片开始选择，点按其他卡片可追加或取消选择。同名作品可手动指定合并目标。
                   </Label>
-                  <Label>{'已选 ' + selectedCount + ' / ' + reviewItems.length}</Label>
-                  <View style={[s.row, { flexWrap: 'wrap' }]}>
-                    <Button
-                      plain
-                      label="全选筛选结果"
-                      disabled={sheetBusy}
-                      onPress={selectFiltered}
-                    />
-                    <Button plain label="清空选择" disabled={sheetBusy} onPress={clearSelection} />
-                  </View>
                   <Field
                     value={keyword}
                     placeholder="搜索标题或 B站 season id"
@@ -449,23 +418,14 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                       setPage(1)
                     }}
                   />
-                  <CheckPill
-                    label="本页全选"
-                    checked={allOnPage}
-                    onChange={togglePage}
-                    disabled={sheetBusy || currentItems.length === 0}
-                  />
-                  {someOnPage && !allOnPage && currentItems.length > 0 && (
-                    <Label>当前页部分选中</Label>
-                  )}
-
                   {currentItems.map((candidate) => {
                     const key = keyOf(candidate)
-                    const selected = Boolean(checked[key])
+                    const selected = selection.selected.has(key)
                     const matches = candidate.existing_matches
                     return (
-                      <View
+                      <Pressable
                         key={key}
+                        {...selection.cardProps(key)}
                         style={[
                           s.card,
                           {
@@ -476,22 +436,7 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                         ]}
                       >
                         <View style={[s.row, { alignItems: 'flex-start' }]}>
-                          <Pressable
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked: selected }}
-                            accessibilityLabel={'选择 ' + candidate.title}
-                            onPress={() => toggleItem(candidate)}
-                            style={{
-                              paddingHorizontal: 8,
-                              paddingVertical: 8,
-                              borderRadius: 12,
-                              backgroundColor: c.background,
-                            }}
-                          >
-                            <Text style={{ color: c.text, fontSize: 20 }}>
-                              {selected ? '☑' : '☐'}
-                            </Text>
-                          </Pressable>
+                          {selection.selecting && <SelectionMark checked={selected} />}
                           <MediaImage
                             uri={candidate.cover_url}
                             style={{ width: 56, height: 80, borderRadius: 8 }}
@@ -541,7 +486,7 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                             />
                           </>
                         )}
-                      </View>
+                      </Pressable>
                     )
                   })}
 
@@ -549,7 +494,6 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                   {filtered.length > PAGE_SIZE && (
                     <Pager page={currentPage} total={totalPages} set={setPage} />
                   )}
-                  <Label>{footerNote}</Label>
                   <View style={[s.row, { flexWrap: 'wrap' }]}>
                     <Button
                       plain
@@ -558,16 +502,10 @@ export function MediaImport({ onClose, onImported }: MediaImportProps) {
                       onPress={onClose}
                     />
                   </View>
-                  <Button
-                    label={'导入所选（' + selectedCount + '）'}
-                    disabled={sheetBusy || selectedCount === 0}
-                    onPress={commitSelected}
-                  />
                 </>
               ) : (
                 <>
                   <Label>本次没有需要审阅的新作品。已有条目已自动合并，可在上方展开查看。</Label>
-                  <Label>{footerNote}</Label>
                   <View style={[s.row, { flexWrap: 'wrap' }]}>
                     <Button plain label="关闭" disabled={sheetBusy} onPress={onClose} />
                   </View>

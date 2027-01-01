@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Alert, Pressable, Text, View, type PressableProps } from 'react-native'
 import { useTheme } from '@react-navigation/native'
 import { Label } from '../parts'
+import { SelectionMark } from '../selection'
 import { Field, styles as s } from '../ui'
 import type { Todo } from '../cloud'
 import type { client } from '../features'
@@ -27,10 +28,9 @@ type Api = ReturnType<typeof client>
 export type RowActions = {
   recycle: boolean
   selectMode: boolean
-  selected: string[]
+  selected: ReadonlySet<string>
   busy: boolean
-  onPress: (todo: Todo) => void
-  onLongPress: (todo: Todo) => void
+  cardProps: (todo: Todo, open?: () => void) => PressableProps
   onEdit: (todo: Todo) => void
   onToggleStatus: (todo: Todo) => void
   onTogglePin: (todo: Todo) => void
@@ -84,7 +84,7 @@ function TodoRow({
 }) {
   const { colors: c } = useTheme()
   const done = todo.status === 'done'
-  const selected = actions.selected.includes(todo.id)
+  const selected = actions.selected.has(todo.id)
   const tags = (todo.tags ?? []).filter(Boolean)
   const hasProgress = todo.recurrence_type !== 'none' && todo.times_per_interval > 1
   const progress = hasProgress
@@ -92,9 +92,7 @@ function TodoRow({
     : ''
   return (
     <Pressable
-      onPress={() => actions.onPress(todo)}
-      onLongPress={() => actions.onLongPress(todo)}
-      delayLongPress={400}
+      {...actions.cardProps(todo)}
       style={[
         s.card,
         {
@@ -109,9 +107,7 @@ function TodoRow({
     >
       <View style={[s.row, { alignItems: 'flex-start' }]}>
         {actions.selectMode ? (
-          <Text style={{ fontSize: 20, color: selected ? c.primary : c.text }}>
-            {selected ? '☑' : '☐'}
-          </Text>
+          <SelectionMark checked={selected} />
         ) : actions.recycle ? (
           <Text style={{ fontSize: 18, color: c.text }}>♻</Text>
         ) : (
@@ -189,11 +185,6 @@ function TodoRow({
           {actions.recycle && !!todo.deleted_at && (
             <Text style={[s.small, { color: c.text }]}>{trashRemainingText(todo.deleted_at)}</Text>
           )}
-          {actions.selectMode && (
-            <Text style={[s.small, { color: selected ? c.primary : c.text }]}>
-              {selected ? '已选择' : '点击选择'}
-            </Text>
-          )}
         </View>
       </View>
       {!actions.selectMode && (
@@ -246,13 +237,9 @@ export function TodoList({
   variant?: 'list' | 'cards'
 }) {
   if (!todos.length) return <Label>{actions.recycle ? '回收站是空的' : '暂无数据'}</Label>
-  return (
-    <View style={{ gap: 10 }}>
-      {todos.map((todo) => (
-        <TodoRow key={todo.id} todo={todo} actions={actions} variant={variant} />
-      ))}
-    </View>
-  )
+  return todos.map((todo) => (
+    <TodoRow key={todo.id} todo={todo} actions={actions} variant={variant} />
+  ))
 }
 
 export function QuadrantsView({ todos, actions }: { todos: Todo[]; actions: RowActions }) {
@@ -268,18 +255,18 @@ export function QuadrantsView({ todos, actions }: { todos: Todo[]; actions: RowA
     4: '不重要不紧急',
   }
   return (
-    <View style={{ gap: 14 }}>
+    <>
       {[1, 2, 3, 4].map((quadrant) => (
-        <View key={quadrant} style={{ gap: 8 }}>
+        <React.Fragment key={quadrant}>
           <Label bold>{titles[quadrant] + '（' + groups[quadrant].length + '）'}</Label>
           {groups[quadrant].length ? (
             <TodoList todos={groups[quadrant]} actions={actions} />
           ) : (
             <Label>暂无待办</Label>
           )}
-        </View>
+        </React.Fragment>
       ))}
-    </View>
+    </>
   )
 }
 
@@ -293,19 +280,17 @@ export function ImportantDaysView({ todos, actions }: { todos: Todo[]; actions: 
       </Label>
     )
   return (
-    <View style={{ gap: 10 }}>
+    <>
       {infos.map((item) => {
         const todo = item.todo
-        const selected = actions.selected.includes(todo.id)
+        const selected = actions.selected.has(todo.id)
         const otherTags = (todo.tags ?? []).filter((tag) => tag && tag !== '重要日')
         const recurring = todo.recurrence_type === 'yearly' || todo.recurrence_type === 'monthly'
         const hasDate = !!(todo.start_date || todo.end_date)
         return (
           <Pressable
             key={todo.id}
-            onPress={() => actions.onPress(todo)}
-            onLongPress={() => actions.onLongPress(todo)}
-            delayLongPress={400}
+            {...actions.cardProps(todo)}
             style={[
               s.card,
               {
@@ -319,6 +304,7 @@ export function ImportantDaysView({ todos, actions }: { todos: Todo[]; actions: 
             ]}
           >
             <View style={[s.row, { justifyContent: 'space-between' }]}>
+              {actions.selectMode && <SelectionMark checked={selected} />}
               <Text style={{ color: c.text, fontWeight: '600', fontSize: 17, flex: 1 }}>
                 {(todo.is_pinned ? '★ ' : '') + todo.title}
               </Text>
@@ -405,15 +391,10 @@ export function ImportantDaysView({ todos, actions }: { todos: Todo[]; actions: 
                 )}
               </View>
             )}
-            {actions.selectMode && (
-              <Text style={[s.small, { color: selected ? c.primary : c.text }]}>
-                {selected ? '☑ 已选择' : '☐ 点击选择'}
-              </Text>
-            )}
           </Pressable>
         )
       })}
-    </View>
+    </>
   )
 }
 
@@ -514,16 +495,6 @@ export function GanttView({
     }
   }, [years, api])
 
-  const visibleTodos = useMemo(
-    () =>
-      todos.filter(
-        (todo) =>
-          !!(todo.start_date || todo.end_date) ||
-          !!(todo.recurrence_type && todo.recurrence_type !== 'none'),
-      ),
-    [todos],
-  )
-
   function changeMonth(delta: number) {
     const next = new Date(year, monthIndex + delta, 1)
     setMonth(next)
@@ -563,10 +534,6 @@ export function GanttView({
     const span = endDay - startDay + 1
     if (span <= 0) return null
     return { left: pct((startDay / days.length) * 100), width: pct((span / days.length) * 100) }
-  }
-
-  function toggleSelected(todo: Todo) {
-    actions.onPress(todo)
   }
 
   return (
@@ -614,18 +581,19 @@ export function GanttView({
         ))}
       </View>
       {historyLoading && <Label>正在读取完成记录…</Label>}
-      {!visibleTodos.length && (
+      {!todos.length && (
         <Label>暂无有时间安排的任务（添加开始时间或截止日期即可显示）</Label>
       )}
-      {visibleTodos.map((todo) => {
+      {todos.map((todo) => {
         const segments = days
           .map((day, index) => ({ ...day, index }))
           .filter((day) => occursOnDay(todo, day.date, calendar))
         const bar = todo.recurrence_type === 'none' ? barGeometry(todo) : null
         const done = todo.status === 'done'
         return (
-          <View
+          <Pressable
             key={todo.id}
+            {...actions.cardProps(todo)}
             style={{
               gap: 4,
               paddingVertical: 8,
@@ -634,12 +602,8 @@ export function GanttView({
             }}
           >
             <View style={[s.row, { justifyContent: 'space-between' }]}>
-              <Pressable
-                onPress={() => actions.onPress(todo)}
-                onLongPress={() => actions.onLongPress(todo)}
-                delayLongPress={400}
-                style={{ flex: 1 }}
-              >
+              {actions.selectMode && <SelectionMark checked={actions.selected.has(todo.id)} />}
+              <View style={{ flex: 1 }}>
                 <Text
                   style={{
                     color: c.text,
@@ -656,12 +620,11 @@ export function GanttView({
                       ? recurrenceText(todo.recurrence_type, todo.recurrence_interval)
                       : '',
                     done ? '已完成' : '',
-                    actions.selected.includes(todo.id) ? '已选择' : '',
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
-              </Pressable>
+              </View>
               {!actions.selectMode && (
                 <Pressable
                   accessibilityRole="checkbox"
@@ -694,9 +657,7 @@ export function GanttView({
             >
               {todo.recurrence_type === 'none' ? (
                 bar ? (
-                  <Pressable
-                    onPress={() => toggleSelected(todo)}
-                    onLongPress={() => actions.onLongPress(todo)}
+                  <View
                     style={{
                       position: 'absolute',
                       left: bar.left,
@@ -728,19 +689,14 @@ export function GanttView({
                   return (
                     <Pressable
                       key={segment.iso}
-                      onPress={() => {
-                        if (actions.selectMode) {
-                          actions.onPress(todo)
-                          return
-                        }
+                      {...actions.cardProps(todo, () => {
                         if (segment.iso > todayIso) return
                         actions.onAdjustOccurrence(
                           todo,
                           segment.iso,
                           count >= required ? 'uncomplete' : 'complete',
                         )
-                      }}
-                      onLongPress={() => actions.onLongPress(todo)}
+                      })}
                       style={{
                         position: 'absolute',
                         left: pct((segment.index / days.length) * 100),
@@ -755,12 +711,7 @@ export function GanttView({
                 })
               )}
             </View>
-            {actions.selectMode && (
-              <Text style={[s.small, { color: c.text }]}>
-                {actions.selected.includes(todo.id) ? '☑ 已选择（点击任务或日块切换）' : '☐ 点击选择任务'}
-              </Text>
-            )}
-          </View>
+          </Pressable>
         )
       })}
     </View>

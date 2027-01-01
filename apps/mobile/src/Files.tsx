@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   Alert,
   Clipboard,
@@ -14,6 +14,7 @@ import { useTheme } from '@react-navigation/native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button, Field, styles as s } from './ui'
 import { SearchFilterRow, SearchInput } from './searchFilter'
+import { SelectionMark, useCardSelection } from './selection'
 import { Choices, Label, Page, Sheet, confirm, useData } from './parts'
 import { AuthImage, errorText, formatTime, resolveFileUrl } from './content/mmShared'
 import { Unauthorized } from './cloud'
@@ -94,8 +95,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
   const [keywordInput, setKeywordInput] = useState('')
   const [more, setMore] = useState<MoreState>({ key: '', base: null, folders: [], files: [] })
   const [moreLoading, setMoreLoading] = useState(false)
-  const [multi, setMulti] = useState(false)
-  const [selected, setSelected] = useState<string[]>([])
   const [actionEntry, setActionEntry] = useState<ListEntry | null>(null)
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -105,7 +104,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
   const [batchRenameOpen, setBatchRenameOpen] = useState(false)
   const [viewer, setViewer] = useState<ViewerState | null>(null)
   const [uploading, setUploading] = useState(false)
-  const longPressed = useRef(false)
 
   const globalSearch = view !== 'trash' && scope === 'global' && keyword.trim().length > 0
   const queryKey =
@@ -185,34 +183,20 @@ export function Files({ onOpenProtocols }: FilesProps) {
   const parentFolderId = crumbs.length > 1 ? crumbs[crumbs.length - 2].id : null
   const pathText = crumbs.map((item) => item.name).join(' / ') || '全部文件'
   const isTrashView = view === 'trash'
-  const selectionEnabled = !isTrashView
   const canUpload = view === 'files' && !globalSearch
   const canCreateFolder = view === 'files' && !globalSearch
-  const showSelectors = selectionEnabled && (multi || selected.length > 0)
 
   const trashItems = data?.kind === 'trash' ? data.trash.items : []
   const filteredTrash = isTrashView ? trashItems.filter((item) => matchesKeyword(item.name, keyword)) : []
-  const entryKeysString = entries.map(entryKey).join(',')
-  const selectedEntries = entries.filter((entry) => selected.includes(entryKey(entry)))
-  const allLoadedSelected =
-    entries.length > 0 && entries.every((entry) => selected.includes(entryKey(entry)))
+  const selection = useCardSelection(entries.map(entryKey), busy)
+  const { selected, selecting: multi, clear: exitSelection } = selection
+  const selectedEntries = entries.filter((entry) => selected.has(entryKey(entry)))
   const selectedEditable = selectedEntries.length > 0 && selectedEntries.every(isEditableEntry)
   const keywordTrimmed = keyword.trim()
   const filterCount =
     (view !== 'files' ? 1 : 0) +
     (scope !== 'current' ? 1 : 0) +
     (sort !== 'name-asc' ? 1 : 0)
-
-  useEffect(() => {
-    if (!selected.length) return
-    const visible = new Set(entryKeysString ? entryKeysString.split(',') : [])
-    const next = selected.filter((key) => visible.has(key))
-    if (next.length !== selected.length) {
-      setSelected(next)
-      if (!next.length) setMulti(false)
-    }
-    // 只按当前列表裁剪选择，防止搜索或刷新后保留看不见的条目。
-  }, [entryKeysString])
 
   let summary = ''
   if (data?.kind === 'trash') {
@@ -270,11 +254,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
             ? '搜索当前文娱图片'
             : '搜索当前目录中的文件夹和文件'
 
-  function exitSelection() {
-    setMulti(false)
-    setSelected([])
-  }
-
   function applySearch() {
     if (busy) return
     const next = keywordInput.trim()
@@ -319,31 +298,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
     setScope('current')
     setKeyword('')
     setKeywordInput('')
-  }
-
-  function enterMulti(entry: ListEntry) {
-    if (!selectionEnabled) return
-    setMulti(true)
-    const key = entryKey(entry)
-    setSelected((prev) => (prev.includes(key) ? prev : [...prev, key]))
-  }
-
-  function toggleSelected(entry: ListEntry) {
-    if (!selectionEnabled) return
-    const key = entryKey(entry)
-    const next = selected.includes(key) ? selected.filter((item) => item !== key) : [...selected, key]
-    setSelected(next)
-    if (!next.length) setMulti(false)
-  }
-
-  function toggleSelectAll() {
-    if (allLoadedSelected) {
-      setSelected([])
-      setMulti(false)
-      return
-    }
-    setSelected(entries.map(entryKey))
-    setMulti(true)
   }
 
   function openExternal(file: ListFile) {
@@ -747,7 +701,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
 
   function renderEntry(entry: ListEntry) {
     const key = entryKey(entry)
-    const checked = selected.includes(key)
+    const checked = selected.has(key)
     const folder = entry.kind === 'folder' ? entry.folder : null
     const file = entry.kind === 'file' ? entry.file : null
     const systemFolder = folder !== null && folder.system_key !== null
@@ -756,26 +710,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
     return (
       <Pressable
         key={key}
-        delayLongPress={400}
-        accessibilityRole={showSelectors ? 'checkbox' : 'button'}
-        accessibilityState={showSelectors ? { checked } : undefined}
-        onPressIn={() => {
-          longPressed.current = false
-        }}
-        onLongPress={() => {
-          if (busy || !selectionEnabled || multi) return
-          longPressed.current = true
-          enterMulti(entry)
-        }}
-        onPress={() => {
-          if (longPressed.current) {
-            longPressed.current = false
-            return
-          }
-          if (busy) return
-          if (multi) toggleSelected(entry)
-          else openEntry(entry)
-        }}
+        {...selection.cardProps(key, () => openEntry(entry))}
         style={({ pressed }) => [
           s.card,
           {
@@ -789,29 +724,7 @@ export function Files({ onOpenProtocols }: FilesProps) {
         ]}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {showSelectors && (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked }}
-              accessibilityLabel={(checked ? '取消选择 ' : '选择 ') + entry.name}
-              hitSlop={8}
-              onPress={(event) => {
-                event.stopPropagation()
-                toggleSelected(entry)
-              }}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
-                borderWidth: 2,
-                borderColor: checked ? c.primary : c.border,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {checked && <Ionicons name="checkmark" size={18} color={c.primary} />}
-            </Pressable>
-          )}
+          {multi && <SelectionMark checked={checked} />}
           {folder !== null ? (
             <View
               style={{
@@ -887,25 +800,27 @@ export function Files({ onOpenProtocols }: FilesProps) {
               </Text>
             )}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={entry.name + ' 的操作'}
-            hitSlop={6}
-            onPress={(event) => {
-              event.stopPropagation()
-              if (busy) return
-              setActionEntry(entry)
-            }}
-            style={({ pressed }) => ({
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              borderRadius: 14,
-              backgroundColor: c.background,
-              opacity: pressed ? 0.6 : 1,
-            })}
-          >
-            <Text style={{ color: c.primary, fontWeight: '600' }}>操作</Text>
-          </Pressable>
+          {!multi && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={entry.name + ' 的操作'}
+              hitSlop={6}
+              onPress={(event) => {
+                event.stopPropagation()
+                if (busy) return
+                setActionEntry(entry)
+              }}
+              style={({ pressed }) => ({
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 14,
+                backgroundColor: c.background,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text style={{ color: c.primary, fontWeight: '600' }}>操作</Text>
+            </Pressable>
+          )}
         </View>
       </Pressable>
     )
@@ -966,7 +881,36 @@ export function Files({ onOpenProtocols }: FilesProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <Page key={view + ':' + (folderId ?? '')} source={listSource}>
+      <Page
+        key={view + ':' + (folderId ?? '')}
+        source={listSource}
+        selection={{
+          ...selection.menu,
+          selectAllLabel: '全选已加载',
+          hint: selectedEditable ? undefined : '选中项包含系统分类或只读资源，无法批量操作。',
+          actions: [
+            {
+              label: '移动',
+              icon: 'folder-open-outline',
+              disabled: !selectedEditable,
+              onPress: () => beginMove(selectedEntries.map(entryRef)),
+            },
+            !globalSearch && {
+              label: '重命名',
+              icon: 'create-outline',
+              disabled: !selectedEditable,
+              onPress: () => setBatchRenameOpen(true),
+            },
+            {
+              label: '移入回收站',
+              icon: 'trash-outline',
+              danger: true,
+              disabled: !selectedEditable,
+              onPress: () => requestDeleteEntries(selectedEntries),
+            },
+          ],
+        }}
+      >
         <SearchFilterRow
           filter={{
             count: filterCount,
@@ -1060,25 +1004,9 @@ export function Files({ onOpenProtocols }: FilesProps) {
             />
           </View>
         </View>
-        <View style={[s.row, { flexWrap: 'wrap', gap: 8 }]}>
-          <Button
-            compact
-            plain
-            label={multi ? '退出多选' : '多选'}
-            disabled={!selectionEnabled || busy}
-            onPress={() => {
-              if (!selectionEnabled) return
-              if (multi) exitSelection()
-              else {
-                setMulti(true)
-                setSelected([])
-              }
-            }}
-          />
-          {onOpenProtocols && (
-            <Button compact plain label="协议与凭证" onPress={onOpenProtocols} />
-          )}
-        </View>
+        {onOpenProtocols && (
+          <Button compact plain label="协议与凭证" onPress={onOpenProtocols} />
+        )}
         {!canUpload && view === 'files' && globalSearch && (
           <Label>跨目录搜索时不能上传或新建文件夹，请将搜索范围切回当前目录。</Label>
         )}
@@ -1149,54 +1077,6 @@ export function Files({ onOpenProtocols }: FilesProps) {
         )}
         {isTrashView && <Label>回收站中的文件和文件夹将在 30 天后自动删除。</Label>}
         {globalSearch && <Label>跨目录搜索：“{keywordTrimmed}”</Label>}
-
-        {selectionEnabled && showSelectors && (
-          <View style={[s.card, { backgroundColor: c.card }]}>
-            <Label bold>已选择 {selected.length} 项</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                <Button
-                  label={allLoadedSelected ? '取消全选' : '全选已加载'}
-                  disabled={!entries.length}
-                  onPress={toggleSelectAll}
-                />
-              </View>
-              <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                <Button plain label="退出多选" onPress={exitSelection} />
-              </View>
-              <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                <Button
-                  label="批量移动"
-                  disabled={busy || !selectedEditable}
-                  onPress={() => beginMove(selectedEntries.map(entryRef))}
-                />
-              </View>
-              {!globalSearch && (
-                <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                  <Button
-                    label="批量重命名"
-                    disabled={busy || !selectedEditable}
-                    onPress={() => setBatchRenameOpen(true)}
-                  />
-                </View>
-              )}
-              <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                <Button
-                  plain
-                  label="批量移入回收站"
-                  disabled={busy || !selectedEditable}
-                  onPress={() => requestDeleteEntries(selectedEntries)}
-                />
-              </View>
-            </View>
-            {selected.length > 0 && !selectedEditable && (
-              <Label>选中的内容包含系统分类或只读资源，批量操作不可用。</Label>
-            )}
-            {hasMore && (
-              <Label>还有未加载的资源，“全选已加载”只选择目前显示的项目。</Label>
-            )}
-          </View>
-        )}
 
         {!!summary && <Label>{summary}</Label>}
         {loading && <Label>正在读取文件…</Label>}

@@ -36,41 +36,6 @@ export function Chip({
   )
 }
 
-/** 多选标记按钮，显示勾选状态与标题。 */
-export function CheckMark({
-  checked,
-  onPress,
-  label,
-}: {
-  checked: boolean
-  onPress: () => void
-  label: string
-}) {
-  const { colors: c } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      onPress={onPress}
-      hitSlop={8}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: checked ? c.primary : c.border,
-        backgroundColor: checked ? c.card : 'transparent',
-      }}
-    >
-      <Text style={{ color: c.primary, fontSize: 15 }}>{checked ? '☑' : '☐'}</Text>
-      <Text style={{ color: c.text, fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  )
-}
-
 /** 小号状态徽标（置顶、转载、可见性等）。 */
 export function Badge({ label }: { label: string }) {
   const { colors: c } = useTheme()
