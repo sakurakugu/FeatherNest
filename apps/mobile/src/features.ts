@@ -69,35 +69,3 @@ export function qrToken(value: string, prefix: string) {
   return token
 }
 export type ScreenEvent = { type: number; time: number }
-export function usageDays(events: ScreenEvent[], now: number) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(now)
-    date.setHours(0, 0, 0, 0)
-    date.setDate(date.getDate() - 6 + i)
-    return {
-      start: date.getTime(),
-      label: date.getMonth() + 1 + ' 月 ' + date.getDate() + ' 日',
-      duration: 0,
-      unlocks: 0,
-    }
-  })
-  let on: number | undefined
-  function add(end: number) {
-    if (on === undefined) return
-    const start = on
-    days.forEach((d, i) => {
-      d.duration += Math.max(0, Math.min(days[i + 1]?.start ?? now, end) - Math.max(start, d.start))
-    })
-    on = undefined
-  }
-  for (const e of events) {
-    if (e.type === 15) on ??= e.time
-    if (e.type === 16) add(e.time)
-    if (e.type === 18) {
-      const day = days.findLast((d) => d.start <= e.time)
-      if (day) day.unlocks++
-    }
-  }
-  add(now)
-  return days.reverse()
-}

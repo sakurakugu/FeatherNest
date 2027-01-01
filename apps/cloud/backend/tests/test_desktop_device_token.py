@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -101,7 +101,6 @@ class 创建桌面端令牌接口测试(unittest.IsolatedAsyncioTestCase):
     async def test_返回设备令牌与会话信息(self) -> None:
         user_id = uuid4()
         session = build_device_session(device_name="栖羽桌面小工具")
-        expires_at = datetime.now(timezone.utc) + timedelta(days=30)
 
         request = SimpleNamespace(client=None, headers={})
         current_user = SimpleNamespace(id=user_id)
@@ -135,7 +134,6 @@ class 创建桌面端令牌接口测试(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(create_mock.await_args.kwargs["device_type"], 设备会话类型.desktop)
         self.assertEqual(create_mock.await_args.kwargs["scope"], 设备会话范围.full_client)
-        self.assertIsInstance(expires_at, datetime)
 
 
 if __name__ == "__main__":

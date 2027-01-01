@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cents, qrToken, usageDays, client, modules, featureGroups } from '../src/features.ts'
+import { cents, qrToken, client, modules, featureGroups } from '../src/features.ts'
 test('账单按十进制换算为分，拒绝负数和多余小数', () => {
   assert.equal(cents('0.29'), 29)
   assert.equal(cents('10.1'), 1010)
@@ -11,22 +11,6 @@ test('仅解析当前服务器约定的扫码内容', () => {
   assert.equal(qrToken(prefix + 'a%2Bb', prefix), 'a+b')
   for (const v of ['https://example.org', prefix, prefix + 'a&b'])
     assert.throws(() => qrToken(v, prefix))
-})
-test('亮屏时段跨天拆分，重复亮屏和解锁分开计数', () => {
-  const midnight = new Date(2026, 9, 5).getTime()
-  const [today, yesterday] = usageDays(
-    [
-      { type: 15, time: midnight - 1000 },
-      { type: 15, time: midnight + 500 },
-      { type: 18, time: midnight + 700 },
-      { type: 16, time: midnight + 3000 },
-      { type: 15, time: midnight + 4000 },
-    ],
-    midnight + 4500,
-  )
-  assert.equal(today.duration, 3500)
-  assert.equal(yesterday.duration, 1000)
-  assert.equal(today.unlocks, 1)
 })
 test('业务请求使用会话所属环境和设备认证', async (t) => {
   const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))

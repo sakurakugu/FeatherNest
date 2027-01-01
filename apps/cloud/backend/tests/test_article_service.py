@@ -209,14 +209,6 @@ class 文章服务测试(unittest.TestCase):
         self.assertEqual(meta.author_name, "转载作者")
         self.assertEqual(meta.source_url, "https://example.com/original")
 
-    def test_撤下快照保留内容和发布时间(self) -> None:
-        blog = build_blog()
-        blog.is_published = False
-        self.assertEqual(blog.content, "content")
-        self.assertEqual(blog.version, 1)
-        self.assertIsNotNone(blog.published_at)
-        self.assertEqual(blog.article.status, "private")
-
     def test_软删除与恢复会更新删除字段(self) -> None:
         article = build_article()
         deleted_time = utc_dt(2026, 3, 28, 16, 30)

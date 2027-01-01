@@ -143,11 +143,6 @@ def 允许的评论状态(*, 是否站长: bool, 包含待审核: bool) -> tuple
     return (评论状态.approved,)
 
 
-def 评论对访客可见(*, 状态: 评论状态, 是否站长: bool, 包含待审核: bool) -> bool:
-    """判断单条评论是否对当前访客可见。"""
-    return 状态 in 允许的评论状态(是否站长=是否站长, 包含待审核=包含待审核)
-
-
 def 解析审核设置(设置记录: 系统设置 | None) -> bool:
     """解析游客评论审核开关：无记录视为需要审核。"""
     if 设置记录 is None or 设置记录.bool_value is None:

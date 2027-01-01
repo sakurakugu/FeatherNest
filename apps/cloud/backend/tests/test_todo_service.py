@@ -9,8 +9,6 @@ from zoneinfo import ZoneInfo
 from app.modules.todos.service import (
     _apply_completion,
     _计算下次重置时间,
-    _获取已删待办过期时间,
-    _已删待办是否过期,
     _刷新待办重复状态,
 )
 from app.modules.todos.models import RecurrenceType, Todo, TodoStatus
@@ -142,26 +140,6 @@ class 待办重复服务测试(unittest.TestCase):
         self.assertEqual(todo.status, TodoStatus.todo)
         self.assertEqual(todo.interval_progress, 0)
         self.assertIsNone(todo.progress_reset_at)
-
-    def test_回收站待办会在删除九十天后过期(self) -> None:
-        deleted_at = utc_from_local(2026, 1, 1, 9, 30)
-
-        self.assertEqual(
-            _获取已删待办过期时间(deleted_at),
-            utc_from_local(2026, 4, 1, 9, 30),
-        )
-        self.assertFalse(
-            _已删待办是否过期(
-                deleted_at,
-                now=utc_from_local(2026, 4, 1, 9, 29),
-            )
-        )
-        self.assertTrue(
-            _已删待办是否过期(
-                deleted_at,
-                now=utc_from_local(2026, 4, 1, 9, 30),
-            )
-        )
 
 
 if __name__ == "__main__":

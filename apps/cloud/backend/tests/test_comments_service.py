@@ -23,7 +23,6 @@ from app.modules.comments.service import (
     计算内容哈希,
     计算回复挂载,
     计算评论额度窗口,
-    评论对访客可见,
     评论额度已用完,
     读取游客评论是否需审核,
     生成评论头像,
@@ -160,28 +159,6 @@ class 评论额度测试(unittest.TestCase):
 
 class 评论状态判断测试(unittest.TestCase):
     """评论状态解析与访客可见性。"""
-
-    def test_访客只能看到已通过评论(self) -> None:
-        self.assertTrue(
-            评论对访客可见(状态=评论状态.approved, 是否站长=False, 包含待审核=False)
-        )
-        self.assertFalse(
-            评论对访客可见(状态=评论状态.pending, 是否站长=False, 包含待审核=False)
-        )
-        self.assertFalse(
-            评论对访客可见(状态=评论状态.pending, 是否站长=False, 包含待审核=True)
-        )
-        self.assertFalse(
-            评论对访客可见(状态=评论状态.rejected, 是否站长=True, 包含待审核=True)
-        )
-
-    def test_站长可选包含待审核评论(self) -> None:
-        self.assertTrue(
-            评论对访客可见(状态=评论状态.pending, 是否站长=True, 包含待审核=True)
-        )
-        self.assertFalse(
-            评论对访客可见(状态=评论状态.pending, 是否站长=True, 包含待审核=False)
-        )
 
     def test_允许的状态集合(self) -> None:
         self.assertEqual(

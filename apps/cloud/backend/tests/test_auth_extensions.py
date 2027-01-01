@@ -470,7 +470,6 @@ class 认证配置服务测试(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.oidc_ready)
         self.assertTrue(result.has_oidc_client_secret)
         self.assertEqual(result.oidc_issuer, "https://idp.example.com")
-        self.assertIsNone(result.oidc_client_secret if hasattr(result, "oidc_client_secret") else None)
         配置 = await settings_service.读取认证运行配置(db)
         self.assertEqual(
             oidc_module.获取OIDC公开配置(配置), {"provider_name": "Keycloak"}

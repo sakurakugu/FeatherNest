@@ -28,21 +28,6 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _获取已删待办过期时间(deleted_at: datetime | None) -> datetime | None:
-    """返回回收站待办的自动清理时间。"""
-    if deleted_at is None:
-        return None
-    return deleted_at + timedelta(days=回收站保留天数)
-
-
-def _已删待办是否过期(deleted_at: datetime | None, *, now: datetime | None = None) -> bool:
-    """判断回收站待办是否已超过保留期限。"""
-    expire_at = _获取已删待办过期时间(deleted_at)
-    if expire_at is None:
-        return False
-    return expire_at <= (now or _utcnow())
-
-
 def _local_timezone():
     """返回应用业务统一使用的本地时区。"""
     return settings.app_timezone
