@@ -243,7 +243,7 @@ def 构建文章Markdown(文章: dict[str, Any], 站点地址: str) -> str:
     """从匿名可读的发布快照生成带来源信息的 Markdown。"""
     原文地址 = f"{站点地址}/blog/{quote(文章['slug'], safe='')}"
     标题 = " ".join(str(文章["title"]).split())
-    作者 = _解析署名展示文本(文章.get("author_name"))[0] or (文章.get("author") or {}).get("username") or 站点作者名
+    作者 = _解析署名展示文本(文章.get("author_name"))[0] or 站点作者名
     信息 = [f"# {标题}", "", f"作者为 {作者}。", "", f"[原文地址]({原文地址})"]
     来源文本, 来源地址 = _解析署名展示文本(文章.get("source_url"))
     if 来源文本:
@@ -272,30 +272,84 @@ def 清理过期Markdown(产物目录: Path, 有效slugs: set[str]) -> int:
     return 已删除
 
 
+def _索引文本(值: Any) -> str:
+    """压缩空白，保证索引中的文本与元信息保持单行。"""
+    return " ".join(str(值).split())
+
+
+def _索引日期(值: Any) -> str:
+    """截取 ISO 时间中的日期部分，无法识别时返回空字符串。"""
+    if not 值:
+        return ""
+    文本 = str(值).strip()
+    return 文本[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", 文本) else ""
+
+
 def 构建LLMs索引(文章列表: list[dict[str, Any]], 站点地址: str) -> str:
     """生成面向 AI 阅读工具的站点说明与公开文章入口。"""
+    # 接口时间统一为 UTC ISO 字符串，直接按字典序取最大值即为最近更新时间。
+    更新时间 = ""
+    for 文章 in 文章列表:
+        for 值 in (文章.get("last_edited_at"), 文章.get("updated_at"), 文章.get("published_at")):
+            文本 = str(值 or "").strip()
+            if 文本 > 更新时间:
+                更新时间 = 文本
     行 = [
         f"# {站点标题}",
         "",
         f"> {站点描述}。",
         "",
         "文章以中文为主，每篇文章提供 Markdown 正文，包含原文链接和发布时间。",
-        "引用时请使用正文中的原文地址。索引与正文随公开发布内容自动更新。",
+        "引用时请使用正文中的原文地址。索引与正文随内容变更自动更新。",
+        "",
+        f"内容语言：简体中文。站点作者：{站点作者名}。"
+        + (f"内容最近更新：{更新时间}。" if 更新时间 else ""),
         "",
         "## 站点入口",
         "",
-        f"- [博客]({站点地址}/blog) — 浏览公开文章。",
+        f"- [博客]({站点地址}/blog) — 浏览所有文章。",
         f"- [归档]({站点地址}/archive) — 按时间查找文章。",
+        f"- [项目]({站点地址}/projects) — 查看项目与作品。",
+        f"- [系列]({站点地址}/series) — 按系列浏览文章。",
+        f"- [标签]({站点地址}/tags) — 按标签查找文章。",
+        f"- [分类]({站点地址}/categories) — 按分类查找文章。",
+        f"- [公告]({站点地址}/announcements) — 查看站点公告。",
+        f"- [动态]({站点地址}/dynamic) — 查看动态。",
         f"- [关于]({站点地址}/about) — 了解作者与站点。",
+        f"- [站点地图]({站点地址}/sitemap.xml) — 查看完整页面地址列表。",
+        f"- [订阅（RSS）]({站点地址}/rss.xml) — 通过 RSS 订阅文章更新。",
+        f"- [订阅（Atom）]({站点地址}/atom.xml) — 通过 Atom 订阅文章更新。",
         "",
-        "## 公开文章",
+        "## 文章",
         "",
     ]
     for 文章 in 文章列表:
-        标题 = re.sub(r"([\\`*{}\[\]<>_])", r"\\\1", " ".join(文章["title"].split()))
-        摘要 = " ".join((文章.get("excerpt") or "").split())
+        标题 = re.sub(r"([\\`*{}\[\]<>_])", r"\\\1", _索引文本(文章["title"]))
+        摘要 = _索引文本(文章.get("excerpt") or "")
         链接 = f"{站点地址}/blog/{quote(文章['slug'], safe='')}.md"
-        行.append(f"- [{标题}]({链接})" + (f" — {摘要}" if 摘要 else ""))
+        元信息: list[str] = []
+        发布日期 = _索引日期(文章.get("published_at"))
+        if 发布日期:
+            元信息.append(f"发布于 {发布日期}")
+        else:
+            更新日期 = _索引日期(文章.get("last_edited_at") or 文章.get("updated_at"))
+            if 更新日期:
+                元信息.append(f"更新于 {更新日期}")
+        分类 = 文章.get("category")
+        if isinstance(分类, dict) and 分类.get("name"):
+            元信息.append(f"分类：{_索引文本(分类['name'])}")
+        标签名 = [
+            _索引文本(标签.get("name"))
+            for 标签 in (文章.get("tags") or [])
+            if isinstance(标签, dict) and 标签.get("name")
+        ]
+        if 标签名:
+            元信息.append("标签：" + "、".join(标签名))
+        描述 = 摘要
+        附加 = " · ".join(元信息)
+        if 附加:
+            描述 = f"{描述}（{附加}）" if 描述 else 附加
+        行.append(f"- [{标题}]({链接})" + (f" — {描述}" if 描述 else ""))
     return "\n".join(行).rstrip() + "\n"
 
 

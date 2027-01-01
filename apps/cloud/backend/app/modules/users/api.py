@@ -12,6 +12,7 @@ from app.modules.users.profile import (
     更新当前用户,
 )
 from app.modules.users.schemas import (
+    站点主人公开资料,
     用户修改密码,
     用户信息,
     用户更新,
@@ -28,9 +29,9 @@ async def get_me(user: 用户 = Depends(获取当前用户)):
     return user
 
 
-@router.get("/owner", response_model=用户信息)
+@router.get("/owner", response_model=站点主人公开资料)
 async def get_owner(db: AsyncSession = Depends(get_db)):
-    """获取站点唯一账号的公开资料。"""
+    """获取站点唯一账号的公开资料，不返回登录用户名。"""
     return await 获取唯一用户(db)
 
 

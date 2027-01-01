@@ -313,7 +313,8 @@ class 文章服务测试(unittest.TestCase):
 
         response = 构建文章元数据响应(article, author)
 
-        self.assertEqual(response.author.username, "author")
+        self.assertEqual(response.author.id, author.id)
+        self.assertNotIn("username", response.author.model_dump())
 
 
 class 文章服务异步测试(unittest.IsolatedAsyncioTestCase):
@@ -982,7 +983,8 @@ class 文章接口响应字段测试(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(response, 文章信息)
-        self.assertEqual(response.author.username, "author")
+        self.assertEqual(response.author.id, user.id)
+        self.assertNotIn("username", response.author.model_dump())
 
     async def test_回收站文章详情接口会补齐作者字段(self) -> None:
         article = build_article()
@@ -999,7 +1001,8 @@ class 文章接口响应字段测试(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(response, 文章信息)
-        self.assertEqual(response.author.username, "author")
+        self.assertEqual(response.author.id, user.id)
+        self.assertNotIn("username", response.author.model_dump())
 
     async def test_创建更新与恢复接口会补齐作者字段(self) -> None:
         article = build_article()
@@ -1020,7 +1023,8 @@ class 文章接口响应字段测试(unittest.IsolatedAsyncioTestCase):
 
         for response in responses:
             self.assertIsInstance(response, 文章信息)
-            self.assertEqual(response.author.username, "author")
+            self.assertEqual(response.author.id, user.id)
+            self.assertNotIn("username", response.author.model_dump())
 
 
 if __name__ == "__main__":

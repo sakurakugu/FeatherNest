@@ -12,7 +12,6 @@ export interface MomentImageRecord {
 
 export interface MomentAuthor {
   id: string
-  username: string
 }
 
 export type MomentVisibility = 'login_required' | 'public'

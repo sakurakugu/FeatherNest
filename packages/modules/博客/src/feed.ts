@@ -29,7 +29,6 @@ export interface FeedArticleRecord {
 
 export interface FeedMomentAuthor {
   id: string
-  username: string
 }
 
 export interface FeedMomentRecord {

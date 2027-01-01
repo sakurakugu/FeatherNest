@@ -22,12 +22,21 @@ class 用户信息(BaseModel):
 
 
 class 用户公开信息(BaseModel):
-    """用户公开身份，仅包含展示所需的字段。"""
+    """用户公开身份，仅包含展示所需的字段，不暴露登录用户名。"""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    username: str
+
+
+class 站点主人公开资料(BaseModel):
+    """站点主人公开资料，仅包含前台展示所需字段，不暴露登录用户名。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    about: str | None = None
+    created_at: datetime
 
 
 class 用户更新(BaseModel):

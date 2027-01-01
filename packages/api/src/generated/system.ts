@@ -5839,7 +5839,11 @@ export interface components {
     }
     'app__modules__users__schemas________-Output': {
       id: string
-      username: string
+    }
+    app__modules__users__schemas__________: {
+      id: string
+      about?: string | null
+      created_at: string
     }
     app__shared__kernel__pagination__PaginatedResponse________1: {
       items: components['schemas']['app__modules__materials__schemas______-Output'][]
@@ -6883,7 +6887,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['app__modules__users__schemas______-Output']
+          'application/json': components['schemas']['app__modules__users__schemas__________']
         }
       }
     }

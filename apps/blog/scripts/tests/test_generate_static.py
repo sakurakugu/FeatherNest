@@ -335,11 +335,55 @@ class Markdown导出测试(unittest.IsolatedAsyncioTestCase):
         }
         结果 = 静态生成.构建文章Markdown(文章, "https://example.test")
         self.assertTrue(结果.startswith("# 测试文章\n"))
-        self.assertIn("作者为 测试作者。", 结果)
+        self.assertIn("作者为 Sakurakugu。", 结果)
+        self.assertNotIn("测试作者", 结果)
         self.assertIn("https://example.test/blog/%E4%B8%AD%E6%96%87", 结果)
         self.assertIn("2026-12-18T00:00:00Z", 结果)
         self.assertIn("文章创建时间为 2024-01-02T00:00:00Z。", 结果)
         self.assertTrue(结果.endswith("## 正文\n\n内容\n"))
+        文章["author_name"] = "自定义署名"
+        self.assertIn("作者为 自定义署名。", 静态生成.构建文章Markdown(文章, "https://example.test"))
+
+    def test_LLMs索引包含站点入口与文章元信息(self):
+        文章 = {
+            "slug": "post a",
+            "title": "文章 [一]",
+            "excerpt": "摘要\n第二行",
+            "published_at": "2026-06-07T10:53:25.439284Z",
+            "last_edited_at": "2026-12-17T23:47:48.848387Z",
+            "category": {"name": "技术", "slug": "tech"},
+            "tags": [
+                {"name": "Markdown", "slug": "markdown"},
+                {"name": "笔记", "slug": "notes"},
+            ],
+        }
+        索引 = 静态生成.构建LLMs索引([文章], "https://example.test")
+        self.assertIn("# Sakurakuguの小窝", 索引)
+        self.assertIn("内容语言：简体中文。站点作者：Sakurakugu。", 索引)
+        self.assertIn("内容最近更新：2026-12-17T23:47:48.848387Z。", 索引)
+        for 入口 in (
+            "/blog",
+            "/archive",
+            "/projects",
+            "/series",
+            "/tags",
+            "/categories",
+            "/announcements",
+            "/dynamic",
+            "/about",
+            "/rss.xml",
+            "/atom.xml",
+            "/sitemap.xml",
+        ):
+            self.assertIn(f"](https://example.test{入口})", 索引)
+        self.assertIn("- [订阅（RSS）](https://example.test/rss.xml)", 索引)
+        self.assertIn("- [订阅（Atom）](https://example.test/atom.xml)", 索引)
+        self.assertNotIn("[RSS]", 索引)
+        self.assertIn(
+            "- [文章 \\[一\\]](https://example.test/blog/post%20a.md) — "
+            "摘要 第二行（发布于 2026-06-07 · 分类：技术 · 标签：Markdown、笔记）",
+            索引,
+        )
 
     def test_仅正文发布时间变化也会触发增量更新(self):
         旧文章 = {"slug": "post", "title": "文章", "last_edited_at": "2026-12-17T00:00:00Z"}

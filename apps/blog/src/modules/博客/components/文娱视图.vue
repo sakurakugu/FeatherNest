@@ -117,7 +117,7 @@ async function 加载列表() {
     写入公开文娱列表缓存(缓存键, listResponse)
   } catch (error) {
     if (请求序号 === 加载请求序号) {
-      console.error('[media-view] 加载公开文娱失败', error)
+      console.error('[media-view] 加载文娱失败', error)
       if (!缓存) {
         items.value = []
         总页数.value = 0
@@ -260,7 +260,7 @@ onMounted(() => {
       </div>
 
       <div v-if="loading" class="media-empty">
-        <div class="media-empty__text">正在加载公开文娱记录…</div>
+        <div class="media-empty__text">正在加载文娱记录…</div>
       </div>
 
       <template v-else-if="当前分类列表.length > 0">
@@ -321,7 +321,7 @@ onMounted(() => {
       </template>
 
       <div v-else class="media-empty">
-        <ElEmpty description="暂无公开文娱记录" />
+        <ElEmpty description="暂无文娱记录" />
       </div>
     </div>
 

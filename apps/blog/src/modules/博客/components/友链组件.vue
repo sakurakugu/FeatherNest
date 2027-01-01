@@ -53,7 +53,7 @@ async function loadFriendLinks() {
   try {
     friendLinks.value = await 获取公开友链()
   } catch (error) {
-    console.error('[友链组件] 加载公开友链失败', error)
+    console.error('[友链组件] 加载友链失败', error)
     friendLinks.value = []
   } finally {
     loading.value = false
@@ -539,7 +539,7 @@ onUnmounted(() => {
                       >
                     </div>
                     <p class="tstep-text">
-                      用于发邮箱提示已添加友链，不会公开展示。
+                      用于发邮箱提示已添加友链，不会在页面展示。
                     </p>
                     <button class="apply-btn" type="button" @click="进入下一步(3)">
                       进入下一步
@@ -565,7 +565,7 @@ onUnmounted(() => {
                         <label>你的友链页面 <span class="opt">选填</span></label>
                         <input v-model="申请.友链页" placeholder="https://example.com/friends" autocomplete="off">
                       </div>
-                      <p class="tstep-text">用于检测并自动处理友链，添加互关。</p>
+                      <p class="tstep-text">有就更好了，一起互关呀（ง •̀ω•́）ง</p>
                       <button class="apply-btn" type="button" :disabled="提交中" @click="提交申请">
                         <span v-if="提交中" class="spinner" />
                         {{ 提交中 ? '发送中…' : '发送友链 ~' }}
