@@ -935,7 +935,7 @@ onBeforeUnmount(() => {
           <div v-for="动态 in 列表" :key="动态.id" class="manager-row" role="row">
             <div v-for="列 in 展示列" :key="列.value" role="cell" class="manager-cell">
               <div v-if="列.value === 'content'" class="moment-content-cell">
-                <span class="moment-flags">
+                <span v-if="动态.pinned || 动态.location" class="moment-flags">
                   <span v-if="动态.pinned" class="moment-flag moment-flag--pinned">
                     <Icon icon="material-symbols:keep-rounded" />
                     置顶
@@ -1414,6 +1414,7 @@ onBeforeUnmount(() => {
 
 .moment-manager .moment-excerpt {
   display: block;
+  flex: 1 1 auto;
   overflow: hidden;
   min-width: 0;
   color: var(--manager-muted);
@@ -1624,8 +1625,8 @@ onBeforeUnmount(() => {
 /* 动态状态徽标（置顶 / 可见范围 / 位置） */
 .moment-content-cell {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1636,6 +1637,17 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* 列表视图里置顶、位置标记与内容摘要排在同一行 */
+.moment-flags {
+  flex: none;
+  flex-wrap: nowrap;
+  max-width: 60%;
+}
+
+.moment-flags .moment-flag--location {
+  max-width: 160px;
 }
 
 .moment-card-flags {
