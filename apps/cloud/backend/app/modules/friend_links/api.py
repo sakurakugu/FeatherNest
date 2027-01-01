@@ -41,7 +41,11 @@ from app.shared.auth.deps import 要求当前用户
 from app.shared.db.session import get_db
 
 router = APIRouter(prefix="/friend-links", tags=["friend-links"])
-申请限流器 = Limiter(key_func=get_remote_address, storage_uri=settings.REDIS_URL)
+申请限流器 = Limiter(
+    key_func=get_remote_address,
+    storage_uri=settings.REDIS_URL,
+    storage_options={"key_prefix": settings.REDIS_KEY_PREFIX + "LIMITS"},
+)
 
 
 @router.get("", response_model=友链列表响应)

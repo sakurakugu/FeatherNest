@@ -379,14 +379,15 @@ def 启动并转发日志(
         "--relay-cmd-json",
         json.dumps(cmd, ensure_ascii=False),
     ]
-    if relay_env_patch:
-        relay_cmd.extend(["--relay-env-json", json.dumps(relay_env_patch, ensure_ascii=False)])
+    # 连接凭据只通过环境传递，不出现在进程命令行。
+    relay_env = {**os.environ, **relay_env_patch}
     if terminal_title:
         relay_cmd.extend(["--relay-title", terminal_title])
 
     if os.name == "nt":
         return subprocess.Popen(
             relay_cmd,
+            env=relay_env,
             cwd=ROOT_DIR,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
@@ -394,6 +395,7 @@ def 启动并转发日志(
     setsid = getattr(os, "setsid", None)
     return subprocess.Popen(
         relay_cmd,
+        env=relay_env,
         cwd=ROOT_DIR,
         preexec_fn=setsid if callable(setsid) else None,
     )

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -21,6 +22,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import unquote, urlsplit, parse_qs
+
+from shared.cloud_services import 加载服务
+from shared.docker_utils import 组合Compose命令
 
 仓库根目录 = Path(__file__).resolve().parent.parent
 云端应用目录 = 仓库根目录 / "apps" / "cloud"
@@ -164,12 +169,12 @@ def 检查DockerCLI() -> None:
 
     try:
         运行文本命令(["docker", "compose", "version"])
-    except 备份异常 as exc:
+    except (RuntimeError, ValueError) as exc:
         raise 备份异常(f"Docker Compose 不可用：{exc}") from exc
 
     try:
         运行文本命令(["docker", "info"])
-    except 备份异常 as exc:
+    except (RuntimeError, ValueError) as exc:
         raise 备份异常(f"Docker 当前不可连接，请先启动 Docker：{exc}") from exc
 
 
@@ -182,7 +187,7 @@ def 获取运行中的服务容器(service: str) -> str:
     return 容器ID
 
 
-def 流式写入命令输出(args: list[str], output_path: Path) -> None:
+def 流式写入命令输出(args: list[str], output_path: Path, 环境: dict[str, str] | None = None) -> None:
     """将命令标准输出直接写入文件。"""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -191,6 +196,7 @@ def 流式写入命令输出(args: list[str], output_path: Path) -> None:
                 args,
                 cwd=仓库根目录,
                 stdout=file_handle,
+                env=环境,
                 stderr=subprocess.PIPE,
             )
             _, stderr = process.communicate()
@@ -297,6 +303,37 @@ def 校验备份目录名(name: str) -> str:
     return value
 
 
+def 导出外部数据库(backup_dir: Path, 连接串: str, 生产: bool) -> 备份文件信息:
+    """复用后端网络或本机客户端，仅备份指定库，不在命令行传密码。"""
+    地址 = urlsplit(连接串)
+    参数 = dict(PGHOST=地址.hostname or "", PGPORT=str(地址.port or 5432),
+              PGUSER=unquote(地址.username or ""), PGPASSWORD=unquote(地址.password or ""),
+              PGDATABASE=unquote(地址.path[1:]))
+    查询 = parse_qs(地址.query)
+    if "ssl" in 查询:
+        参数["PGSSLMODE"] = 查询["ssl"][0]
+    传递 = [参数项 for 键 in 参数 for 参数项 in ("-e", 键)]
+    if 生产:
+        命令 = 组合Compose命令("run", "--rm", "--no-deps", "-T", *传递, "backend")
+    elif shutil.which("pg_dump"):
+        命令 = []
+    else:
+        网络 = ["--network", "host"]
+        if os.name == "nt":
+            网络 = []
+            if 参数["PGHOST"] in {"localhost", "127.0.0.1", "::1"}:
+                参数["PGHOST"] = "host.docker.internal"
+        命令 = ["docker", "run", "--rm", *网络, *传递, "postgres:18.6-alpine"]
+    输出("开始备份外部 PostgreSQL 项目数据库 ...")
+    文件 = backup_dir / "postgres.dump"
+    流式写入命令输出([*命令, "pg_dump", "--no-password", "--format=custom", "--no-owner", "--no-privileges"],
+              文件, {**os.environ, **参数})
+    with 文件.open("rb") as 句柄:
+        if 句柄.read(5) != b"PGDMP":
+            raise 备份异常("外部 PostgreSQL 未生成有效的备份文件")
+    return 记录备份文件("postgres", 文件)
+
+
 def 导出Postgres(backup_dir: Path) -> 备份文件信息:
     """导出 PostgreSQL 自定义格式备份。"""
     获取运行中的服务容器("postgres")
@@ -344,9 +381,11 @@ def 写入清单(
     *,
     components: Iterable[str],
     文件列表: list[备份文件信息],
+    外部数据库: str | None = None,
 ) -> None:
     """生成本次备份的清单文件。"""
     env_map = 解析环境变量文件(获取环境变量文件路径())
+    地址 = urlsplit(外部数据库) if 外部数据库 else None
     payload = {
         "created_at": datetime.now().astimezone().isoformat(),
         "project_root": str(仓库根目录),
@@ -354,6 +393,9 @@ def 写入清单(
         "components": list(components),
         "docker_compose_file": str(云端_compose_文件),
         "database": {
+            "name": unquote(地址.path[1:]), "user": unquote(地址.username or ""),
+            "host_port": f"{地址.hostname}:{地址.port or 5432}",
+        } if 地址 else {
             "name": env_map.get("POSTGRES_DB", ""),
             "user": env_map.get("POSTGRES_USER", ""),
             "host_port": "127.0.0.1:15432",
@@ -450,6 +492,11 @@ def 执行创建备份(args: argparse.Namespace) -> int:
     if args.with_redis and "redis" not in 组件列表:
         组件列表.append("redis")
 
+    生产 = args.prod or "FN_DATABASE_URL" in os.environ
+    服务 = 加载服务(生产, tuple(组件列表))
+    if os.environ.get("FN_MIGRATION_DATABASE_URL", 服务["DATABASE_URL"]) != 服务["DATABASE_URL"]:
+        raise 备份异常("连接配置在迁移前发生变化，已取消备份和迁移")
+    外部数据库 = 服务["DATABASE_URL"] if 服务.get("POSTGRES_MODE") == "external" else None
     backup_root = Path(args.output_dir).resolve()
     backup_root.mkdir(parents=True, exist_ok=True)
 
@@ -469,19 +516,25 @@ def 执行创建备份(args: argparse.Namespace) -> int:
         ):
             if 组件 not in 组件列表:
                 continue
+            if 组件 == "postgres" and 外部数据库:
+                文件列表.append(导出外部数据库(backup_dir, 外部数据库, 生产))
+                continue
+            if 服务[组件.upper() + "_MODE"] == "external":
+                输出(f"跳过共享 {组件} 的整实例备份，请使用服务端备份或后台项目备份")
+                continue
             文件信息 = 导出组件或跳过(
                 args=args, backup_dir=backup_dir, 组件=组件, 导出函数=导出函数
             )
             if 文件信息:
                 文件列表.append(文件信息)
-        写入清单(backup_dir, components=组件列表, 文件列表=文件列表)
+        if not 文件列表:
+            raise 备份异常("没有可备份的项目组件")
+        写入清单(backup_dir, components=[项.组件 for 项 in 文件列表], 文件列表=文件列表, 外部数据库=外部数据库)
     except Exception:
         shutil.rmtree(backup_dir, ignore_errors=True)
         raise
 
     输出(f"备份完成：{backup_dir}")
-    if not 文件列表:
-        输出("提示：没有成功备份任何组件")
     for item in 文件列表:
         输出(f"- {item.组件}: {item.文件名} {格式化文件大小(item.大小字节)}")
 
@@ -552,6 +605,7 @@ def 构造参数解析器() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="action")
 
     create_parser = subparsers.add_parser("create", help="创建备份")
+    create_parser.add_argument("--prod", action="store_true", help="在生产后端网络中备份外部数据库")
     create_parser.add_argument(
         "--output-dir",
         default=str(默认备份目录),
@@ -616,7 +670,9 @@ def main(argv: list[str] | None = None) -> int:
     """脚本入口。"""
     parser = 构造参数解析器()
     args = parser.parse_args(argv)
-    action = args.action or "create"
+    if not args.action:
+        args = parser.parse_args(["create"])
+    action = args.action
 
     if action == "create":
         return 执行创建备份(args)
@@ -632,7 +688,7 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except 备份异常 as exc:
+    except (RuntimeError, ValueError) as exc:
         输出(f"备份失败：{exc}")
         raise SystemExit(1) from exc
     except KeyboardInterrupt:

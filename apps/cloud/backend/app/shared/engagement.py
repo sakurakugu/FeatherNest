@@ -7,7 +7,7 @@ from typing import Awaitable, Literal, TypeVar, cast
 
 from fastapi import Request, Response
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.shared.kernel.config import settings
 from app.utils.uuid import generate_uuid7
 
@@ -100,6 +100,7 @@ def 获取访客ID(request: Request) -> str | None:
 
 async def 单次添加集合成员(key: str, member: str) -> bool:
     """向 Redis 集合写入成员，仅在首次写入时返回真。"""
+    key = 项目键(key)
     redis = await get_redis()
     added = await _解析_redis_结果(redis.sadd(key, member))
     return bool(added)
@@ -107,6 +108,7 @@ async def 单次添加集合成员(key: str, member: str) -> bool:
 
 async def 移除集合成员(key: str, member: str) -> bool:
     """从 Redis 集合移除成员，仅在确实移除时返回真。"""
+    key = 项目键(key)
     redis = await get_redis()
     removed = await _解析_redis_结果(redis.srem(key, member))
     return bool(removed)
@@ -114,6 +116,7 @@ async def 移除集合成员(key: str, member: str) -> bool:
 
 async def 包含集合成员(key: str, member: str) -> bool:
     """判断 Redis 集合是否包含指定成员。"""
+    key = 项目键(key)
     redis = await get_redis()
     exists = await _解析_redis_结果(redis.sismember(key, member))
     return bool(exists)
@@ -121,6 +124,7 @@ async def 包含集合成员(key: str, member: str) -> bool:
 
 async def 单次标记键(key: str, *, expire_seconds: int | None = None) -> bool:
     """按键记录一次性操作，仅在首次写入时返回真。"""
+    key = 项目键(key)
     redis = await get_redis()
     created = await _解析_redis_结果(redis.set(key, "1", nx=True, ex=expire_seconds))
     return bool(created)
@@ -128,6 +132,7 @@ async def 单次标记键(key: str, *, expire_seconds: int | None = None) -> boo
 
 async def 读取计数器(key: str) -> int:
     """读取 Redis 计数器当前值，键不存在时按 0 计算。"""
+    key = 项目键(key)
     redis = await get_redis()
     当前值 = await _解析_redis_结果(redis.get(key))
     return int(当前值 or 0)
@@ -135,6 +140,7 @@ async def 读取计数器(key: str) -> int:
 
 async def 累加计数器(key: str, *, 过期秒数: int) -> int:
     """累加 Redis 计数器，首次写入时设置过期时间，返回累加后的值。"""
+    key = 项目键(key)
     redis = await get_redis()
     计数 = int(await _解析_redis_结果(redis.incr(key)))
     if 计数 == 1:

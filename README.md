@@ -313,6 +313,8 @@ npm run dev --workspace blog
 
 ## 博客与后台
 
+启动器支持按服务复用服务器已有的 Caddy、PostgreSQL、Redis 和对象存储，详见[入口与服务接入](apps/cloud/入口部署.md)。
+
 云端开发启动器自动加载 `apps/cloud/docker-compose.dev.yml`，让本地 MinIO 使用 HTTP 9000，并在健康检查通过后启动后端。生产环境继续使用主 Compose 中的 S3 TLS 配置。
 
 博客由 `apps/blog` 提供，后台页面和模块装配由 `apps/console` 提供。同域名下 `/` 为博客，`/admin/` 为后台，`/admin/login` 为后台登录入口，`/admin/tools` 为工具。两个 HTML 入口共用 `apps/blog` 的 Vue 外壳、路由和顶栏，站内通过客户端路由切换，后台页面按需加载；切换时保留顶栏 DOM，通过 CSS 完成过渡，不进行整页刷新。博客中的登录入口直接打开共享认证弹窗。手机端和桌面端继续使用 `packages/modules` 的共享业务页面及平台适配。
@@ -492,7 +494,7 @@ python ./tools/2.备份数据.py prune --keep 7
 <details>
 <summary>点击展开</summary>
 
-启动脚本会在云端启动或执行 `db-upgrade` 时自动运行迁移；**检测到有待执行的迁移时，会自动先备份再升级**（备份范围默认 `postgres,minio`，未运行的组件自动跳过，产出放在仓库根目录 `backups/`）：
+启动脚本会在云端启动或执行 `db-upgrade` 时自动运行迁移；**检测到有待执行的迁移时，会自动先备份再升级**（备份目标数据库和本次启动的独立 MinIO，单独迁移时只备份数据库，产出放在仓库根目录 `backups/`）：
 
 ```bash
 # 开发环境启动时自动迁移（有迁移时才备份）

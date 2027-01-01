@@ -15,6 +15,12 @@ import redis.asyncio as aioredis
 
 from app.core.config import settings
 
+
+def 项目键(键: str) -> str:
+    """在共享实例中隔离会话、限流、通知和缓存。"""
+    return settings.REDIS_KEY_PREFIX + 键
+
+
 # 全局 Redis 客户端实例（懒加载）
 redis_client: aioredis.Redis | None = None
 

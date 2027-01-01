@@ -13,12 +13,12 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 
 logger = logging.getLogger(__name__)
 
-扫码票据键前缀 = "qr_login:ticket:"
-扫码令牌键前缀 = "qr_login:token:"
+扫码票据键前缀 = 项目键("qr_login:ticket:")
+扫码令牌键前缀 = 项目键("qr_login:token:")
 扫码登录协议前缀 = "feathernest://qr-login?token="
 
 

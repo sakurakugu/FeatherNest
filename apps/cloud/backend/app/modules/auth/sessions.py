@@ -10,12 +10,12 @@ import json
 import secrets
 from typing import TypeVar, cast
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.shared.kernel.config import settings
 
 T = TypeVar("T")
 _会话活跃刷新间隔秒数 = 300
-_浏览器会话集合键 = "browser_sessions"
+_浏览器会话集合键 = 项目键("browser_sessions")
 
 
 @dataclass(slots=True)
@@ -56,7 +56,7 @@ def 构建会话TTL秒数() -> int:
 
 def 构建会话键(session_id: str) -> str:
     """构造 Session 存储键。"""
-    return f"session:{session_id}"
+    return 项目键(f"session:{session_id}")
 
 
 def 浏览器会话公开ID(session_id: str) -> str:

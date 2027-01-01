@@ -28,7 +28,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from shared.config import (
     BACKEND_DIR,
     BACKEND_LOG,
-    CLOUD_ENV_FILE,
     COMPOSE_FILE,
     FRONTEND_DIR,
     FRONTEND_DEV_PORT,
@@ -45,10 +44,8 @@ from shared.docker_utils import (
     等待DockerCompose服务就绪,
     清理Docker构建缓存,
     组合Compose命令,
-    验证DockerCompose镜像,
 )
 from shared.env_utils import (
-    读取键值文件,
     自动生成认证密钥,
     确保环境变量文件,
 )
@@ -63,6 +60,7 @@ from shared.process_manager import (
 )
 from shared.terminal import echo, 保持终端标题
 from shared.cloud_ingress import 配置生产入口
+from shared.cloud_services import 加载服务, 端口表
 
 SCRIPT_NAME = Path(__file__).name
 TERMINAL_TITLE = "云端"
@@ -189,7 +187,7 @@ def 存在待执行迁移(
     return not 当前修订.issuperset(目标修订)
 
 
-def 迁移前备份() -> None:
+def 迁移前备份(环境: dict[str, str]) -> None:
     """迁移前执行数据备份，失败会让整个迁移流程中断。"""
     echo("执行迁移前备份 ...")
     subprocess.run(
@@ -197,106 +195,69 @@ def 迁移前备份() -> None:
             str(Path(sys.executable)),
             str(ROOT_DIR / "tools" / "2.备份数据.py"),
             "create",
-            "--skip-unavailable",
+            "--components", "postgres,minio" if 环境.get("MINIO_MODE") == "standalone" else "postgres",
         ],
+        env={**os.environ, "FN_MIGRATION_DATABASE_URL": 环境["DATABASE_URL"]},
         check=True,
         cwd=ROOT_DIR,
     )
     echo("已生成迁移前备份")
 
 
-def _执行数据库迁移(
-    *,
-    启动服务: list[str],
-    迁移命令: list[str],
-    迁移工作目录: Path,
-    迁移环境: Optional[dict[str, str]] = None,
-    标签: str,
-) -> None:
-    from shared.process_manager import 查找命令
-    from shared.docker_utils import 检查Docker运行
+def 准备依赖(开发解释器: Path | None, 仅数据库: bool = False) -> dict[str, str]:
+    生产 = 开发解释器 is None
+    范围 = ("postgres",) if 仅数据库 else tuple(端口表)
+    环境 = 加载服务(生产, 范围)
+    独立 = [名称 for 名称 in 范围 if 环境[名称.upper() + "_MODE"] == "standalone"]
+    外部 = [名称 for 名称 in 范围 if 名称 not in 独立]
+    初始化 = {k: os.environ.pop(k, "") for k in ("FN_INIT_PG_USER", "FN_INIT_PG_PASSWORD")}
+    if 外部:
+        检查 = ["-m", "app.check_services", *外部]
+        if 生产:
+            传递 = [参数 for 键 in 初始化 for 参数 in ("-e", 键)]
+            命令 = 组合Compose命令("run", "--rm", "--no-deps", "-T", *传递, "backend", "python", *检查)
+            subprocess.run(命令, check=True, cwd=ROOT_DIR, env={**os.environ, **初始化})
+        else:
+            subprocess.run([str(开发解释器), *检查], cwd=BACKEND_DIR, check=True,
+                           env={**os.environ, **环境, **初始化, "APP_ENV": "development"})
+    if 独立:
+        附加 = [] if 生产 else ["--file", str(COMPOSE_FILE.with_name("docker-compose.dev.yml"))]
+        subprocess.run(组合Compose命令(*附加, "up", "-d", *独立), check=True, cwd=ROOT_DIR)
+        for 名称 in 独立:
+            等待DockerCompose服务就绪(名称, timeout=90)
+    return 环境
 
-    os.chdir(ROOT_DIR)
-    查找命令("docker")
-    检查Docker运行()
-    确保环境变量文件()
 
-    echo(f"启动 {' '.join(启动服务)}")
-    subprocess.run(组合Compose命令("up", "-d", *启动服务), check=True, cwd=ROOT_DIR)
-    echo("等待数据库就绪")
-    等待DockerCompose服务就绪("postgres", timeout=90)
-
-    if 存在待执行迁移(
-        迁移命令=迁移命令,
-        迁移工作目录=迁移工作目录,
-        迁移环境=迁移环境,
-    ):
-        迁移前备份()
+def 执行迁移(开发解释器: Path | None, 环境: dict[str, str]) -> None:
+    参数 = ["-m", "alembic", "upgrade", "head"]
+    if 开发解释器:
+        命令 = [str(开发解释器), *参数]
+        目录 = BACKEND_DIR
+        迁移环境 = {**os.environ, **环境, "PYTHONPATH": ".", "APP_ENV": "development"}
+    else:
+        命令 = 组合Compose命令("run", "--rm", "--no-deps", "-T", "-e", "PYTHONPATH=/app", "backend", "python", *参数)
+        目录 = ROOT_DIR
+        迁移环境 = None
+    if 存在待执行迁移(迁移命令=命令, 迁移工作目录=目录, 迁移环境=迁移环境):
+        迁移前备份(环境)
     else:
         echo("数据库已是最新版本，跳过迁移前备份")
-
-    echo(f"执行{标签}数据库迁移")
-    subprocess.run(迁移命令, check=True, cwd=迁移工作目录, env=迁移环境)
-    echo(f"{标签}数据库已更新到最新版本")
+    subprocess.run(命令, check=True, cwd=目录, env=迁移环境)
+    echo("数据库已更新到最新版本")
 
 
-def 更新开发数据库(use_venv: bool) -> None:
-    确保后端环境(use_venv)
-
-    env_map = 读取键值文件(CLOUD_ENV_FILE, strip_quotes=True)
-    postgres_user = env_map.get("POSTGRES_USER", "bloguser")
-    postgres_password = env_map.get("POSTGRES_PASSWORD", "change_me_in_production")
-    postgres_db = env_map.get("POSTGRES_DB", "blogdb")
-    database_url = f"postgresql+asyncpg://{postgres_user}:{postgres_password}@127.0.0.1:15432/{postgres_db}"
-
-    py = 后端Python路径(use_venv)
-    env = os.environ.copy()
-    env["PYTHONPATH"] = "."
-    env["DATABASE_URL"] = database_url
-
-    _执行数据库迁移(
-        启动服务=["postgres"],
-        迁移命令=[str(py), "-m", "alembic", "upgrade", "head"],
-        迁移工作目录=BACKEND_DIR,
-        迁移环境=env,
-        标签="开发",
-    )
-
-
-def 更新生产数据库() -> None:
-    第一次复制 = 确保环境变量文件()
-    if 第一次复制:
+def 单独迁移(生产: bool, use_venv: bool) -> None:
+    检查Docker运行()
+    if 确保环境变量文件() and 生产:
         自动生成认证密钥()
-        echo("已完成生产环境密钥初始化")
-        echo("请先编辑 apps/cloud/.env 文件中的敏感信息（密码、认证密钥等），然后重新运行此脚本")
-        raise SystemExit(0)
-
-    os.chdir(ROOT_DIR)
-    from shared.process_manager import 查找命令
-    from shared.docker_utils import 检查Docker运行
-
-    查找命令("docker")
-    检查Docker运行()
-    echo("启动 postgres")
-    subprocess.run(组合Compose命令("up", "-d", "postgres"), check=True, cwd=ROOT_DIR)
-    echo("等待数据库就绪")
-    等待DockerCompose服务就绪("postgres", timeout=90)
-
-    迁移命令 = 组合Compose命令(
-        "run", "--rm", "--no-deps", "-T", "-e", "PYTHONPATH=/app", "backend",
-        "python", "-m", "alembic", "upgrade", "head",
-    )
-    if 存在待执行迁移(
-        迁移命令=迁移命令,
-        迁移工作目录=ROOT_DIR,
-    ):
-        迁移前备份()
+        raise RuntimeError("请先编辑 apps/cloud/.env 中的连接配置后重新执行")
+    if 生产:
+        # 单独升级也需要本次代码的迁移文件、连接检查和数据库客户端。
+        subprocess.run(组合Compose命令("build", "backend"), check=True, cwd=ROOT_DIR)
     else:
-        echo("数据库已是最新版本，跳过迁移前备份")
-
-    echo("执行生产数据库迁移")
-    subprocess.run(迁移命令, check=True, cwd=ROOT_DIR)
-    echo("生产数据库已更新到最新版本")
+        确保后端环境(use_venv)
+    解释器 = None if 生产 else 后端Python路径(use_venv)
+    执行迁移(解释器, 准备依赖(解释器, 仅数据库=True))
 
 
 # ---------------------------------------------------------------------------
@@ -347,36 +308,14 @@ def 启动开发版(use_venv: bool) -> None:
 
     确保环境变量文件()
 
-    env_map = 读取键值文件(CLOUD_ENV_FILE, strip_quotes=True)
-    postgres_user = env_map.get("POSTGRES_USER", "bloguser")
-    postgres_password = env_map.get("POSTGRES_PASSWORD", "change_me_in_production")
-    postgres_db = env_map.get("POSTGRES_DB", "blogdb")
-    minio_key = env_map.get("STORAGE_ACCESS_KEY", "minioadmin")
-    minio_secret = env_map.get("STORAGE_SECRET_KEY", "minioadmin")
-    minio_bucket = env_map.get("STORAGE_BUCKET", "feathernest-files")
-    database_url = f"postgresql+asyncpg://{postgres_user}:{postgres_password}@127.0.0.1:15432/{postgres_db}"
-
-    compose_path = COMPOSE_FILE
-    验证DockerCompose镜像(compose_path)
-
-    echo("开始安装 docker 依赖: postgres redis minio")
-    subprocess.run(
-        组合Compose命令(
-            "--file", str(COMPOSE_FILE.with_name("docker-compose.dev.yml")),
-            "up", "-d", "postgres", "redis", "minio",
-        ),
-        check=True,
-        cwd=ROOT_DIR,
-    )
-    echo("等待本地 MinIO 健康检查通过")
-    等待DockerCompose服务就绪("minio", timeout=90)
-
+    确保后端环境(use_venv)
+    py = 后端Python路径(use_venv)
+    依赖环境 = 准备依赖(py)
     echo("停止本地开发进程")
     停止开发版进程(清除状态=False)
 
-    确保后端环境(use_venv)
     确保Node应用依赖(FRONTEND_DIR, hash_key="frontend_package", label="前端")
-    更新开发数据库(use_venv)
+    执行迁移(py, 依赖环境)
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -394,20 +333,11 @@ def 启动开发版(use_venv: bool) -> None:
         # Windows 文件事件偶尔会漏掉编辑器保存动作，开发模式改用轮询保证热更新稳定触发。
         # "WATCHFILES_FORCE_POLLING": "true",
         # "WATCHFILES_POLL_DELAY_MS": "300",
-        "DATABASE_URL": database_url,
+        **依赖环境,
         "BACKUP_DIR": str(ROOT_DIR / "backups" / "admin"),
-        "REDIS_URL": "redis://127.0.0.1:6379/0",
-        "STORAGE_ENDPOINT": "127.0.0.1:9000" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_ENDPOINT", "127.0.0.1:9000"),
-        "STORAGE_ACCESS_KEY": minio_key,
-        "STORAGE_SECRET_KEY": minio_secret,
-        "STORAGE_BUCKET": minio_bucket,
-        "STORAGE_USE_SSL": "false" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_USE_SSL", "false"),
         "S3_PUBLIC_URL": "http://localhost:5173/s3",
-        "STORAGE_CA_CERT": "" if env_map.get("STORAGE_ENDPOINT", "minio:9000").startswith("minio:") else env_map.get("STORAGE_CA_CERT", ""),
-        "STORAGE_AUTO_CREATE_BUCKET": env_map.get("STORAGE_AUTO_CREATE_BUCKET", "true"),
     }
 
-    py = 后端Python路径(use_venv)
     backend_cmd = [
         str(py), "-m", "uvicorn", "app.main:app",
         "--reload",
@@ -535,15 +465,7 @@ def 构建并启动后端() -> None:
     """先让新后端上线，运行期 SSG 才能读到与代码一致的接口。"""
     echo("构建后端镜像")
     subprocess.run(组合Compose命令("build", "backend"), check=True, cwd=ROOT_DIR)
-    echo("启动后端依赖")
-    subprocess.run(
-        组合Compose命令("up", "-d", "postgres", "redis", "minio"),
-        check=True,
-        cwd=ROOT_DIR,
-    )
-    echo("等待数据库就绪")
-    等待DockerCompose服务就绪("postgres", timeout=90)
-    更新生产数据库()
+    执行迁移(None, 准备依赖(None))
     echo("启动后端")
     subprocess.run(组合Compose命令("up", "-d", "backend"), check=True, cwd=ROOT_DIR)
     echo("等待后端就绪")
@@ -565,13 +487,11 @@ def 启动生产版(入口模式: str = "auto") -> None:
 
     echo("构建并启动后端")
     构建并启动后端()
-    echo("配置生产入口")
-    配置生产入口(入口模式)
     echo("构建前端与静态生成服务镜像")
     # 前端与静态生成服务共用工作区依赖，只有静态生成服务需要浏览器。
     subprocess.run(组合Compose命令("build", "frontend", "ssg"), check=True, cwd=ROOT_DIR)
     echo("启动生产容器")
-    subprocess.run(组合Compose命令("up", "-d", "--no-build"), check=True, cwd=ROOT_DIR)
+    subprocess.run(组合Compose命令("up", "-d", "--no-build", "frontend", "ssg"), check=True, cwd=ROOT_DIR)
     清理Docker构建缓存(保留时长="168h")
     echo("重载生产入口")
     配置生产入口(入口模式)
@@ -707,7 +627,7 @@ def main() -> int:
                 elif action == "status":
                     显示生产状态()
                 elif action == "db-upgrade":
-                    更新生产数据库()
+                    单独迁移(True, args.venv)
             else:
                 if action == "start":
                     启动开发版(args.venv)
@@ -719,7 +639,7 @@ def main() -> int:
                 elif action == "status":
                     显示开发状态()
                 elif action == "db-upgrade":
-                    更新开发数据库(args.venv)
+                    单独迁移(False, args.venv)
             return 0
         except subprocess.CalledProcessError as exc:
             print(f"命令执行失败，返回代码为: {exc.returncode}: {exc.cmd}", file=sys.stderr)

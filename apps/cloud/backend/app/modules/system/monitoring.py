@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from typing import TypeAlias, TypeVar, cast
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.modules.system.schemas import (
     系统请求聚合信息,
     系统请求事件信息,
@@ -19,8 +19,8 @@ SLOW_REQUEST_THRESHOLD_MS = 1000.0
 MAX_MONITOR_EVENTS = 100
 AGGREGATE_TOP_LIMIT = 3
 
-_RECENT_ERRORS_KEY = "system_monitor:recent_errors"
-_RECENT_SLOW_REQUESTS_KEY = "system_monitor:recent_slow_requests"
+_RECENT_ERRORS_KEY = 项目键("system_monitor:recent_errors")
+_RECENT_SLOW_REQUESTS_KEY = 项目键("system_monitor:recent_slow_requests")
 请求分组键: TypeAlias = tuple[str, str]
 T = TypeVar("T")
 _UUID_SEGMENT_PATTERN = re.compile(

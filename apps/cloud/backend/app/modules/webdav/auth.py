@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.core.security import 验证密码
 from app.modules.auth.credential_service import 按令牌获取WebDAV凭证
 from app.modules.auth.device_models import utcnow
@@ -35,7 +35,7 @@ class WebDAV认证主体:
 WebDAV认证域 = 'Basic realm="FeatherNest WebDAV", charset="UTF-8"'
 WebDAV登录失败上限 = 10
 WebDAV登录失败窗口秒数 = 600
-WebDAV登录失败键前缀 = "webdav_auth_fail:"
+WebDAV登录失败键前缀 = 项目键("webdav_auth_fail:")
 
 
 def 构建未认证异常() -> HTTPException:

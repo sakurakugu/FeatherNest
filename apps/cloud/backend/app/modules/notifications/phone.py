@@ -18,7 +18,7 @@ from bs4 import BeautifulSoup
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.modules.auth.device_models import 用户设备会话, 设备会话类型, 设备会话范围
 from app.modules.notifications.models import 手机投递, 推送记录
 from app.modules.notifications.schemas import 手机接收设备, 手机接收设置
@@ -27,7 +27,7 @@ from app.shared.db.timestamps import utcnow
 from app.shared.kernel.logger import get_logger
 
 logger = get_logger("feathernest.notifications.phone")
-消息流 = "notifications:phone:wake"
+消息流 = 项目键("notifications:phone:wake")
 保留秒数 = 24 * 3600
 确认秒数 = 5
 初始心跳秒数 = 120
@@ -37,7 +37,7 @@ logger = get_logger("feathernest.notifications.phone")
 
 
 def _确认键(ticket: UUID) -> str:
-    return f"notifications:phone:claim:{ticket}"
+    return 项目键(f"notifications:phone:claim:{ticket}")
 
 
 async def 确认接收(session: 用户设备会话, ticket: UUID) -> None:
@@ -138,7 +138,7 @@ def _有效手机条件():
 
 
 def _在线键(session_id: UUID) -> str:
-    return f"notifications:phone:online:{session_id}"
+    return 项目键(f"notifications:phone:online:{session_id}")
 
 
 async def 读取手机设备(db: AsyncSession) -> list[手机接收设备]:

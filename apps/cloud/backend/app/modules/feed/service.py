@@ -1,6 +1,6 @@
 """首页 Feed 模块服务。"""
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.shared.engagement import 包含集合成员
 from app.modules.feed.models import FeedItem, FeedItemType
 from app.modules.feed.schemas import FeedItemRead
@@ -23,10 +23,10 @@ from sqlalchemy import String, cast, delete, func, literal, or_, select, union_a
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-_FEED_ENSURE_LOCK_KEY = "feed:确保文章Feed条目"
+_FEED_ENSURE_LOCK_KEY = 项目键("feed:确保文章Feed条目")
 _FEED_ENSURE_LOCK_TTL = 300
-_FEED_HOME_CACHE_PREFIX = "feed:home:"
-_FEED_HOME_CACHE_VERSION_KEY = "feed:home:version"
+_FEED_HOME_CACHE_PREFIX = 项目键("feed:home:")
+_FEED_HOME_CACHE_VERSION_KEY = 项目键("feed:home:version")
 _FEED_HOME_CACHE_TTL = 120
 
 

@@ -13,7 +13,7 @@ from sqlalchemy import Date, Float, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.modules.articles.permissions import 构建博客可见文章条件
 from app.modules.articles.models import 文章, 博客发布
 from app.modules.users.models import 用户
@@ -31,7 +31,7 @@ from app.modules.stats.schemas import (
 from app.modules.bills.service import 获取账单月度汇总
 from app.modules.todos.models import Todo, TodoCompletionEvent
 
-_BLOG_STATS_CACHE_KEY = "stats:blog"
+_BLOG_STATS_CACHE_KEY = 项目键("stats:blog")
 _BLOG_STATS_CACHE_TTL = 300
 
 # 仪表盘访问趋势的统计天数（含当天）

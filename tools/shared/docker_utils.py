@@ -22,6 +22,8 @@ def 组合Compose命令(*args: str) -> list[str]:
 
     模式配置 = COMPOSE_FILE.with_name(f"docker-compose.{读取入口模式()}.yml")
     文件参数 = ["--file", str(COMPOSE_FILE), "--file", str(模式配置)]
+    if "FN_DATABASE_URL" in os.environ:
+        文件参数.extend(["--file", str(COMPOSE_FILE.with_name("docker-compose.managed.yml"))])
     服务器配置 = 获取服务器编排文件()
     if 服务器配置:
         文件参数.extend(["--file", str(服务器配置)])

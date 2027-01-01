@@ -52,6 +52,23 @@ class 生产入口测试(unittest.TestCase):
     def test_已安装入口优先于应用容器(self):
         self.assertEqual(self.检测(("caddy",), 容器="feathernest|caddy|0.0.0.0:80->80/tcp", 端口占用=True), "caddy")
 
+    def test_已有官方容器直接代理业务网络(self):
+        类型 = self.检测(容器="proxy|web|caddy:2-alpine|gateway|0.0.0.0:443->443/tcp")
+        self.assertEqual(类型, "docker:gateway")
+        配置 = 入口.生成宿主机站点(类型)
+        self.assertIn("feathernest-backend:8000", 配置)
+        self.assertIn("feathernest-frontend:80", 配置)
+
+    def test_宿主机直连不启动项目入口(self):
+        with patch.object(入口, "检测宿主机入口", return_value="caddy"), \
+             patch.object(入口, "更新宿主机入口") as 更新, patch.object(入口.urllib.request, "urlopen") as 请求, \
+             patch.object(入口.subprocess, "check_output", return_value=""), patch.object(入口.subprocess, "run") as 执行:
+            请求.return_value.__enter__.return_value.status = 200
+            入口._执行入口配置("auto")
+            执行.assert_not_called()
+            更新.assert_called_once_with("caddy")
+            self.assertEqual(入口.读取入口模式(), "direct")
+
     def test_前端发布端口不影响检测(self):
         self.assertIsNone(self.检测(容器="feathernest|frontend|127.0.0.1:3000->80/tcp"))
 
@@ -86,7 +103,9 @@ class 生产入口测试(unittest.TestCase):
     def test_宿主机配置包含全部项目域名(self):
         配置 = 入口.生成宿主机站点("caddy")
         self.assertIn("s3.sakurakugu.com", 配置)
-        self.assertIn("127.0.0.1:18080", 配置)
+        self.assertIn("127.0.0.1:8000", 配置)
+        self.assertIn("127.0.0.1:3000", 配置)
+        self.assertNotIn("18080", 配置)
         self.assertNotIn("couchdb", 配置)
 
     def test_Nginx保留请求路径和转发信息(self):

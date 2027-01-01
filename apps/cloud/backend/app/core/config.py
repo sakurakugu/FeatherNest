@@ -102,9 +102,11 @@ class Settings(BaseSettings):
             raise ValueError("带凭证的 CORS 禁止使用通配来源")
 
     # ── PostgreSQL ───────────────────────────────────────
+    POSTGRES_MODE: str = "standalone"
     DATABASE_URL: str = "postgresql+asyncpg://bloguser:change_me_in_production@127.0.0.1:5432/blogdb"
 
     # ── Redis ────────────────────────────────────────────
+    REDIS_KEY_PREFIX: str = ""
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
 
     # ── 认证 ─────────────────────────────────────────────

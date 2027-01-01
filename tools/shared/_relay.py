@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -28,7 +27,6 @@ def _run_relay() -> int:
     relay_cwd: str | None = None
     relay_log: str | None = None
     relay_cmd_json: str | None = None
-    relay_env_json: str | None = None
     relay_title: str | None = None
 
     i = 0
@@ -45,9 +43,6 @@ def _run_relay() -> int:
         elif args[i] == "--relay-cmd-json" and i + 1 < len(args):
             relay_cmd_json = args[i + 1]
             i += 2
-        elif args[i] == "--relay-env-json" and i + 1 < len(args):
-            relay_env_json = args[i + 1]
-            i += 2
         elif args[i] == "--relay-title" and i + 1 < len(args):
             relay_title = args[i + 1]
             i += 2
@@ -63,18 +58,9 @@ def _run_relay() -> int:
         print("错误: 日志转发命令格式错误", file=sys.stderr)
         return 1
 
-    env = os.environ.copy()
-    if relay_env_json:
-        env_patch = json.loads(relay_env_json)
-        if not isinstance(env_patch, dict):
-            print("错误: 日志转发环境变量格式错误", file=sys.stderr)
-            return 1
-        env.update({str(k): str(v) for k, v in env_patch.items()})
-
     process = subprocess.Popen(
         cmd,
         cwd=relay_cwd,
-        env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

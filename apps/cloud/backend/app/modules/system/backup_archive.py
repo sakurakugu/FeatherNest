@@ -21,10 +21,13 @@ def 导出数据库(path: Path) -> None:
     url = make_url(settings.DATABASE_URL)
     host, port = url.host, url.port or 5432
     command = ["pg_dump"]
-    if settings.APP_ENV == "development" and host in {"127.0.0.1", "localhost"} and port == 15432:
+    if settings.POSTGRES_MODE == "standalone" and settings.APP_ENV == "development" and host in {"127.0.0.1", "localhost"} and port == 15432:
         # 宿主机开发环境复用本项目数据库容器，生产镜像自带同版本的 pg_dump。
         command = ["docker", "exec", "-e", "PGPASSWORD", "feathernest-postgres-1", "pg_dump"]
         host, port = "127.0.0.1", 5432
+    环境 = {**os.environ, "PGPASSWORD": url.password or ""}
+    if isinstance(url.query.get("ssl"), str):
+        环境["PGSSLMODE"] = str(url.query["ssl"])
     command.extend([
         "--format=custom", "--no-password", "--lock-wait-timeout=60s",
         "--host", host or "localhost", "--port", str(port),
@@ -33,7 +36,7 @@ def 导出数据库(path: Path) -> None:
     with path.open("wb") as output:
         result = subprocess.run(
             command, stdout=output, stderr=subprocess.PIPE, timeout=7200,
-            env={**os.environ, "PGPASSWORD": url.password or ""},
+            env=环境,
         )
     with path.open("rb") as handle:
         if result.returncode or handle.read(5) != b"PGDMP":

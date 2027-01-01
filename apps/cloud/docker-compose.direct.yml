@@ -1,0 +1,4 @@
+# 服务器 Caddy 直接代理后端和前端，项目入口仅可显式操作。
+services:
+  caddy:
+    profiles: ["internal-caddy"]

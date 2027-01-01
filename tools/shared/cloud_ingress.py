@@ -29,7 +29,7 @@ def 读取入口模式() -> str:
     if not 入口状态文件.exists():
         return "standalone"
     模式 = json.loads(入口状态文件.read_text(encoding="utf-8"))["mode"]
-    if 模式 not in {"standalone", "external"}:
+    if 模式 not in {"standalone", "external", "direct"}:
         raise RuntimeError(f"入口状态文件中的模式无效：{入口状态文件}")
     return 模式
 
@@ -42,11 +42,15 @@ def 获取服务器编排文件() -> Path | None:
     return 路径.resolve() if 路径.is_file() else None
 
 
-def 获取项目域名() -> list[str]:
-    内容 = "\n".join(
+def 站点模板() -> str:
+    return "\n".join(
         路径.read_text(encoding="utf-8")
         for 路径 in sorted((CLOUD_DIR / "caddy" / "sites").glob("*.caddy"))
     )
+
+
+def 获取项目域名() -> list[str]:
+    内容 = 站点模板()
     return sorted(set(re.findall(r"\{\$FEATHERNEST_SITE_SCHEME:https\}://([a-z0-9.-]+)", 内容)))
 
 
@@ -65,12 +69,17 @@ def 检测宿主机入口(模式: str) -> str | None:
     已有入口 = next(iter(正在使用), None)
     容器信息 = subprocess.run(
         ["docker", "ps", "--format",
-         '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Ports}}'],
+         '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Image}}|{{.Names}}|{{.Ports}}'],
         check=True, capture_output=True, text=True,
     ).stdout.splitlines()
     应用占用 = [条目.rsplit("|", 1)[0] for 条目 in 容器信息
                 if re.search(r":(?:80|443)->", 条目.rsplit("|", 1)[-1])]
-    if any(条目 != "feathernest|caddy" for 条目 in 应用占用):
+    外部容器 = [项.split("|") for 项 in 应用占用 if 项.split("|")[:2] != ["feathernest", "caddy"]]
+    if 外部容器:
+        信息 = 外部容器[0]
+        if (len(外部容器) == 1 and len(信息) == 4 and not 已有入口 and 模式 != "standalone"
+                and 信息[2].split("/")[-1].split(":")[0] == "caddy"):
+            return "docker:" + 信息[3]
         raise RuntimeError("公网端口由其他 Docker 服务发布，请先配置服务器入口")
     for 端口 in (80, 443):
         with socket.socket() as 连接:
@@ -94,10 +103,11 @@ def 生成宿主机站点(类型: str) -> str:
     域名 = 获取项目域名()
     if not 域名:
         raise RuntimeError("项目 Caddy 站点配置未声明域名")
-    if 类型 == "caddy":
-        return ("# 由 FeatherNest 部署脚本生成，仅维护本应用域名。\n"
-                + ", ".join(域名)
-                + " {\n    reverse_proxy 127.0.0.1:18080\n}\n")
+    if 类型 == "caddy" or 类型.startswith("docker:"):
+        后端, 前端 = ("127.0.0.1:8000", "127.0.0.1:3000") if 类型 == "caddy" else (
+            "feathernest-backend:8000", "feathernest-frontend:80")
+        return (站点模板().replace("{$FEATHERNEST_SITE_SCHEME:https}", "https")
+                .replace("backend:8000", 后端).replace("frontend:80", 前端))
     证书 = os.environ.get("FEATHERNEST_TLS_CERTIFICATE", "")
     私钥 = os.environ.get("FEATHERNEST_TLS_CERTIFICATE_KEY", "")
     if not 证书 or not 私钥:
@@ -143,17 +153,47 @@ map $http_upgrade $feathernest_connection {{
 """
 
 
+def 接入容器入口(容器: str) -> Path:
+    """复用绑定到宿主机目录的 Caddyfile，仅将本项目两个业务容器加入代理网络。"""
+    from .docker_utils import 组合Compose命令
+
+    def 读取(目标: str, 字段: str):
+        return json.loads(subprocess.check_output(
+            ["docker", "inspect", "--format", "{{json ." + 字段 + "}}", 目标], text=True))
+
+    挂载 = next((项 for 项 in 读取(容器, "Mounts") if 项["Type"] == "bind" and 项["Destination"] == "/etc/caddy"), None)
+    if not 挂载 or not (Path(挂载["Source"]) / "Caddyfile").is_file():
+        raise RuntimeError("已有 Caddy 容器需要将宿主机配置目录绑定到 /etc/caddy，并使用其中的 Caddyfile")
+    网络组 = set(读取(容器, "NetworkSettings.Networks")) - {"bridge", "host", "none"}
+    网络 = os.environ.get("FEATHERNEST_PROXY_NETWORK") or (next(iter(网络组)) if len(网络组) == 1 else None)
+    if 网络 not in 网络组:
+        raise RuntimeError("请用 FEATHERNEST_PROXY_NETWORK 指定 Caddy 所在的自定义 Docker 网络")
+    for 服务 in ("backend", "frontend"):
+        目标 = subprocess.check_output(组合Compose命令("ps", "-q", 服务), text=True).strip()
+        别名 = "feathernest-" + 服务
+        连接 = 读取(目标, "NetworkSettings.Networks").get(网络)
+        if not 连接:
+            subprocess.run(["docker", "network", "connect", "--alias", 别名, 网络, 目标], check=True)
+        elif 别名 not in (连接.get("Aliases") or []):
+            raise RuntimeError(f"请在代理网络中为 {服务} 配置别名 {别名}")
+    return Path(挂载["Source"]) / "Caddyfile"
+
+
 def 更新宿主机入口(类型: str) -> None:
     """校验后重载，失败时恢复配置，并尝试恢复原服务。"""
+    容器 = 类型.removeprefix("docker:") if 类型.startswith("docker:") else None
+    内容 = 生成宿主机站点(类型)
+    if 容器:
+        类型 = "caddy"
     默认配置 = "/etc/caddy/Caddyfile" if 类型 == "caddy" else "/etc/nginx/nginx.conf"
-    配置 = Path(os.environ.get(f"FEATHERNEST_{类型.upper()}_CONFIG", 默认配置)).resolve()
+    配置 = 接入容器入口(容器) if 容器 else Path(os.environ.get(f"FEATHERNEST_{类型.upper()}_CONFIG", 默认配置)).resolve()
     原内容 = 配置.read_text(encoding="utf-8")
     目录 = 配置.parent / "feathernest"
     目录.mkdir(exist_ok=True)
     后缀 = "caddy" if 类型 == "caddy" else "conf"
     站点 = 目录 / f"feathernest.{后缀}"
-    内容 = 生成宿主机站点(类型)
-    导入路径 = (目录 / f"*.{后缀}").as_posix()
+    导入目录 = Path("/etc/caddy/feathernest") if 容器 else 目录
+    导入路径 = (导入目录 / f"*.{后缀}").as_posix()
     新内容 = 原内容
     if 导入路径 not in 原内容:
         if 类型 == "caddy":
@@ -169,7 +209,9 @@ def 更新宿主机入口(类型: str) -> None:
     校验 = ["caddy", "validate", "--config", str(配置), "--adapter", "caddyfile"]
     if 类型 == "nginx":
         校验 = ["nginx", "-t", "-c", str(配置)]
-    活跃 = subprocess.run(["systemctl", "is-active", "--quiet", 类型]).returncode == 0
+    if 容器:
+        校验 = ["docker", "exec", 容器, "caddy", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    活跃 = bool(容器) or subprocess.run(["systemctl", "is-active", "--quiet", 类型]).returncode == 0
     备份目录 = ROOT_DIR / ".cache" / "ingress-backups" / str(time.time_ns())
     备份目录.mkdir(parents=True)
     (备份目录 / 配置.name).write_text(原内容, encoding="utf-8")
@@ -180,7 +222,7 @@ def 更新宿主机入口(类型: str) -> None:
         站点.write_text(内容, encoding="utf-8")
         subprocess.run(校验, check=True)
         if 类型 == "caddy" and 活跃:
-            subprocess.run(["caddy", "reload", "--config", str(配置), "--adapter", "caddyfile"], check=True)
+            subprocess.run(["reload" if 项 == "validate" else 项 for 项 in 校验], check=True)
         elif 类型 == "nginx" and 活跃:
             subprocess.run(["nginx", "-s", "reload", "-c", str(配置)], check=True)
         else:
@@ -191,7 +233,8 @@ def 更新宿主机入口(类型: str) -> None:
             站点.unlink(missing_ok=True)
         else:
             站点.write_bytes(旧站点)
-        subprocess.run(["systemctl", "reload" if 活跃 else "stop", 类型], check=False)
+        if not 容器:
+            subprocess.run(["systemctl", "reload" if 活跃 else "stop", 类型], check=False)
         记录入口日志(f"宿主机 {类型} 接入失败，已恢复配置；备份位于 {备份目录}")
         raise
     记录入口日志(f"已接入宿主机 {类型}，站点配置位于 {站点}")
@@ -221,7 +264,8 @@ def _执行入口配置(模式: str) -> None:
         # 证书等必要信息在切换应用端口前检查。
         生成宿主机站点(类型)
     旧状态 = 入口状态文件.read_bytes() if 入口状态文件.exists() else None
-    新模式 = "external" if 类型 else "standalone"
+    直连 = bool(类型 and 类型 != "nginx")
+    新模式 = "direct" if 直连 else "external" if 类型 else "standalone"
     配置文件 = "Caddyfile.external" if 类型 else "Caddyfile"
     入口状态文件.parent.mkdir(parents=True, exist_ok=True)
     临时文件 = 入口状态文件.with_suffix(".tmp")
@@ -229,6 +273,18 @@ def _执行入口配置(模式: str) -> None:
     临时文件.replace(入口状态文件)
     已更新容器 = False
     try:
+        if 直连:
+            with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=10) as 响应:
+                if 响应.status != 200:
+                    raise RuntimeError("后端健康检查失败")
+            # 仅释放项目原有的公网端口，绝不停止宿主机入口。
+            原容器 = subprocess.check_output(组合Compose命令("ps", "-q", "caddy"), text=True).strip()
+            if 原容器:
+                subprocess.run(组合Compose命令("stop", "caddy"), check=True, cwd=ROOT_DIR)
+                已更新容器 = True
+            更新宿主机入口(类型)
+            记录入口日志("已由服务器 Caddy 直连应用，跳过内置 Caddy")
+            return
         subprocess.run(组合Compose命令(
             "run", "--rm", "--no-deps", "-T", "caddy", "caddy", "validate",
             "--config", f"/etc/caddy/{配置文件}", "--adapter", "caddyfile",

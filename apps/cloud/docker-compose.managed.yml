@@ -1,0 +1,14 @@
+# 由启动器在生产部署时加载，依赖的启动顺序和健康检查由启动器控制。
+services:
+  backend:
+    depends_on: !reset {}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DATABASE_URL: ${FN_DATABASE_URL}
+      POSTGRES_MODE: ${FN_POSTGRES_MODE}
+      REDIS_URL: ${FN_REDIS_URL}
+      REDIS_KEY_PREFIX: ${FN_REDIS_KEY_PREFIX:-}
+      STORAGE_ENDPOINT: ${FN_STORAGE_ENDPOINT}
+      STORAGE_USE_SSL: ${FN_STORAGE_USE_SSL}
+      STORAGE_CA_CERT: ${FN_STORAGE_CA_CERT:-}

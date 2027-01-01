@@ -15,7 +15,7 @@ import httpx
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.integrations.media_sources.base import 外部作品候选
 from app.integrations.media_sources.config import 文娱数据源运行时配置
 from app.integrations.media_sources.registry import 数据源类型
@@ -81,7 +81,7 @@ def _按代理策略获取数据源(
 def _缓存键(*parts: str) -> str:
     """构建外部数据缓存键。"""
     raw = "\n".join(parts)
-    return "media:external:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return 项目键("media:external:") + hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 async def _读取缓存(key: str) -> Any | None:

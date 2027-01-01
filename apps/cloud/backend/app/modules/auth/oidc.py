@@ -21,14 +21,14 @@ from fastapi import Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.http import 创建外部HTTP客户端
-from app.core.redis import get_redis
+from app.core.redis import get_redis, 项目键
 from app.modules.auth.settings_schemas import 认证运行配置
 from app.modules.auth.settings_service import 读取认证运行配置
 from app.modules.users.models import 用户
 
 logger = logging.getLogger(__name__)
 
-OIDC状态键前缀 = "oidc:state:"
+OIDC状态键前缀 = 项目键("oidc:state:")
 OIDC状态有效期秒数 = 600
 OIDC发现缓存秒数 = 3600
 发现文档缓存: dict[str, tuple[float, dict[str, Any]]] = {}

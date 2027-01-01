@@ -5,4 +5,8 @@ from slowapi.util import get_remote_address
 
 from app.shared.kernel.config import settings
 
-登录限流器 = Limiter(key_func=get_remote_address, storage_uri=settings.REDIS_URL)
+登录限流器 = Limiter(
+    key_func=get_remote_address,
+    storage_uri=settings.REDIS_URL,
+    storage_options={"key_prefix": settings.REDIS_KEY_PREFIX + "LIMITS"},
+)
