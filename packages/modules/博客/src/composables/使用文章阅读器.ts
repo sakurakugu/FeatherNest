@@ -16,6 +16,7 @@ import {
   type ArticleNavigationRecord,
 } from '@feathernest/module-articles'
 import type { RenderedArticleMarkdown } from '@feathernest/module-articles/markdown'
+import { 使用站点内容存储 } from '../site-content'
 import { 计算阅读时间 } from '../utils/阅读时间'
 import { 获取系列文章列表 } from '../utils/系列'
 
@@ -34,6 +35,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
   const route = useRoute()
   const router = useRouter()
   const articleStore = 使用文章存储()
+  const siteContent = 使用站点内容存储()
 
   const toc = ref<TocItem[]>([])
   const articleAccessDenied = ref(false)
@@ -50,7 +52,7 @@ export function 使用文章阅读器(options: UseArticleReaderOptions) {
     { label: '正文', value: 'markdown' },
     { label: '思维导图', value: 'mindmap' },
   ] as const
-  const siteTitle = 'Sakurakuguの小窝'
+  const siteTitle = computed(() => siteContent.站点标题)
 
   const readingTimeInfo = computed(() => {
     if (!articleStore.current?.content) return null

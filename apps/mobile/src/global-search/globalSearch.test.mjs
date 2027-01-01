@@ -401,6 +401,42 @@ function createApi(failures = {}) {
       about: '关于 ' + keyword,
       created_at: '2026-01-01T00:00:00Z',
     },
+    '/site/public': {
+      title: '测试站点',
+      description: '站点描述',
+      author: '测试作者',
+      site_url: 'https://example.test',
+      bookmarks: {
+        groups: [
+          {
+            id: 'dev',
+            name: '开发',
+            enabled: true,
+            items: [
+              {
+                title: 'FeatherNest',
+                url: 'https://github.com/sakurakugu/FeatherNest',
+                desc: '个人多端系统',
+                enabled: true,
+              },
+            ],
+          },
+        ],
+      },
+      projects: {
+        items: [
+          {
+            id: 'feathernest',
+            title: 'FeatherNest',
+            description: '个人多端系统 ' + keyword,
+            status: 'developing',
+            tags: ['Vue'],
+            published: '2026-01-01',
+            link: [],
+          },
+        ],
+      },
+    },
   }
   const calls = []
   const api = async (path, method) => {

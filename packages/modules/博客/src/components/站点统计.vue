@@ -2,16 +2,24 @@
 import { Icon } from '@iconify/vue'
 import { computed, onMounted, ref } from 'vue'
 import { 获取博客统计, type BlogStats } from '@feathernest/domain/system'
-import { 站点首次运行时间 } from '../constants/siteProfile'
+import { 使用站点内容存储 } from '../site-content'
 
-// 与页脚版权年份共用同一个站点首次运行时刻
-const SITE_START_AT = new Date(站点首次运行时间)
+const siteContent = 使用站点内容存储()
 
 const statsData = ref<BlogStats | null>(null)
 
+// 与页脚版权年份共用同一个站点首次运行时刻（后台可改）。
+const 站点起始时刻 = computed(() => {
+  const value = siteContent.content.footer.started_at.trim()
+  if (!value) return null
+  const timestamp = new Date(value).getTime()
+  return Number.isFinite(timestamp) ? timestamp : null
+})
+
 const runningDays = computed(() => {
+  if (站点起始时刻.value === null) return null
   // 按已运行满的完整天数计算，首次运行当天为 0 天
-  const diff = Math.floor((Date.now() - SITE_START_AT.getTime()) / (1000 * 60 * 60 * 24))
+  const diff = Math.floor((Date.now() - 站点起始时刻.value) / (1000 * 60 * 60 * 24))
   return Math.max(0, diff)
 })
 
@@ -49,8 +57,8 @@ const statItems = computed(() => {
     {
       icon: 'material-symbols:calendar-clock-outline',
       label: '运行天数',
-      value: runningDays.value,
-      suffix: '天',
+      value: runningDays.value ?? '-',
+      suffix: runningDays.value === null ? '' : '天',
     },
     {
       icon: 'mingcute:heartbeat-line',

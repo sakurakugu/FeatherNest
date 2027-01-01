@@ -1,5 +1,5 @@
-/** 站点作者名（昵称）默认值：公开设置未返回时的兜底。 */
-export const DEFAULT_SITE_AUTHOR = 'Sakurakugu'
+/** 站点作者名（昵称）默认值：通用名称，仅作公开设置未返回时的兜底。 */
+export const DEFAULT_SITE_AUTHOR = 'FeatherNest'
 
 export interface PublicSettings {
   /** 站点作者名（昵称），后台可配置，不跟随登录用户名。 */

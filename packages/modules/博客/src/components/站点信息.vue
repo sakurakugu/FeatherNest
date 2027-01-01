@@ -2,7 +2,7 @@
 import { Icon } from '@iconify/vue'
 import { 格式化站点日期时间 } from '@feathernest/domain/site-config'
 import { computed, onMounted, ref } from 'vue'
-import { 站点页脚配置 } from '../constants/siteProfile'
+import { 使用站点内容存储 } from '../site-content'
 
 /** 当前环境为生产或开发构建。 */
 const 构建平台 = import.meta.env.DEV ? '开发环境' : '生产环境'
@@ -109,6 +109,7 @@ function 格式化构建时间(value: string) {
 }
 
 const 展开详情 = ref(false)
+const siteContent = 使用站点内容存储()
 
 const 浏览器 = ref<浏览器识别结果>(
   typeof navigator === 'undefined' ? { name: '未知浏览器', version: '' } : 识别浏览器(navigator.userAgent),
@@ -164,20 +165,26 @@ function 补全系统版本(platformVersion: string) {
 }
 
 /** 站点配置的备案域名，按当前访问域名定位初始项，之后可点击循环切换。 */
-const 已配置域名 = 站点页脚配置.备案列表
-  .map((item) => item.domain.trim().toLowerCase())
-  .filter(Boolean)
+const 已配置域名 = computed(() =>
+  siteContent.content.footer.beian_list
+    .map((item) => item.domain.trim().toLowerCase())
+    .filter(Boolean),
+)
 const 访问域名 = typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase()
-const 初始域名索引 = 已配置域名.findIndex((domain) => 访问域名.endsWith(domain))
+const 初始域名索引 = computed(() => 已配置域名.value.findIndex((domain) => 访问域名.endsWith(domain)))
 /** 匹配不到配置域名时先显示真实访问域名，并把它也放进切换列表，方便切回。 */
-const 可展示域名 = 初始域名索引 >= 0 ? 已配置域名 : [访问域名, ...已配置域名].filter(Boolean)
-const 当前域名索引 = ref(初始域名索引 >= 0 ? 初始域名索引 : 0)
-const 可切换域名 = computed(() => 可展示域名.length > 1)
-const 当前域名 = computed(() => 可展示域名[当前域名索引.value] ?? 'unknown')
+const 可展示域名 = computed(() =>
+  初始域名索引.value >= 0
+    ? 已配置域名.value
+    : [访问域名, ...已配置域名.value].filter(Boolean),
+)
+const 当前域名索引 = ref(Math.max(0, 初始域名索引.value))
+const 可切换域名 = computed(() => 可展示域名.value.length > 1)
+const 当前域名 = computed(() => 可展示域名.value[当前域名索引.value] ?? 'unknown')
 
 function 切换域名() {
   if (!可切换域名.value) return
-  当前域名索引.value = (当前域名索引.value + 1) % 可展示域名.length
+  当前域名索引.value = (当前域名索引.value + 1) % 可展示域名.value.length
 }
 
 onMounted(() => {
@@ -189,11 +196,22 @@ const 构建时间 = computed(() => {
   return typeof value === 'string' ? 格式化构建时间(value) : ''
 })
 
-const 主要信息 = [
-  { icon: 'material-symbols:cloud-outline', label: '构建平台', value: 构建平台 },
-  { icon: 'mdi:feather', label: '博客系统', value: 'FeatherNest', href: 'https://github.com/sakurakugu/FeatherNest' },
-  { icon: 'material-symbols:copyright-outline', label: '文章许可', value: 'CC BY-NC-SA 4.0', href: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' },
-]
+const 主要信息 = computed(() => {
+  const items: { icon: string; label: string; value: string; href?: string }[] = [
+    { icon: 'material-symbols:cloud-outline', label: '构建平台', value: 构建平台 },
+    { icon: 'mdi:feather', label: '博客系统', value: 'FeatherNest', href: 'https://github.com/sakurakugu/FeatherNest' },
+  ]
+  const license = siteContent.content.license
+  if (license.name.trim()) {
+    items.push({
+      icon: 'material-symbols:copyright-outline',
+      label: '文章许可',
+      value: license.name,
+      href: license.url.trim() || undefined,
+    })
+  }
+  return items
+})
 
 interface 站点详情项 {
   icon: string

@@ -14,8 +14,8 @@ from app.modules.articles.schemas import 文章列表项
 from app.modules.feed.schemas import FeedItemRead
 from app.modules.system.models import DEFAULT_SITE_AUTHOR
 
-默认站点标题 = "Sakurakuguの小窝"
-默认站点描述 = "动态流"
+默认站点标题 = "FeatherNest"
+默认站点描述 = ""
 默认作者名 = DEFAULT_SITE_AUTHOR
 
 # XML 1.0 不允许的控制字符，移除后再写入文本节点，避免整个订阅源无法解析。

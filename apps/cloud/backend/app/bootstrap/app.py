@@ -24,7 +24,7 @@ def 创建应用() -> FastAPI:
     """创建并配置 FastAPI 应用。"""
     enable_api_docs = settings.APP_DEBUG or settings.APP_ENV == "development"
     app = FastAPI(
-        title="Sakurakuguの小窝 API",
+    title="FeatherNest API",
         version=settings.APP_VERSION,
         docs_url="/api/docs" if enable_api_docs else None,
         redoc_url="/api/redoc" if enable_api_docs else None,

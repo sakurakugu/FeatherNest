@@ -27,6 +27,7 @@ import type {
   PushTokenCreated,
   SSGRebuildResponse,
   SSGStatus,
+  站点内容,
   评论管理列表查询,
   评论管理列表响应,
   评论管理信息,
@@ -78,6 +79,16 @@ export async function 恢复公告(id: string): Promise<AnnouncementRecord> {
 
 export async function 获取管理设置(): Promise<AdminSettings> {
   const { data } = await api.get<AdminSettings>('/system/settings')
+  return data
+}
+
+export async function 获取站点内容(): Promise<站点内容> {
+  const { data } = await api.get<站点内容>('/site/content')
+  return data
+}
+
+export async function 保存站点内容(payload: 站点内容): Promise<站点内容> {
+  const { data } = await api.put<站点内容>('/site/content', payload)
   return data
 }
 

@@ -23,8 +23,6 @@ import type {
 import type { paths } from '../../../../packages/api/src/generated/system'
 import type { ScriptTask } from '../scheduled-tasks/types'
 import { getSiteAuthor } from '../siteProfile.ts'
-import { 书签导航配置 } from './data/booknavConfig.ts'
-import { 项目列表, 项目状态元信息 } from './data/projectsConfig.ts'
 import {
   digest,
   formatBillMoney,
@@ -66,6 +64,55 @@ type MaterialListResponse =
   paths['/materials']['get']['responses'][200]['content']['application/json']
 type MaterialRecord = MaterialListResponse['items'][number]
 type OwnerProfile = { id: string; about?: string | null; created_at?: string }
+
+/** 公开站点内容中与全局搜索相关的部分（由后台维护）。 */
+type PublicSiteContent = {
+  bookmarks: {
+    groups: {
+      id: string
+      name: string
+      enabled: boolean
+      items: {
+        title: string
+        url: string
+        desc: string
+        enabled: boolean
+      }[]
+    }[]
+  }
+  projects: {
+    items: {
+      id: string
+      title: string
+      description: string
+      status: string
+      tags: string[]
+      published: string
+      link: { label: string; icon: string; url: string }[]
+    }[]
+  }
+}
+
+let 公开站点内容请求: Promise<PublicSiteContent> | null = null
+
+/** 公开站点内容按需加载一次；失败时清除缓存，便于下次重试。 */
+function 读取公开站点内容(api: SearchApi): Promise<PublicSiteContent> {
+  if (!公开站点内容请求) {
+    公开站点内容请求 = api<PublicSiteContent>('/site/public').catch((error: unknown) => {
+      公开站点内容请求 = null
+      throw error
+    })
+  }
+  return 公开站点内容请求
+}
+
+/** 项目状态的展示文案（低频固定定义）。 */
+const 项目状态标签: Record<string, string> = {
+  planning: '计划中',
+  developing: '开发中',
+  published: '已发布',
+  archived: '已归档',
+}
 
 type BlogManageItem = {
   id: string
@@ -826,11 +873,12 @@ async function searchPublicAnnouncements(
 }
 
 async function searchProjects(
-  _api: SearchApi,
+  api: SearchApi,
   keyword: string,
   limit: number,
 ): Promise<ProviderResult> {
-  const matched = 项目列表.filter((project) =>
+  const { projects } = await 读取公开站点内容(api)
+  const matched = projects.items.filter((project) =>
     textMatches([project.title, project.description, ...project.tags], keyword),
   )
   const items: SearchResultItem[] = matched.slice(0, limit).map((project) => ({
@@ -841,7 +889,7 @@ async function searchProjects(
     details: compact([
       row(
         '状态',
-        project.status ? (项目状态元信息[project.status]?.label ?? project.status) : null,
+        project.status ? (项目状态标签[project.status] ?? project.status) : null,
       ),
       row('发布日期', project.published),
       row('标签', (project.tags ?? []).join('、')),
@@ -852,13 +900,18 @@ async function searchProjects(
 }
 
 async function searchBookmarks(
-  _api: SearchApi,
+  api: SearchApi,
   keyword: string,
   limit: number,
 ): Promise<ProviderResult> {
-  const entries = 书签导航配置.flatMap((group) =>
-    group.items.map((item) => ({ ...item, groupName: group.name })),
-  )
+  const { bookmarks } = await 读取公开站点内容(api)
+  const entries = bookmarks.groups
+    .filter((group) => group.enabled !== false)
+    .flatMap((group) =>
+      group.items
+        .filter((item) => item.enabled !== false)
+        .map((item) => ({ ...item, groupName: group.name })),
+    )
   const matched = entries.filter((item) =>
     textMatches([item.title, item.desc || '', item.url, linkHost(item.url)], keyword),
   )

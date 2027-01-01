@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { 格式化站点日期 } from '@feathernest/domain/site-config'
 import { 解析文章署名链接 } from '@feathernest/module-articles'
 import { 使用站点作者名 } from '../composables/使用站点作者名'
+import { 使用站点内容存储 } from '../site-content'
 
 const props = defineProps<{
   title: string
@@ -15,6 +16,7 @@ const props = defineProps<{
 }>()
 
 const 站点作者名 = 使用站点作者名()
+const siteContent = 使用站点内容存储()
 const sourceLink = computed(() => 解析文章署名链接(props.sourceUrl))
 const 是转载 = computed(() => Boolean(sourceLink.value.text))
 
@@ -57,13 +59,15 @@ function formatDate(date: string | null | undefined) {
         >
         <span v-else class="license-value">{{ sourceLink.text }}</span>
       </div>
-      <div v-else>
+      <div v-else-if="siteContent.content.license.name.trim()">
         <div class="license-label">许可协议</div>
         <a
-          href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+          v-if="siteContent.content.license.url"
+          :href="siteContent.content.license.url"
           target="_blank"
           class="license-link"
-        >CC BY-NC-SA 4.0</a>
+        >{{ siteContent.content.license.name }}</a>
+        <span v-else class="license-value">{{ siteContent.content.license.name }}</span>
       </div>
     </div>
     <Icon v-if="!是转载" icon="fa6-brands:creative-commons" class="license-bg-icon" />

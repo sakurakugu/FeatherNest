@@ -2,6 +2,94 @@ import type { PublicSettings } from '../../modules/系统/types'
 
 export type SSGUpdateMode = 'on_publish' | 'scheduled'
 
+/** 站点运营内容：后台可维护的高频运营配置。 */
+export interface 站点备案项 {
+  domain: string
+  icp: string
+  police_number: string
+  police_code: string
+}
+
+export interface 站点社交链接 {
+  name: string
+  icon: string
+  url: string
+}
+
+export interface 站点书签项 {
+  title: string
+  url: string
+  desc: string
+  icon: string
+  weight: number
+  enabled: boolean
+}
+
+export interface 站点书签分组 {
+  id: string
+  name: string
+  icon: string
+  desc: string
+  weight: number
+  enabled: boolean
+  items: 站点书签项[]
+}
+
+export interface 站点项目外链 {
+  label: string
+  icon: string
+  url: string
+}
+
+export interface 站点项目项 {
+  id: string
+  title: string
+  description: string
+  image: string
+  status: string
+  tags: string[]
+  published: string
+  weight: number
+  link: 站点项目外链[]
+}
+
+export interface 站点内容 {
+  title: string
+  description: string
+  footer: {
+    copyright_holder: string
+    icp: string
+    beian_list: 站点备案项[]
+    started_at: string
+  }
+  profile: {
+    avatar: string
+    bio: string
+    email: string
+    links: 站点社交链接[]
+  }
+  banner: {
+    title: string
+    typewriter_texts: string[]
+  }
+  license: {
+    name: string
+    url: string
+  }
+  bookmarks: {
+    page: {
+      title: string
+      description: string
+      favicon_enabled: boolean
+      favicon_api: string
+    }
+    groups: 站点书签分组[]
+  }
+  projects: {
+    items: 站点项目项[]
+  }
+}
+
 /** 后台管理设置：在公开设置基础上增加仅后台可见的开关与运维配置 */
 export type AdminSettings = PublicSettings & {
   comments_require_approval: boolean

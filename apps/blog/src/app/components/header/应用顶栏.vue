@@ -7,6 +7,7 @@ import { Icon } from '@iconify/vue'
 import { ElButton, ElIcon } from 'element-plus'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { 使用站点内容存储 } from '@feathernest/module-blog'
 import { 使用顶栏玻璃 } from '../../composables/使用顶栏玻璃'
 import { 使用视口 } from '../../../shared/composables/使用视口'
 import { 使用设置存储 } from '../../../shared/stores/settings'
@@ -24,6 +25,7 @@ const HeaderNavDrawer = defineAsyncComponent(() => import('./顶栏导航抽屉.
 const emit = defineEmits<{ 'show-login': [] }>()
 const auth = 使用认证存储()
 const settings = 使用设置存储()
+const siteContent = 使用站点内容存储()
 const theme = 使用主题存储()
 const router = useRouter()
 const route = useRoute()
@@ -316,17 +318,17 @@ const { 玻璃样式 } = 使用顶栏玻璃()
             >
               <Icon icon="material-symbols:menu-rounded" class="nav-menu-icon" />
             </button>
-            <router-link v-if="是否显示Logo && isAuthed" to="/blog" class="logo logo-desktop" :class="{ 'logo--mark-only': logo仅符号 }" title="Sakurakuguの小窝">
+            <router-link v-if="是否显示Logo && isAuthed" to="/blog" class="logo logo-desktop" :class="{ 'logo--mark-only': logo仅符号 }" :title="siteContent.站点标题">
               <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
                 <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
               </svg>
-              <span v-if="!logo仅符号" class="logo-text">Sakurakuguの小窝</span>
+              <span v-if="!logo仅符号" class="logo-text">{{ siteContent.站点标题 }}</span>
             </router-link>
-            <div v-else-if="是否显示Logo" class="logo logo-desktop logo-static" :class="{ 'logo--mark-only': logo仅符号 }" aria-label="Sakurakuguの小窝" title="Sakurakuguの小窝">
+            <div v-else-if="是否显示Logo" class="logo logo-desktop logo-static" :class="{ 'logo--mark-only': logo仅符号 }" :aria-label="siteContent.站点标题" :title="siteContent.站点标题">
               <svg class="logo-mark" :viewBox="樱花图标视图框" aria-hidden="true">
                 <path v-for="(path, index) in 樱花图标路径列表" :key="index" :d="path" />
               </svg>
-              <span v-if="!logo仅符号" class="logo-text">Sakurakuguの小窝</span>
+              <span v-if="!logo仅符号" class="logo-text">{{ siteContent.站点标题 }}</span>
             </div>
           </div>
 

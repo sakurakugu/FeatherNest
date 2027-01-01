@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { 使用站点内容存储, type 书签项 } from '@feathernest/module-blog'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { 书签导航配置, 书签页配置, type 书签项 } from '../data/booknavConfig'
 import '../styles/页面公共.css'
 
 const route = useRoute()
+const siteContent = 使用站点内容存储()
+const 书签页配置 = computed(() => siteContent.content.bookmarks.page)
+const 书签导航配置 = computed(() => siteContent.content.bookmarks.groups)
 const 搜索词 = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const 图标加载失败 = reactive(new Set<string>())
 
@@ -17,7 +20,12 @@ watch(
 )
 
 const 排序后的分组 = computed(() =>
-  [...书签导航配置]
+  [...书签导航配置.value]
+    .filter((group) => group.enabled !== false)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.enabled !== false),
+    }))
     .filter((group) => group.items.length > 0)
     .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)),
 )
@@ -50,8 +58,9 @@ function 获取图标地址(item: 书签项) {
   if (icon && icon.includes(':')) {
     return ''
   }
-  if (!书签页配置.favicon.enabled) return ''
-  return 书签页配置.favicon.api.replace('{domain}', 获取域名(item.url))
+  const 页配置 = 书签页配置.value
+  if (!页配置.favicon_enabled || !页配置.favicon_api.trim()) return ''
+  return 页配置.favicon_api.replace('{domain}', 获取域名(item.url))
 }
 
 function 是图标库图标(item: 书签项) {
@@ -95,8 +104,8 @@ function 标记图标失败(key: string) {
           <Icon icon="material-symbols:bookmarks" />
         </div>
         <div>
-          <h2>{{ 书签页配置.title }}</h2>
-          <p>{{ 书签页配置.description }}</p>
+          <h2 v-if="书签页配置.title">{{ 书签页配置.title }}</h2>
+          <p v-if="书签页配置.description">{{ 书签页配置.description }}</p>
         </div>
         <div class="ff-page-count" aria-label="书签总数">
           <Icon icon="material-symbols:bookmarks" />

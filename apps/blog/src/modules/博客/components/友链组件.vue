@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { 获取名称缩写, 获取网站图标 } from '@feathernest/module-blog/friend-links/icon'
+import { 使用站点内容存储 } from '@feathernest/module-blog'
 import { BlogCommentsPanel, FriendLinkIcon } from '@feathernest/module-blog/widgets'
 import { Icon } from '@iconify/vue'
 import { ElEmpty, ElSkeleton } from 'element-plus'
@@ -13,6 +14,7 @@ import CopyButton from './复制按钮.vue'
 const friendLinks = ref<FriendLinkRecord[]>([])
 const loading = ref(true)
 const settings = 使用设置存储()
+const siteContent = 使用站点内容存储()
 const route = useRoute()
 
 const selectedCategory = ref<string>('all')
@@ -60,20 +62,34 @@ async function loadFriendLinks() {
   }
 }
 
-const site = {
-  name: 'Sakurakuguの小窝',
-  desc: '个人网站',
-  url: 'https://www.sakurakugu.com',
-  avatar: 'https://www.sakurakugu.com/头像.avif',
+function 解析绝对地址(地址: string, 站点地址: string) {
+  const 值 = 地址.trim()
+  if (!值) return ''
+  if (/^https?:\/\//i.test(值)) return 值
+  if (!站点地址) return 值
+  return `${站点地址.replace(/\/$/, '')}/${值.replace(/^\//, '')}`
 }
 
+const site = computed(() => {
+  const content = siteContent.content
+  const url = (
+    content.site_url || (typeof window !== 'undefined' ? window.location.origin : '')
+  ).replace(/\/$/, '')
+  return {
+    name: content.title,
+    desc: content.profile.bio,
+    url,
+    avatar: 解析绝对地址(content.profile.avatar, url),
+  }
+})
+
 /** 本站信息的四个字段，左栏展示并供一键复制 */
-const 本站字段 = [
-  { label: '站点名称', value: site.name },
-  { label: '站点描述', value: site.desc },
-  { label: '站点链接', value: site.url },
-  { label: '头像链接', value: site.avatar },
-]
+const 本站字段 = computed(() => [
+  { label: '站点名称', value: site.value.name },
+  { label: '站点描述', value: site.value.desc },
+  { label: '站点链接', value: site.value.url },
+  { label: '头像链接', value: site.value.avatar },
+])
 
 // ========== 友链申请 ==========
 const 申请 = ref({

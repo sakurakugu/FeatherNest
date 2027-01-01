@@ -2,16 +2,17 @@
 import { Icon } from '@iconify/vue'
 import { 使用文章存储, type CategoryRecord } from '@feathernest/module-articles'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
+import { 使用站点内容存储 } from '@feathernest/module-blog'
 import type { BlogViewMode } from '@feathernest/module-blog/view'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { siBilibili } from 'simple-icons'
 import { 使用横幅图片 } from '../composables/使用横幅图片'
 import SubscriptionIcon from './订阅图标.vue'
 import TypewriterText from './打字机效果.vue'
 
 const appearance = 使用博客外观存储()
 const articleStore = 使用文章存储()
+const siteContent = 使用站点内容存储()
 const route = useRoute()
 
 const props = defineProps<{
@@ -163,16 +164,11 @@ function 滚动到主内容() {
 }
 
 /* ==================== Typewriter 打字机效果 ==================== */
-const defaultTypewriterTexts = [
-  '欢迎来到我的小窝',
-  '记录生活，分享技术',
-  '愿每一天都充满阳光',
-]
 const typewriterTexts = computed(() => {
   if (isPostPage.value && articleStore.current) {
     return [articleStore.current.title]
   }
-  return defaultTypewriterTexts
+  return siteContent.content.banner.typewriter_texts
 })
 
 /* ==================== 横幅快捷链接 ==================== */
@@ -181,18 +177,26 @@ interface 横幅链接项 {
   icon: string
   url: string
   /** 自定义图标类型 */
-  iconType?: 'rss' | 'bilibili'
-  /** 是否默认常驻显示名称（其他链接悬停时仍会收起） */
-  showName?: boolean
+  iconType?: 'rss'
 }
 
-const 横幅链接列表: 横幅链接项[] = [
-  { name: 'GitHub', icon: 'fa7-brands:github', url: 'https://github.com/sakurakugu', showName: true },
-  { name: '邮箱', icon: 'fa7-solid:envelope', url: 'mailto:blog@sakurakugu.com' },
-  { name: '哔哩哔哩', icon: 'fa7-brands:bilibili', url: 'https://space.bilibili.com/22731248', iconType: 'bilibili' },
-  { name: '赞助', icon: 'material-symbols:favorite', url: '/sponsor' },
-  { name: 'RSS', icon: 'fa7-solid:rss', url: '/rss', iconType: 'rss' },
-]
+const 横幅链接列表 = computed<横幅链接项[]>(() => {
+  const profile = siteContent.content.profile
+  const links: 横幅链接项[] = profile.links.map((link) => ({
+    name: link.name,
+    icon: link.icon,
+    url: link.url,
+  }))
+  if (profile.email) {
+    links.push({ name: '邮箱', icon: 'fa7-solid:envelope', url: `mailto:${profile.email}` })
+  }
+  // 站内功能入口属于低频代码固定项；社交链接统一由后台维护。
+  links.push(
+    { name: '赞助', icon: 'material-symbols:favorite', url: '/sponsor' },
+    { name: 'RSS', icon: 'fa7-solid:rss', url: '/rss', iconType: 'rss' },
+  )
+  return links
+})
 
 function 是否站内链接(url: string) {
   return url.startsWith('/')
@@ -250,7 +254,7 @@ function 是否外链(url: string) {
               :style="全屏标题样式"
             >
               <div class="banner-text-content">
-                <h1 class="banner-title">Hello, 你们好呀!</h1>
+                <h1 v-if="siteContent.content.banner.title.trim()" class="banner-title">{{ siteContent.content.banner.title }}</h1>
                 <p class="banner-subtitle">
                   <TypewriterText :texts="typewriterTexts" />
                 </p>
@@ -261,41 +265,21 @@ function 是否外链(url: string) {
                       v-if="是否站内链接(link.url)"
                       :to="link.url"
                       class="banner-link"
-                      :class="{ 'banner-link-text': link.showName }"
                       :aria-label="link.name"
                     >
                       <SubscriptionIcon v-if="link.iconType === 'rss'" />
-                      <svg
-                        v-else-if="link.iconType === 'bilibili'"
-                        viewBox="0 0 24 24"
-                        width="24"
-                        height="24"
-                        fill="currentColor"
-                        aria-hidden="true"
-                        v-html="siBilibili.svg"
-                      />
-                      <Icon v-else :icon="link.icon" />
+                      <Icon v-else :icon="link.icon || 'material-symbols:link-rounded'" />
                       <span class="banner-link-name">{{ link.name }}</span>
                     </router-link>
                     <a
                       v-else
                       :href="link.url"
                       class="banner-link"
-                      :class="{ 'banner-link-text': link.showName }"
                       :aria-label="link.name"
                       :target="是否外链(link.url) ? '_blank' : undefined"
                       :rel="是否外链(link.url) ? 'noopener noreferrer' : undefined"
                     >
-                      <svg
-                        v-if="link.iconType === 'bilibili'"
-                        viewBox="0 0 24 24"
-                        width="24"
-                        height="24"
-                        fill="currentColor"
-                        aria-hidden="true"
-                        v-html="siBilibili.svg"
-                      />
-                      <Icon v-else :icon="link.icon" />
+                      <Icon :icon="link.icon || 'material-symbols:link-rounded'" />
                       <span class="banner-link-name">{{ link.name }}</span>
                     </a>
                   </template>

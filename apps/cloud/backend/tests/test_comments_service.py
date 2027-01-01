@@ -219,15 +219,15 @@ class 评论审核设置测试(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("comments_require_approval", 公开系统设置信息.model_fields)
 
     def test_站点作者名设置默认值与校验(self) -> None:
-        self.assertEqual(系统设置信息().site_author, "Sakurakugu")
-        self.assertEqual(公开系统设置信息().site_author, "Sakurakugu")
+        self.assertEqual(系统设置信息().site_author, "FeatherNest")
+        self.assertEqual(公开系统设置信息().site_author, "FeatherNest")
         self.assertEqual(系统设置更新(site_author="  小羽  ").site_author, "小羽")
         self.assertIsNone(系统设置更新().site_author)
         with self.assertRaises(ValidationError):
             系统设置更新(site_author="   ")
 
     async def test_读取站点作者名默认值与配置值(self) -> None:
-        self.assertEqual(await 读取站点作者名(self.假数据库(None)), "Sakurakugu")  # type: ignore[arg-type]
+        self.assertEqual(await 读取站点作者名(self.假数据库(None)), "FeatherNest")  # type: ignore[arg-type]
         配置 = 系统设置(key=SYSTEM_SETTING_SITE_AUTHOR, str_value="  小羽  ")
         self.assertEqual(await 读取站点作者名(self.假数据库(配置)), "小羽")  # type: ignore[arg-type]
 

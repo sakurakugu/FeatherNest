@@ -173,6 +173,50 @@ class 增量静态生成测试(unittest.TestCase):
             ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series", "/blog/a"],
         )
 
+    def test_站点基础配置变化时回退全量(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "spa_hash": "spa-v1",
+            "article_fingerprints": {"a": "fp1"},
+            "moment_fingerprints": {},
+            "site_fingerprint": "old-site",
+            "bookmarks_fingerprint": "bm1",
+            "projects_fingerprint": "pj1",
+        }
+        计划 = 静态生成.计算增量计划(
+            旧清单,
+            {"a": "fp1"},
+            {},
+            当前SPA指纹="spa-v1",
+            当前站点指纹="new-site",
+            当前书签指纹="bm1",
+            当前项目指纹="pj1",
+        )
+        self.assertTrue(计划["fallback_full"])
+        self.assertIsNone(计划["render_routes"])
+
+    def test_仅书签或项目变化时只渲染对应页面(self):
+        旧清单 = {
+            "version": 静态生成.清单版本,
+            "spa_hash": "spa-v1",
+            "article_fingerprints": {"a": "fp1"},
+            "moment_fingerprints": {},
+            "site_fingerprint": "site1",
+            "bookmarks_fingerprint": "bm1",
+            "projects_fingerprint": "pj1",
+        }
+        计划 = 静态生成.计算增量计划(
+            旧清单,
+            {"a": "fp1"},
+            {},
+            当前SPA指纹="spa-v1",
+            当前站点指纹="site1",
+            当前书签指纹="bm2",
+            当前项目指纹="pj2",
+        )
+        self.assertFalse(计划["fallback_full"])
+        self.assertEqual(计划["render_routes"], ["/booknav", "/projects"])
+
     def test_删除静态路由文件与确保SPA模板(self):
         with tempfile.TemporaryDirectory() as 临时目录:
             目录 = Path(临时目录)
@@ -335,7 +379,7 @@ class Markdown导出测试(unittest.IsolatedAsyncioTestCase):
         }
         结果 = 静态生成.构建文章Markdown(文章, "https://example.test")
         self.assertTrue(结果.startswith("# 测试文章\n"))
-        self.assertIn("作者为 Sakurakugu。", 结果)
+        self.assertIn("作者为 FeatherNest。", 结果)
         self.assertNotIn("测试作者", 结果)
         self.assertIn("https://example.test/blog/%E4%B8%AD%E6%96%87", 结果)
         self.assertIn("2026-12-18T00:00:00Z", 结果)
@@ -358,8 +402,8 @@ class Markdown导出测试(unittest.IsolatedAsyncioTestCase):
             ],
         }
         索引 = 静态生成.构建LLMs索引([文章], "https://example.test")
-        self.assertIn("# Sakurakuguの小窝", 索引)
-        self.assertIn("内容语言：简体中文。站点作者：Sakurakugu。", 索引)
+        self.assertIn("# FeatherNest", 索引)
+        self.assertIn("内容语言：简体中文。站点作者：FeatherNest。", 索引)
         self.assertIn("内容最近更新：2026-12-17T23:47:48.848387Z。", 索引)
         for 入口 in (
             "/blog",
@@ -541,7 +585,7 @@ class OG图测试(unittest.TestCase):
         标题, 条目 = 静态生成.组装页面元数据("/blog/中文 空格", 文章, "https://example.test")
         索引 = {(标签, 属性, 键): 值 for 标签, 属性, 键, 值 in 条目}
 
-        self.assertEqual(标题, "夜间写作的灯光与节奏 · Sakurakuguの小窝")
+        self.assertEqual(标题, "夜间写作的灯光与节奏 · FeatherNest")
         self.assertEqual(索引[("meta", "property", "og:type")], "article")
         self.assertEqual(索引[("meta", "property", "og:image:width")], "1200")
         self.assertEqual(索引[("meta", "property", "og:image:height")], "630")
@@ -558,7 +602,7 @@ class OG图测试(unittest.TestCase):
         标题, 条目 = 静态生成.组装页面元数据("/", None, "https://example.test")
         索引 = {(标签, 属性, 键): 值 for 标签, 属性, 键, 值 in 条目}
 
-        self.assertEqual(标题, "Sakurakuguの小窝")
+        self.assertEqual(标题, "FeatherNest")
         self.assertEqual(索引[("meta", "property", "og:type")], "website")
         self.assertEqual(索引[("meta", "property", "og:image")], "https://example.test/og-default.png")
         self.assertEqual(索引[("meta", "property", "og:url")], "https://example.test/blog")
@@ -582,7 +626,7 @@ class OG图测试(unittest.TestCase):
             self.assertEqual(任务["articles"][0]["category"], "分类")
             self.assertEqual(任务["articles"][0]["output"], str(静态生成.OG图路径("post-1", 目录)))
             self.assertEqual(任务["site"]["host"], "www.example.test")
-            self.assertEqual(任务["site"]["author"], "Sakurakugu")
+            self.assertEqual(任务["site"]["author"], "FeatherNest")
             self.assertEqual(任务["site"]["output"], str(目录.resolve() / "og-default.png"))
 
     def test_Takumi真实生成分享图(self):

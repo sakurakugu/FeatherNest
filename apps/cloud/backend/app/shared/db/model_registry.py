@@ -16,6 +16,7 @@ from app.modules.media import models as media_models  # noqa: F401
 from app.modules.media import source_models as media_source_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.scheduled_tasks import models as scheduled_tasks_models  # noqa: F401
+from app.modules.site import models as site_models  # noqa: F401
 from app.modules.moments import models as moments_models  # noqa: F401
 from app.modules.music import models as music_models  # noqa: F401
 from app.modules.sponsor import models as sponsor_models  # noqa: F401

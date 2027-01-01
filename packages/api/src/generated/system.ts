@@ -2768,6 +2768,38 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/site/public': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u516C\u5F00\u7AD9\u70B9\u5185\u5BB9_api_v1_site_public_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/site/content': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations['\u83B7\u53D6\u7AD9\u70B9\u8FD0\u8425\u5185\u5BB9_api_v1_site_content_get']
+    put: operations['\u4FDD\u5B58\u7AD9\u70B9\u8FD0\u8425\u5185\u5BB9_api_v1_site_content_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/feed': {
     parameters: {
       query?: never
@@ -4211,26 +4243,6 @@ export interface components {
       tag_names?: string[]
       reason?: string
     }
-    '_____-Input': {
-      title: string
-      content: string
-      excerpt?: string | null
-      cover_url?: string | null
-      organization_state?: 'inbox' | 'organized' | 'archived'
-      category?: components['schemas']['app__modules__articles__schemas________1'] | null
-      tags?: components['schemas']['app__modules__articles__schemas________2'][]
-      series?: string | null
-      series_order?: number | null
-      author_name?: string | null
-      source_url?: string | null
-      created_at?: string | null
-      last_edited_at?: string | null
-      updated_at?: string | null
-      archived_at?: string | null
-      article_created_at?: string | null
-    } & {
-      [key: string]: unknown
-    }
     __________: {
       id: string
       kind?: 'browser'
@@ -4339,6 +4351,26 @@ export interface components {
       page: number
       page_size: number
       pages: number
+    }
+    app__modules__articles__schemas_______: {
+      title: string
+      content: string
+      excerpt?: string | null
+      cover_url?: string | null
+      organization_state?: 'inbox' | 'organized' | 'archived'
+      category?: components['schemas']['app__modules__articles__schemas________1'] | null
+      tags?: components['schemas']['app__modules__articles__schemas________2'][]
+      series?: string | null
+      series_order?: number | null
+      author_name?: string | null
+      source_url?: string | null
+      created_at?: string | null
+      last_edited_at?: string | null
+      updated_at?: string | null
+      archived_at?: string | null
+      article_created_at?: string | null
+    } & {
+      [key: string]: unknown
     }
     app__modules__articles__schemas________1: {
       name: string
@@ -4453,7 +4485,7 @@ export interface components {
     }
     app__modules__articles__schemas__________1: {
       version?: 2
-      articles: components['schemas']['_____-Input'][]
+      articles: components['schemas']['app__modules__articles__schemas_______'][]
     }
     app__modules__articles__schemas__________10: {
       prev?: components['schemas']['app__modules__articles__schemas__________9'] | null
@@ -5582,6 +5614,105 @@ export interface components {
       started_at: string | null
       finished_at: string | null
       output: string
+    }
+    app__modules__site__schemas_______: {
+      title?: string
+      description?: string
+      favicon_enabled?: boolean
+      favicon_api?: string
+    }
+    app__modules__site__schemas_______1: {
+      domain?: string
+      icp?: string
+      police_number?: string
+      police_code?: string
+    }
+    app__modules__site__schemas_______2: {
+      title: string
+      url: string
+      desc?: string
+      icon?: string
+      weight?: number
+      enabled?: boolean
+    }
+    app__modules__site__schemas_______3: {
+      id: string
+      title: string
+      description?: string
+      image?: string
+      status?: string
+      tags?: string[]
+      published?: string
+      weight?: number
+      link?: components['schemas']['app__modules__site__schemas________6'][]
+    }
+    app__modules__site__schemas________1: {
+      copyright_holder?: string
+      icp?: string
+      beian_list?: components['schemas']['app__modules__site__schemas_______1'][]
+      started_at?: string
+    }
+    app__modules__site__schemas________2: {
+      name: string
+      icon?: string
+      url: string
+    }
+    app__modules__site__schemas________3: {
+      title?: string
+      typewriter_texts?: string[]
+    }
+    app__modules__site__schemas________4: {
+      name?: string
+      url?: string
+    }
+    app__modules__site__schemas________5: {
+      id: string
+      name: string
+      icon?: string
+      desc?: string
+      weight?: number
+      enabled?: boolean
+      items?: components['schemas']['app__modules__site__schemas_______2'][]
+    }
+    app__modules__site__schemas________6: {
+      label: string
+      icon?: string
+      url: string
+    }
+    app__modules__site__schemas__________1: {
+      avatar?: string
+      bio?: string
+      email?: string
+      links?: components['schemas']['app__modules__site__schemas________2'][]
+    }
+    app__modules__site__schemas__________2: {
+      page: components['schemas']['app__modules__site__schemas_______']
+      groups?: components['schemas']['app__modules__site__schemas________5'][]
+    }
+    app__modules__site__schemas__________3: {
+      items?: components['schemas']['app__modules__site__schemas_______3'][]
+    }
+    app__modules__site__schemas__________4: {
+      title: string
+      description?: string
+      footer?: components['schemas']['app__modules__site__schemas________1']
+      profile?: components['schemas']['app__modules__site__schemas__________1']
+      banner?: components['schemas']['app__modules__site__schemas________3']
+      license?: components['schemas']['app__modules__site__schemas________4']
+      bookmarks?: components['schemas']['app__modules__site__schemas__________2']
+      projects?: components['schemas']['app__modules__site__schemas__________3']
+    }
+    app__modules__site__schemas__________5: {
+      title: string
+      description?: string
+      footer?: components['schemas']['app__modules__site__schemas________1']
+      profile?: components['schemas']['app__modules__site__schemas__________1']
+      banner?: components['schemas']['app__modules__site__schemas________3']
+      license?: components['schemas']['app__modules__site__schemas________4']
+      bookmarks?: components['schemas']['app__modules__site__schemas__________2']
+      projects?: components['schemas']['app__modules__site__schemas__________3']
+      author: string
+      site_url: string
     }
     'app__modules__sponsor__schemas______-Input': {
       name?: string
@@ -12108,6 +12239,86 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['app__modules__friend_links__schemas______-Output']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u516C\u5F00\u7AD9\u70B9\u5185\u5BB9_api_v1_site_public_get': {
+    parameters: {
+      query?: never
+      header?: {
+        'if-none-match'?: string | null
+        'if-modified-since'?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__site__schemas__________5']
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  '\u83B7\u53D6\u7AD9\u70B9\u8FD0\u8425\u5185\u5BB9_api_v1_site_content_get': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__site__schemas__________4']
+        }
+      }
+    }
+  }
+  '\u4FDD\u5B58\u7AD9\u70B9\u8FD0\u8425\u5185\u5BB9_api_v1_site_content_put': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__modules__site__schemas__________4']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['app__modules__site__schemas__________4']
         }
       }
       422: {

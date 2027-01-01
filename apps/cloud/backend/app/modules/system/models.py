@@ -19,8 +19,9 @@ SYSTEM_SETTING_SSG_SCHEDULE_INTERVAL_MINUTES = "ssg_schedule_interval_minutes"
 SYSTEM_SETTING_FEED_SHOW_UNPUBLISHED = "feed_show_unpublished"
 SYSTEM_SETTING_SITE_AUTHOR = "site_author"
 
-# 站点作者名（昵称）的默认值；仅在后台从未配置过时使用。
-DEFAULT_SITE_AUTHOR = "Sakurakugu"
+# 站点作者名（昵称）的默认值：通用名称，仅在本站从未配置过时使用；
+# 具体站点的作者名请在后台设置或直接写入数据库。
+DEFAULT_SITE_AUTHOR = "FeatherNest"
 
 SSG_UPDATE_MODE_ON_PUBLISH = "on_publish"
 SSG_UPDATE_MODE_SCHEDULED = "scheduled"

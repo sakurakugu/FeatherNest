@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { 使用认证存储 } from '@feathernest/domain/auth'
-import { 使用站点作者名 } from '@feathernest/module-blog'
+import { 使用站点作者名, 使用站点内容存储 } from '@feathernest/module-blog'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
-import { siBilibili, siGithub } from 'simple-icons'
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SubscriptionIcon from './订阅图标.vue'
 
 const auth = 使用认证存储()
 const 站点作者名 = 使用站点作者名()
+const siteContent = 使用站点内容存储()
+const 资料 = computed(() => siteContent.content.profile)
 const route = useRoute()
 const router = useRouter()
 const pressProgress = ref(0)
@@ -20,15 +21,16 @@ let pressStartedAt = 0
 let pressFrame = 0
 let resetProgressTimer = 0
 
-const 邮箱地址 = 'blog@sakurakugu.com'
+const 邮箱地址 = computed(() => 资料.value.email.trim())
 
 async function 复制邮箱地址() {
+  if (!邮箱地址.value) return
   try {
     if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(邮箱地址)
+      await navigator.clipboard.writeText(邮箱地址.value)
     } else {
       const textarea = document.createElement('textarea')
-      textarea.value = 邮箱地址
+      textarea.value = 邮箱地址.value
       textarea.style.position = 'fixed'
       textarea.style.left = '-9999px'
       textarea.style.top = '0'
@@ -39,7 +41,7 @@ async function 复制邮箱地址() {
       document.body.removeChild(textarea)
       if (!复制成功) throw new Error('execCommand copy failed')
     }
-    ElMessage.success(`邮箱地址已复制：${邮箱地址}`)
+    ElMessage.success(`邮箱地址已复制：${邮箱地址.value}`)
   } catch (error) {
     console.error('[个人资料卡] 复制邮箱地址失败', error)
     ElMessage.error('邮箱地址复制失败，请手动复制')
@@ -148,20 +150,30 @@ onBeforeUnmount(() => {
           <Icon icon="fa7-regular:address-card" class="profile-avatar-icon" />
         </div>
         <div class="avatar">
-          <img src="/头像.avif" alt="头像.avif" title="头像.avif" loading="lazy" decoding="async">
+          <img v-if="资料.avatar" :src="资料.avatar" :alt="`${站点作者名}的头像`" loading="lazy" decoding="async">
         </div>
       </router-link>
       <div class="profile-body">
         <div class="profile-info">
           <h3 class="profile-name">{{ 站点作者名 }}</h3>
           <div class="profile-divider" />
-          <p class="profile-desc">个人网站</p>
+          <p v-if="资料.bio" class="profile-desc">{{ 资料.bio }}</p>
         </div>
         <div class="profile-links">
-          <a href="https://github.com/sakurakugu" target="_blank" class="profile-link" aria-label="GitHub">
-            <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siGithub.svg" />
+          <a
+            v-for="link in 资料.links"
+            :key="link.name + link.url"
+            :href="link.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="profile-link"
+            :aria-label="link.name"
+            :title="link.name"
+          >
+            <Icon :icon="link.icon || 'material-symbols:link-rounded'" class="profile-link-icon" />
           </a>
           <a
+            v-if="邮箱地址"
             :href="`mailto:${邮箱地址}`"
             class="profile-link"
             :aria-label="`邮箱：${邮箱地址}`"
@@ -169,9 +181,6 @@ onBeforeUnmount(() => {
             @click="复制邮箱地址"
           >
             <Icon icon="fa7-solid:envelope" class="profile-link-icon" />
-          </a>
-          <a href="https://space.bilibili.com/22731248" target="_blank" class="profile-link" aria-label="哔哩哔哩">
-            <svg class="profile-link-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" v-html="siBilibili.svg" />
           </a>
           <router-link to="/rss" class="profile-link" aria-label="RSS / Atom 订阅">
             <SubscriptionIcon class="profile-link-icon" />

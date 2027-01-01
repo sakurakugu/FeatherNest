@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { 格式化站点日期 } from '@feathernest/domain/site-config'
+import { 使用站点内容存储, type 项目外链 } from '@feathernest/module-blog'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import {
-  项目列表,
-  项目状态元信息,
-  type 项目外链,
-} from '../data/projectsConfig'
 import '../styles/页面公共.css'
 
+/** 项目状态的展示样式（低频定义，保存在代码中；项目内容由后台维护）。 */
+const 项目状态元信息: Record<string, { label: string; icon: string; tone: string }> = {
+  planning: { label: '计划中', icon: 'material-symbols:schedule', tone: 'neutral' },
+  developing: { label: '开发中', icon: 'material-symbols:code', tone: 'amber' },
+  published: { label: '已发布', icon: 'material-symbols:rocket-launch', tone: 'green' },
+  archived: { label: '已归档', icon: 'material-symbols:archive', tone: 'neutral' },
+}
+
 const route = useRoute()
+const siteContent = 使用站点内容存储()
+const 项目列表 = computed(() => siteContent.content.projects.items)
 const 搜索词 = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const 当前状态 = ref('all')
 
@@ -29,7 +35,7 @@ const 状态筛选项 = computed(() => {
   }))
   const 额外 = Array.from(
     new Set(
-      项目列表
+      项目列表.value
         .map((项目) => 项目.status)
         .filter((status): status is string => typeof status === 'string' && status.length > 0 && !(status in 项目状态元信息)),
     ),
@@ -39,7 +45,7 @@ const 状态筛选项 = computed(() => {
 
 const 筛选后项目 = computed(() => {
   const 查询 = 搜索词.value.trim().toLowerCase()
-  return [...项目列表]
+  return [...项目列表.value]
     .filter((项目) => 当前状态.value === 'all' || 项目.status === 当前状态.value)
     .filter((项目) => {
       if (!查询) return true
@@ -56,7 +62,7 @@ const 筛选后项目 = computed(() => {
     })
 })
 
-const 没有筛选结果 = computed(() => 筛选后项目.value.length === 0 && 项目列表.length > 0)
+const 没有筛选结果 = computed(() => 筛选后项目.value.length === 0 && 项目列表.value.length > 0)
 
 function 获取状态元信息(status?: string) {
   if (!status) return null

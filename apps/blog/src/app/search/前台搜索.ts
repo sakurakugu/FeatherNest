@@ -3,11 +3,9 @@ import { 获取分类列表, 获取所有文章元数据, 获取文章列表, �
 import { fetchFeedList } from '@feathernest/module-blog/feed'
 import { 获取公开友链 } from '@feathernest/module-blog/friend-links/api'
 import type { FriendLinkRecord } from '@feathernest/module-blog/friend-links/types'
-import { 获取站点主人资料 } from '@feathernest/module-blog'
+import { 获取站点内容, 获取站点主人资料, type 站点内容 } from '@feathernest/module-blog'
 import { 按系列分组文章 } from '@feathernest/module-blog/utils/系列'
 import { 获取公开文娱列表 } from '@feathernest/module-media'
-import { 书签导航配置 } from '../../modules/博客/data/booknavConfig'
-import { 项目列表 } from '../../modules/博客/data/projectsConfig'
 import {
   合并分组预览项,
   生成摘要,
@@ -31,6 +29,22 @@ function 加载公开友链(): Promise<FriendLinkRecord[]> {
     throw error
   })
   友链缓存 = { 时间: now, 数据 }
+  return 数据
+}
+
+let 站点内容缓存: { 时间: number; 数据: Promise<站点内容> } | null = null
+
+/** 站点运营内容短时缓存，避免搜索书签与项目时重复请求。 */
+function 加载站点内容(): Promise<站点内容> {
+  const now = Date.now()
+  if (站点内容缓存 && now - 站点内容缓存.时间 < 60_000) {
+    return 站点内容缓存.数据
+  }
+  const 数据 = 获取站点内容().catch((error) => {
+    站点内容缓存 = null
+    throw error
+  })
+  站点内容缓存 = { 时间: now, 数据 }
   return 数据
 }
 
@@ -147,8 +161,14 @@ async function 搜索系列(关键词: string, 数量: number): Promise<搜索�
 
 async function 搜索书签(关键词: string, 数量: number): Promise<搜索分组> {
   const 查询 = 关键词.toLowerCase()
-  const 匹配 = 书签导航配置
-    .flatMap((group) => group.items.map((item) => ({ ...item, groupName: group.name })))
+  const 站点 = await 加载站点内容()
+  const 匹配 = 站点.bookmarks.groups
+    .filter((group) => group.enabled !== false)
+    .flatMap((group) =>
+      group.items
+        .filter((item) => item.enabled !== false)
+        .map((item) => ({ ...item, groupName: group.name })),
+    )
     .filter((item) => (
       关键词匹配([item.title, item.desc || '', item.url, 获取链接域名(item.url)], 查询)
     ))
@@ -164,7 +184,8 @@ async function 搜索书签(关键词: string, 数量: number): Promise<搜索�
 
 async function 搜索项目(关键词: string, 数量: number): Promise<搜索分组> {
   const 查询 = 关键词.toLowerCase()
-  const 匹配 = 项目列表.filter((项目) => (
+  const 站点 = await 加载站点内容()
+  const 匹配 = 站点.projects.items.filter((项目) => (
     关键词匹配([项目.title, 项目.description, ...项目.tags], 查询)
   ))
   const items: 搜索结果项[] = 匹配.slice(0, 数量).map((项目) => ({

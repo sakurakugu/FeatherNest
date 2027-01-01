@@ -27,19 +27,55 @@ from playwright.async_api import Error as PlaywrightError, TimeoutError as Playw
 
 博客目录 = Path(__file__).resolve().parents[1]
 默认产物目录 = 博客目录 / "dist"
-# v9：清单记录前端 SPA 模板指纹，前端重新构建后自动全量刷新静态页；
-# 静态快照不再保留挂到 body 的 Teleport 浮层节点。
-清单版本 = 9
+# v10：清单记录站点运营内容指纹（站点基础 / 书签 / 项目），后台修改后自动刷新对应静态页。
+清单版本 = 10
 静态栏目 = ["/", "/blog", "/archive", "/announcements", "/friends", "/about", "/guestbook", "/sponsor", "/media", "/gallery", "/rss", "/dynamic", "/categories", "/tags", "/series", "/booknav", "/projects"]
 文章列表受影响栏目 = ["/", "/blog", "/archive", "/rss", "/categories", "/tags", "/series"]
 动态列表受影响栏目 = ["/", "/dynamic"]
-站点标题 = "Sakurakuguの小窝"
-站点描述 = "Sakurakugu 的文章、生活记录与作品分享"
-站点作者名 = "Sakurakugu"
+# 以下默认值仅用于直接调用内部函数时的兜底；实际生成时以公开接口 /site/public 返回为准。
+默认站点标题 = "FeatherNest"
+默认站点描述 = ""
+默认站点作者名 = "FeatherNest"
+站点标题 = 默认站点标题
+站点描述 = 默认站点描述
+站点作者名 = 默认站点作者名
 OG图宽度 = 1200
 OG图高度 = 630
 OG默认图文件名 = "og-default.png"
 OG生成脚本 = 博客目录 / "scripts" / "generate-og-image.mjs"
+
+
+def 应用站点资料(站点资料: dict[str, Any]) -> None:
+    """把公开接口返回的站点资料应用到模块级变量，供各页面元数据构造函数使用。"""
+    global 站点标题, 站点描述, 站点作者名
+    站点标题 = str(站点资料.get("title") or 默认站点标题)
+    站点描述 = str(站点资料.get("description") or 默认站点描述)
+    站点作者名 = str(站点资料.get("author") or 默认站点作者名)
+
+
+def _计算内容指纹(数据: Any) -> str:
+    """对任意 JSON 可序列化内容计算稳定指纹。"""
+    return hashlib.sha256(json.dumps(数据, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def 计算站点基础指纹(站点资料: dict[str, Any]) -> str:
+    """影响所有页面元数据的站点配置指纹。"""
+    return _计算内容指纹(
+        {
+            键: 站点资料.get(键)
+            for 键 in ("title", "description", "author", "footer", "profile", "banner", "license")
+        }
+    )
+
+
+def 计算书签指纹(站点资料: dict[str, Any]) -> str:
+    """书签导航页数据指纹。"""
+    return _计算内容指纹(站点资料.get("bookmarks"))
+
+
+def 计算项目指纹(站点资料: dict[str, Any]) -> str:
+    """项目展示页数据指纹。"""
+    return _计算内容指纹(站点资料.get("projects"))
 
 
 def 原子写入字节(目标: Path, 数据: bytes) -> None:
@@ -737,9 +773,21 @@ def 计算增量计划(
     *,
     指定文章slug列表: list[str] | None = None,
     当前SPA指纹: str | None = None,
+    当前站点指纹: str | None = None,
+    当前书签指纹: str | None = None,
+    当前项目指纹: str | None = None,
 ) -> dict[str, Any]:
     """对比上次清单与当前公开内容，计算需要渲染和删除的路由。"""
-    if 旧清单 is None or (当前SPA指纹 and 旧清单.get("spa_hash") != 当前SPA指纹):
+    站点配置变化 = (
+        旧清单 is not None
+        and 当前站点指纹 is not None
+        and 旧清单.get("site_fingerprint") != 当前站点指纹
+    )
+    if (
+        旧清单 is None
+        or (当前SPA指纹 and 旧清单.get("spa_hash") != 当前SPA指纹)
+        or 站点配置变化
+    ):
         移除文章, 待删除路由 = 计算移除路由(旧清单, 当前文章指纹, 当前动态指纹)
         旧动态指纹 = (旧清单 or {}).get("moment_fingerprints") or {}
         return {
@@ -790,6 +838,12 @@ def 计算增量计划(
         for 动态id in 变更动态:
             添加路由(f"/moments/{动态id}")
 
+    # 站点基础配置变化会回退为全量；书签与项目只影响各自页面。
+    if 当前书签指纹 is not None and 旧清单.get("bookmarks_fingerprint") != 当前书签指纹:
+        添加路由("/booknav")
+    if 当前项目指纹 is not None and 旧清单.get("projects_fingerprint") != 当前项目指纹:
+        添加路由("/projects")
+
     待删除路由 = [f'/blog/{quote(slug, safe="")}' for slug in 移除文章] + [
         f"/moments/{动态id}" for 动态id in 移除动态
     ]
@@ -826,6 +880,9 @@ def 写入站点元数据(
     动态指纹: dict[str, str],
     *,
     spa指纹: str = "",
+    站点指纹: str | None = None,
+    书签指纹: str | None = None,
+    项目指纹: str | None = None,
 ) -> None:
     """原子更新 sitemap.xml、robots.txt 与 ssg-manifest.json。"""
     地图条目 = [f"  <url><loc>{escape(站点地址 + 路由)}</loc></url>" for 路由 in 全部路由 if 路由 != "/"]
@@ -847,6 +904,9 @@ def 写入站点元数据(
         "articles": len(文章指纹),
         "article_fingerprints": 文章指纹,
         "moment_fingerprints": 动态指纹,
+        "site_fingerprint": 站点指纹,
+        "bookmarks_fingerprint": 书签指纹,
+        "projects_fingerprint": 项目指纹,
     }
     原子写入文本(
         产物目录 / "ssg-manifest.json",
@@ -891,6 +951,12 @@ async def 生成(
                     raise RuntimeError(f"SSG 接口失败：{路径}，HTTP {响应.status}")
                 return await 响应.json()
 
+            站点资料 = await 读取接口("/site/public")
+            应用站点资料(站点资料)
+            当前站点指纹 = 计算站点基础指纹(站点资料)
+            当前书签指纹 = 计算书签指纹(站点资料)
+            当前项目指纹 = 计算项目指纹(站点资料)
+
             页码 = 1
             while True:
                 文章分页 = await 读取接口(f"/articles?page={页码}&page_size=50")
@@ -929,6 +995,9 @@ async def 生成(
                 当前动态指纹,
                 指定文章slug列表=指定文章slug列表,
                 当前SPA指纹=spa指纹,
+                当前站点指纹=当前站点指纹,
+                当前书签指纹=当前书签指纹,
+                当前项目指纹=当前项目指纹,
             )
             if 计划["fallback_full"]:
                 实际模式 = "full"
@@ -1174,6 +1243,9 @@ async def 生成(
         当前文章指纹,
         当前动态指纹,
         spa指纹=spa指纹,
+        站点指纹=当前站点指纹,
+        书签指纹=当前书签指纹,
+        项目指纹=当前项目指纹,
     )
     耗时毫秒 = round((time.monotonic() - 开始时刻) * 1000)
     print(

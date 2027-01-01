@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { ElLoading } from 'element-plus'
 import { 配置全局消息 } from '@feathernest/app-core'
+import { 使用站点内容存储 } from '@feathernest/module-blog'
 import { 使用博客外观存储 } from '@feathernest/module-blog/store'
 import { 初始化应用外壳 } from '../../console/src/app/bootstrap'
 import App from './App.vue'
@@ -30,6 +31,7 @@ function 清理静态快照残留节点() {
 }
 
 void 初始化应用外壳(pinia)
+  .then(() => 使用站点内容存储(pinia).ensureSiteContentLoaded())
   .then(() => router.isReady())
   .then(() => {
     清理静态快照残留节点()

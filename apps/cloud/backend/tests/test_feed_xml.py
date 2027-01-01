@@ -72,7 +72,9 @@ class 订阅XML生成测试(unittest.TestCase):
         entries = feed.findall("a:entry", ATOM_NS)
         self.assertEqual(len(entries), 1)
         entry = entries[0]
-        self.assertEqual(entry.findtext("a:id", namespaces=ATOM_NS), "https://example.test/blog/hello")
+        self.assertEqual(
+            entry.findtext("a:id", namespaces=ATOM_NS), "https://example.test/blog/hello"
+        )
         self.assertEqual(entry.findtext("a:title", namespaces=ATOM_NS), "标题 & <xml>")
         entry_links = entry.findall("a:link", ATOM_NS)
         self.assertEqual(
@@ -82,7 +84,7 @@ class 订阅XML生成测试(unittest.TestCase):
         self.assertEqual(entry.findtext("a:published", namespaces=ATOM_NS), "2026-01-02T03:04:05Z")
         self.assertEqual(entry.findtext("a:updated", namespaces=ATOM_NS), "2026-01-03T04:00:00Z")
         # 普通文章不再使用登录用户名，回退为站点作者名（此处为传入的 author_name）。
-        self.assertEqual(entry.findtext("a:author/a:name", namespaces=ATOM_NS), "Sakurakugu")
+        self.assertEqual(entry.findtext("a:author/a:name", namespaces=ATOM_NS), "FeatherNest")
         self.assertEqual(entry.findtext("a:summary", namespaces=ATOM_NS), "摘要 <b>内容</b>")
         self.assertIsNone(entry.find("a:content", ATOM_NS))
 
@@ -141,7 +143,7 @@ class 订阅XML生成测试(unittest.TestCase):
             rss = ET.fromstring(构建RSS_XML(items))
 
         channel = rss.find("channel")
-        self.assertEqual(channel.findtext("title"), "Sakurakuguの小窝")
+        self.assertEqual(channel.findtext("title"), "FeatherNest")
         rss_items = channel.findall("item")
         self.assertEqual(len(rss_items), 1)
         self.assertEqual(rss_items[0].findtext("title"), "标题 & <x>")

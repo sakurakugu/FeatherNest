@@ -35,6 +35,12 @@ export default {
       meta: { title: '系统设置' },
     },
     {
+      path: 'site-content',
+      name: 'SiteContentManage',
+      component: () => import('../管理/dashboard/pages/站点内容页面.vue'),
+      meta: { title: '站点内容' },
+    },
+    {
       path: 'announcements',
       name: 'AnnouncementsManage',
       component: () => import('../管理/dashboard/pages/公告管理页面.vue'),
@@ -69,6 +75,7 @@ export default {
     { routeName: 'ScheduledTasksManage', label: '定时任务', icon: Clock, order: 18 },
     { routeName: 'VisitorAccessManage', label: '访问记录', icon: View, order: 7.5 },
     { routeName: 'DashboardSettings', label: '系统设置', icon: Setting, order: 6 },
+    { routeName: 'SiteContentManage', label: '站点内容', icon: Setting, order: 6.5 },
     { routeName: 'AnnouncementsManage', label: '公告管理', icon: Bell, order: 5 },
     { routeName: 'FriendLinksManage', label: '友链管理', icon: Link, order: 3 },
     { routeName: 'AIManage', label: 'AI 管理', icon: ChatDotRound, order: 16 },

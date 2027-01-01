@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Switch } from '@element-plus/icons-vue';
 import { 获取站点当前日期时间, 获取站点日期时间部件, 格式化版权年份 } from '@feathernest/domain/site-config';
-import { 站点页脚配置, 站点首次运行时间 } from '@feathernest/module-blog';
+import { 使用站点内容存储 } from '@feathernest/module-blog';
 import { ElIcon, ElTooltip } from 'element-plus';
 import { computed, ref } from 'vue';
 
@@ -11,23 +11,29 @@ withDefaults(defineProps<{
   showFeatherNest: true,
 })
 
+const siteContent = 使用站点内容存储()
+const 页脚 = computed(() => siteContent.content.footer)
 const 当前年份 = 获取站点当前日期时间().year
-const 起始年份 = 获取站点日期时间部件(站点首次运行时间)?.year ?? 当前年份
-const 版权年份 = 格式化版权年份(起始年份, 当前年份)
-const 版权署名 = 站点页脚配置.版权署名.trim()
-const 版权文本 = `© ${版权年份}${版权署名 ? ` ${版权署名}` : ''}. All Rights Reserved.`
-const 萌ICP备案号 = 站点页脚配置.萌ICP备案号.trim()
-const 萌ICP编号 = 萌ICP备案号.match(/\d+/)?.[0]
-const 萌ICP链接 = 萌ICP编号 ? `https://icp.gov.moe/${萌ICP编号}.html` : ''
-const 备案列表 = 站点页脚配置.备案列表
+const 起始年份 = computed(() => 获取站点日期时间部件(页脚.value.started_at)?.year ?? 当前年份)
+const 版权年份 = computed(() => 格式化版权年份(起始年份.value, 当前年份))
+const 版权署名 = computed(() => 页脚.value.copyright_holder.trim())
+const 版权文本 = computed(
+  () => `© ${版权年份.value}${版权署名.value ? ` ${版权署名.value}` : ''}. All Rights Reserved.`,
+)
+const 萌ICP备案号 = computed(() => 页脚.value.icp.trim())
+const 萌ICP编号 = computed(() => 萌ICP备案号.value.match(/\d+/)?.[0] ?? '')
+const 萌ICP链接 = computed(() => (萌ICP编号.value ? `https://icp.gov.moe/${萌ICP编号.value}.html` : ''))
+const 备案列表 = computed(() => 页脚.value.beian_list)
 const 访问域名 = window.location.hostname.toLowerCase()
-const 初始索引 = 备案列表.findIndex((item) => 访问域名.endsWith(item.domain))
+const 初始索引 = 备案列表.value.findIndex(
+  (item) => item.domain.trim() && 访问域名.endsWith(item.domain.trim().toLowerCase()),
+)
 const 当前索引 = ref(初始索引 >= 0 ? 初始索引 : 0)
-const 备案信息 = computed(() => 备案列表[当前索引.value] ?? null)
+const 备案信息 = computed(() => 备案列表.value[当前索引.value] ?? 备案列表.value[0] ?? null)
 
 function 切换备案域名() {
-  if (备案列表.length < 2) return
-  当前索引.value = (当前索引.value + 1) % 备案列表.length
+  if (备案列表.value.length < 2) return
+  当前索引.value = (当前索引.value + 1) % 备案列表.value.length
 }
 </script>
 
@@ -38,18 +44,20 @@ function 切换备案域名() {
       <div class="footer-content">
         <div class="footer-custom" />
         <div class="footer-line">{{ 版权文本 }}</div>
-        <div v-if="备案信息" class="footer-line">
-          <a class="footer-link" href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">{{ 备案信息.icp }}</a>
-          <template v-if="备案信息.公安备案号">
-            /
+        <div v-if="备案信息 && (备案信息.icp || 备案信息.police_number)" class="footer-line">
+          <a v-if="备案信息.icp" class="footer-link" href="https://beian.miit.gov.cn" target="_blank" rel="noopener noreferrer">{{ 备案信息.icp }}</a>
+          <template v-if="备案信息.police_number">
+            <span v-if="备案信息.icp">/</span>
             <a
+              v-if="备案信息.police_code"
               class="footer-link"
-              :href="`https://beian.mps.gov.cn/#/query/webSearch?code=${备案信息.公安查询码}`"
+              :href="`https://beian.mps.gov.cn/#/query/webSearch?code=${备案信息.police_code}`"
               target="_blank"
               rel="noopener noreferrer"
             >
-              {{ 备案信息.公安备案号 }}
+              {{ 备案信息.police_number }}
             </a>
+            <span v-else class="footer-link">{{ 备案信息.police_number }}</span>
           </template>
           <ElTooltip
             v-if="备案列表.length > 1"
